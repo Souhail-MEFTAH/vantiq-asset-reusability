@@ -1,0 +1,28 @@
+// Handles a message the bot received (a CHATBOT source event, which carries a Bot Framework message
+// activity). Messages from Teams (channelId msteams) and Slack are treated as possible approval replies;
+// a message with neither an approval code nor a decision word is not for the hub and is ignored.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.handleChatReply(
+    activity Object REQUIRED DESCRIPTION "The Bot Framework message activity from the CHATBOT source event."
+): Object
+
+var service = activity.channelId
+var channel = service
+if (service == "msteams") {
+    channel = "teams"
+}
+var identity = {}
+if (activity.from != null) {
+    identity.id = activity.from.id
+    identity.name = activity.from.name
+    identity.aadObjectId = activity.from.aadObjectId
+}
+var value = null
+if (activity.value != null) {
+    if (typeOf(activity.value) == "Object") {
+        value = activity.value
+    }
+}
+var result = Hub.handleReply(channel, identity, activity.text, value, null, activity)
+return result

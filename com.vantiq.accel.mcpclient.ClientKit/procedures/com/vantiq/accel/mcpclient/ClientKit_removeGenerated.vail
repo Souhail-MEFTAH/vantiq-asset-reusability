@@ -1,0 +1,36 @@
+// Deletes every GenAI procedure the kit generated, the host service when the kit created it and
+// nothing else remains in it, and the pending scheduled tool check. The registry and its pins are
+// kept, so regenerate() restores everything. Run it before uninstalling the kit: uninstall doesn't
+// remove resources created in code.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.removeGenerated(): Object
+
+var cfg = ClientKit.settings()
+var host = cfg.hostService
+var deleted = ClientKit.deleteFlows("")
+var remaining = SELECT name FROM system.genaiflows WHERE serviceName == host
+var kept = []
+for (f in remaining) {
+    kept.push(host + "." + f.name)
+}
+var serviceRemoved = false
+var svc = SELECT ONE name, description, ars_properties FROM system.services WHERE name == host
+var owned = ClientKit.isOwned(svc, cfg)
+if (svc != null && owned && kept.size() == 0) {
+    DELETE system.services WHERE name == host
+    serviceRemoved = true
+}
+var checkTopic = cfg.toolCheckTopic
+var checksRemoved = 0
+try {
+    var ticks = SELECT FROM system.scheduledevents WHERE topic == checkTopic
+    checksRemoved = ticks.size()
+    if (checksRemoved > 0) {
+        DELETE system.scheduledevents WHERE topic == checkTopic
+    }
+} catch (tickError) {
+    log.warn("MCP tool policy couldn't remove its scheduled tool check: {}", [tickError.message])
+}
+var result = {flowsRemoved: deleted.size(), removed: deleted, serviceRemoved: serviceRemoved, keptBecauseNotKitOwned: kept, scheduledChecksRemoved: checksRemoved}
+return result

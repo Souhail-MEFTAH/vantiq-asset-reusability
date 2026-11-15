@@ -1,0 +1,88 @@
+// The body shared by the validation procedures. For a CaseResult event of another generated test it
+// returns false without scoring (the native test ignores it). Otherwise it scores the value at
+// expected.field (inside output for CaseResult events), and during a native test run it records the
+// score as a Score row keyed by the run, and on a failed check publishes CaseRejected with the score
+// and reason, which the generated test lists in its report. It never throws: a target or evaluator
+// error fails the check, and a failed write or publish leaves the result unchanged.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.check(evaluator String DESCRIPTION "The evaluator name.", event Object DESCRIPTION "The received event.", expected Object DESCRIPTION "The expected object from the test output."): Boolean
+
+var cfg = Evaluators.settings()
+var exp = expected
+if (exp == null) {
+    exp = {}
+}
+var isCase = false
+if (event != null) {
+    isCase = event.kind == "com.vantiq.accel.eval.CaseResult"
+}
+var mine = true
+if (isCase && exp.testName != null) {
+    mine = event.testName == exp.testName
+}
+var passed = false
+if (mine) {
+    var run = Evaluators.currentRun(exp.testName)
+    var base = event
+    if (isCase) {
+        base = event.output
+    }
+    var value = Evaluators.pick(base, exp.field)
+    var ev = null
+    if (isCase && event.error != null) {
+        ev = {evaluator: evaluator, score: 0.0, threshold: exp.threshold, passed: false, reason: "The target procedure failed: " + event.error, detail: {}}
+    } else {
+        try {
+            ev = Evaluators.evaluate(evaluator, value, exp)
+        } catch (evalError) {
+            ev = {evaluator: evaluator, score: 0.0, threshold: exp.threshold, passed: false, reason: "The evaluator failed: " + evalError.message, detail: {errorCode: evalError.code}}
+        }
+    }
+    passed = ev.passed == true
+
+    if (run != null) {
+        var caseId = exp.caseId
+        var dataset = exp.dataset
+        var detail = ev.detail
+        if (detail == null) {
+            detail = {}
+        }
+        var preview = Evaluators.textOf(value)
+        if (preview.length() > cfg.previewChars) {
+            preview = preview.substring(0, cfg.previewChars) + "..."
+        }
+        detail.outputPreview = preview
+        if (isCase) {
+            if (caseId == null) {
+                caseId = event.caseId
+            }
+            if (dataset == null) {
+                dataset = event.dataset
+            }
+            detail.target = event.target
+            detail.latencyMs = event.latencyMs
+            if (event.output != null) {
+                if (typeOf(event.output) == "Object" || typeOf(event.output) == "Map") {
+                    if (event.output.llmCalls != null) {
+                        detail.targetLlmCalls = event.output.llmCalls
+                    }
+                }
+            }
+        }
+        try {
+            UPSERT com.vantiq.accel.eval.Score(runId: run.runId, testName: run.testName, suite: run.suite, suiteRunId: run.suiteRunId, dataset: dataset, caseId: caseId, evaluator: ev.evaluator, score: ev.score, threshold: ev.threshold, passed: passed, predicted: ev.predicted, expectedLabel: ev.expectedLabel, positiveLabels: ev.positiveLabels, labels: exp.labels, reason: ev.reason, detail: detail, at: now())
+        } catch (writeError) {
+            log.warn("com.vantiq.accel.eval: could not record the score of {}: {}", [run.runId, writeError.message])
+        }
+        if (!passed) {
+            try {
+                var rejection = {testName: run.testName, caseId: caseId, evaluator: ev.evaluator, score: ev.score, threshold: ev.threshold, reason: ev.reason}
+                PUBLISH rejection TO SERVICE EVENT "com.vantiq.accel.eval.Evaluators/CaseRejected"
+            } catch (publishError) {
+                log.warn("com.vantiq.accel.eval: could not publish the rejection of {}: {}", [run.runId, publishError.message])
+            }
+        }
+    }
+}
+return passed

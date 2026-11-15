@@ -1,0 +1,19 @@
+// Lists the MCP servers in this namespace that were created by the MCP Server Kit, with the
+// service each one exposes and its endpoint URL.
+package com.vantiq.accel.mcp
+
+STATELESS PROCEDURE ServerKit.listServers(): Object Array
+
+var servers = SELECT name, serverName, version, ars_properties FROM system.mcpservers WHERE ars_properties.accelKit == "com.vantiq.accel.mcp.ServerKit"
+var result = []
+for (s in servers) {
+    result.push({
+        server: s.name,
+        displayName: s.serverName,
+        version: s.version,
+        service: s.ars_properties.exposedService,
+        toolNaming: s.ars_properties.toolNaming,
+        endpoint: Context.serverUri() + "/mcp/" + s.name
+    })
+}
+return result

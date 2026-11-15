@@ -1,0 +1,315 @@
+// Builds the scorecard of one native suite run by combining its system.testreports records (pass or
+// fail per test) with the scores the evaluators recorded: tests, passed, failed, pending, passRate,
+// meanScore and minScore; for label evaluations, accuracy, precision, recall, false positives and missed
+// cases (by positiveLabels) and per-label precision and recall; results per case tag; the LLM and
+// embedding calls the evaluators made and the target's own llmCalls when it reports them; and every case
+// with its score and reason. complete is false while tests are still pending. Without suiteRunId it uses
+// the latest run of the suite. Works for your own suites too, as long as their validation procedures are
+// these evaluators.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.scorecard(
+    suite String REQUIRED DESCRIPTION "The native suite, by full name or by the short name given to generateTests.",
+    suiteRunId String DESCRIPTION "The suite run id (a report's ars_properties.testSuiteId, as runSuite returns it). Defaults to the latest run."
+): Object
+
+var suiteFull = Evaluators.suiteName(suite)
+var suiteRow = SELECT ONE name, tests FROM system.testsuites WHERE name == suiteFull
+var runId = suiteRunId
+if (runId != null) {
+    if (runId.trim().length() == 0) {
+        runId = null
+    }
+}
+if (runId == null) {
+    var latest = SELECT ars_properties, startTime FROM system.testreports WHERE testSuiteName == suiteFull ORDER BY startTime DESC
+    for (r in latest until runId != null) {
+        if (r.ars_properties != null) {
+            runId = r.ars_properties.testSuiteId
+        }
+    }
+}
+if (runId == null) {
+    exception("com.vantiq.accel.eval.scorecard.norun", "Suite {0} has no run yet. Start one with runSuite or from the IDE.", [suiteFull])
+}
+
+var reports = SELECT id, name, status, failures, startTime, endTime FROM system.testreports WHERE ars_properties.testSuiteId == runId ORDER BY startTime
+var reportByTest = {}
+var startedAt = null
+var endedAt = null
+for (rep in reports) {
+    reportByTest[rep.name] = rep
+    if (startedAt == null) {
+        startedAt = rep.startTime
+    }
+    if (rep.endTime != null) {
+        endedAt = rep.endTime
+    }
+}
+var scoreByRun = {}
+for (s in SELECT * FROM com.vantiq.accel.eval.Score WHERE suiteRunId == runId) {
+    scoreByRun[s.runId] = s
+}
+var testList = []
+if (suiteRow != null) {
+    testList = suiteRow.tests
+} else {
+    for (rep in reports) {
+        testList.push(rep.name)
+    }
+}
+
+var passed = 0
+var failed = 0
+var pending = 0
+var scoreSum = 0.0
+var scored = 0
+var minScore = null
+var evaluatorsSeen = []
+var judgeCalls = 0
+var embeddingCalls = 0
+var targetLlmCalls = 0
+var perLabel = {}
+var labelOrder = []
+var tp = 0
+var fp = 0
+var tn = 0
+var fn = 0
+var binary = false
+var falsePositiveIds = []
+var missedIds = []
+var byTag = {}
+var tagOrder = []
+var disagreements = []
+var unscored = []
+var cases = []
+for (testName in testList) {
+    var rep = reportByTest[testName]
+    var state = "pending"
+    var nativeReasons = []
+    var s = null
+    if (rep != null) {
+        // A report is final once it has an endTime; its status passes through several values first.
+        if (rep.endTime != null) {
+            state = "passed"
+            if (rep.failures != null) {
+                if (rep.failures.size() > 0) {
+                    state = "failed"
+                }
+                for (f in rep.failures) {
+                    // A received CaseRejected carries the evaluator's own reason.
+                    var why = f.reason
+                    if (f.isError == true && f.eventObj != null) {
+                        if (f.eventObj.reason != null) {
+                            why = why + ": " + f.eventObj.reason
+                        }
+                    }
+                    nativeReasons.push(why)
+                }
+            }
+        }
+        s = scoreByRun[rep.id]
+    }
+    if (state == "passed") {
+        passed = passed + 1
+    } else if (state == "failed") {
+        failed = failed + 1
+    } else {
+        pending = pending + 1
+    }
+    // Metrics count finished tests only; a running test may already have recorded its score.
+    if (state == "pending") {
+        s = null
+    }
+    var caseId = null
+    var row = {testName: testName, state: state, runId: null, caseId: null, score: null, threshold: null, predicted: null, expected: null, reason: null, nativeFailures: nativeReasons}
+    if (rep != null) {
+        row.runId = rep.id
+    }
+    if (s == null) {
+        if (state != "pending") {
+            unscored.push(testName)
+        }
+    } else {
+        caseId = s.caseId
+        row.caseId = s.caseId
+        row.score = s.score
+        row.threshold = s.threshold
+        row.predicted = s.predicted
+        row.expected = s.expectedLabel
+        row.reason = s.reason
+        if (s.score != null) {
+            scoreSum = scoreSum + s.score
+            scored = scored + 1
+            if (minScore == null || s.score < minScore) {
+                minScore = s.score
+            }
+        }
+        if (s.evaluator != null && !evaluatorsSeen.includes(s.evaluator)) {
+            evaluatorsSeen.push(s.evaluator)
+        }
+        if (s.detail != null) {
+            if (s.detail.llmCalls != null) {
+                judgeCalls = judgeCalls + s.detail.llmCalls
+            }
+            if (s.detail.embeddingCalls != null) {
+                embeddingCalls = embeddingCalls + s.detail.embeddingCalls
+            }
+            if (s.detail.targetLlmCalls != null) {
+                targetLlmCalls = targetLlmCalls + s.detail.targetLlmCalls
+            }
+        }
+        if (state != "pending" && (s.passed == true) != (state == "passed")) {
+            disagreements.push(testName)
+        }
+        // Classification metrics from the label evaluator.
+        if (s.expectedLabel != null) {
+            var expLabel = s.expectedLabel
+            var predLabel = s.predicted
+            for (l in [expLabel, predLabel]) {
+                if (l != null && perLabel[l] == null) {
+                    perLabel[l] = {label: l, expected: 0, predicted: 0, truePositives: 0, falsePositives: 0, falseNegatives: 0}
+                    labelOrder.push(l)
+                }
+            }
+            var expStats = perLabel[expLabel]
+            expStats.expected = expStats.expected + 1
+            if (predLabel != null) {
+                var predStats = perLabel[predLabel]
+                predStats.predicted = predStats.predicted + 1
+            }
+            if (predLabel == expLabel) {
+                expStats.truePositives = expStats.truePositives + 1
+            } else {
+                expStats.falseNegatives = expStats.falseNegatives + 1
+                if (predLabel != null) {
+                    var wrongStats = perLabel[predLabel]
+                    wrongStats.falsePositives = wrongStats.falsePositives + 1
+                }
+            }
+            if (s.positiveLabels != null) {
+                if (s.positiveLabels.size() > 0) {
+                    binary = true
+                    var expPos = s.positiveLabels.includes(expLabel)
+                    var predPos = s.positiveLabels.includes(predLabel)
+                    var who = caseId
+                    if (who == null) {
+                        who = testName
+                    }
+                    if (expPos && predPos) {
+                        tp = tp + 1
+                    } else if (expPos) {
+                        fn = fn + 1
+                        missedIds.push(who)
+                    } else if (predPos) {
+                        fp = fp + 1
+                        falsePositiveIds.push(who)
+                    } else {
+                        tn = tn + 1
+                    }
+                }
+            }
+        }
+        if (s.labels != null) {
+            for (tag in s.labels) {
+                if (byTag[tag] == null) {
+                    byTag[tag] = {tag: tag, tests: 0, passed: 0, scoreSum: 0.0}
+                    tagOrder.push(tag)
+                }
+                var t = byTag[tag]
+                t.tests = t.tests + 1
+                if (state == "passed") {
+                    t.passed = t.passed + 1
+                }
+                if (s.score != null) {
+                    t.scoreSum = t.scoreSum + s.score
+                }
+            }
+        }
+    }
+    cases.push(row)
+}
+
+var passRate = null
+if (passed + failed > 0) {
+    passRate = Math.round(1000.0 * passed / (passed + failed)) / 1000.0
+}
+var meanScore = null
+if (scored > 0) {
+    meanScore = Math.round(1000.0 * scoreSum / scored) / 1000.0
+}
+var labels = []
+for (l in labelOrder) {
+    var st = perLabel[l]
+    st.precision = null
+    st.recall = null
+    if (st.truePositives + st.falsePositives > 0) {
+        st.precision = Math.round(1000.0 * st.truePositives / (st.truePositives + st.falsePositives)) / 1000.0
+    }
+    if (st.truePositives + st.falseNegatives > 0) {
+        st.recall = Math.round(1000.0 * st.truePositives / (st.truePositives + st.falseNegatives)) / 1000.0
+    }
+    labels.push(st)
+}
+var classification = null
+if (labelOrder.size() > 0) {
+    var labelled = 0
+    var exact = 0
+    for (st in labels) {
+        labelled = labelled + st.expected
+        exact = exact + st.truePositives
+    }
+    classification = {labelled: labelled, exactMatches: exact, perLabel: labels}
+    if (binary) {
+        classification.truePositives = tp
+        classification.falsePositives = fp
+        classification.trueNegatives = tn
+        classification.falseNegatives = fn
+        classification.precision = null
+        classification.recall = null
+        classification.accuracy = null
+        if (tp + fp > 0) {
+            classification.precision = Math.round(1000.0 * tp / (tp + fp)) / 1000.0
+        }
+        if (tp + fn > 0) {
+            classification.recall = Math.round(1000.0 * tp / (tp + fn)) / 1000.0
+        }
+        if (tp + fp + tn + fn > 0) {
+            classification.accuracy = Math.round(1000.0 * (tp + tn) / (tp + fp + tn + fn)) / 1000.0
+        }
+        classification.falsePositiveIds = falsePositiveIds
+        classification.missedIds = missedIds
+    }
+}
+var tags = []
+for (tag in tagOrder) {
+    var t = byTag[tag]
+    var tagMean = null
+    if (t.tests > 0) {
+        tagMean = Math.round(1000.0 * t.scoreSum / t.tests) / 1000.0
+    }
+    tags.push({tag: tag, tests: t.tests, passed: t.passed, meanScore: tagMean})
+}
+
+var result = {
+    suite: suiteFull,
+    suiteRunId: runId,
+    complete: pending == 0,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    tests: testList.size(),
+    passed: passed,
+    failed: failed,
+    pending: pending,
+    passRate: passRate,
+    meanScore: meanScore,
+    minScore: minScore,
+    evaluators: evaluatorsSeen,
+    classification: classification,
+    byTag: tags,
+    calls: {judgeLlmCalls: judgeCalls, embeddingCalls: embeddingCalls, targetLlmCalls: targetLlmCalls},
+    disagreements: disagreements,
+    unscored: unscored,
+    cases: cases
+}
+return result

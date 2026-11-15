@@ -1,0 +1,24 @@
+// Closes an incident's ticket in the ITSM asset's mock system (demo mode only), as the technician would
+// after the repair. The mock publishes TicketChanged like a real ITSM sync would, so the incident loop
+// closes the incident and its collaboration by the same path as in production. Each call writes a
+// demoTicketChange audit record and an info log line naming the caller. Throws
+// com.vantiq.accel.ops.demoModeOff outside demo mode, and notFound or invalidRequest.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.demoCloseTicket(
+    incident String REQUIRED DESCRIPTION "The incident id (INC-...), or an asset id such as P-101 for that asset's newest open incident."
+): Object
+
+var cfg = AlertToAction.settings()
+if (!cfg.demoMode) {
+    exception("com.vantiq.accel.ops.demoModeOff", "demoCloseTicket works only when Alert-to-Action is installed with demoMode: true. Outside demo mode tickets close in the ITSM system.", [])
+}
+var found = AlertToAction.findIncident(incident)
+if (found.status != "ticketRaised" || found.ticket == null) {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoCloseTicket failed: incident " + found.incidentId + " is " + found.status + " and has no open ticket.", [])
+}
+var changed = com.vantiq.accel.itsm.MockItsm.setStatus(found.ticket.ticketId, "closed", true)
+AlertToAction.writeAudit("demoTicketChange", "closed", found.incidentId, {ticketKey: found.ticket.key, number: found.ticket.number}, cfg)
+log.info("AlertToAction demo mode: {} closed mock ticket {} of {}", [Context.username(), found.ticket.number, found.incidentId])
+var result = {incidentId: found.incidentId, ticket: found.ticket.number, status: changed.status, simulated: true, note: "The mock ITSM system reported the change. Watch IncidentChanged or call getIncident: the incident closes within seconds."}
+return result

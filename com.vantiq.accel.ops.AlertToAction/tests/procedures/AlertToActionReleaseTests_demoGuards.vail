@@ -1,0 +1,25 @@
+// Release-suite target (test material, not shipped): calls the three demo-only procedures and returns
+// the error code each one threw, or "allowed". Outside demo mode every one must be
+// com.vantiq.accel.ops.demoModeOff. Native tests record an input that throws as a failure, so the throws
+// are caught here and returned as values.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.demoGuards(): Object
+
+var codes = {demoDecide: "allowed", startDemo: "allowed", demoCloseTicket: "allowed"}
+try {
+    com.vantiq.accel.ops.AlertToAction.demoDecide("RT-HAPPY", "approve", null)
+} catch (decideError) {
+    codes.demoDecide = decideError.code
+}
+try {
+    com.vantiq.accel.ops.AlertToAction.startDemo()
+} catch (startError) {
+    codes.startDemo = startError.code
+}
+try {
+    com.vantiq.accel.ops.AlertToAction.demoCloseTicket("RT-HAPPY")
+} catch (closeError) {
+    codes.demoCloseTicket = closeError.code
+}
+return codes

@@ -1,0 +1,11 @@
+{
+  "name": "com.vantiq.accel.itsm.TicketsState",
+  "role": "schema",
+  "properties": {
+    "lastSyncAt": {
+      "type": "Value",
+      "description": "When the scheduled sync last ran. Global state of com.vantiq.accel.itsm.Tickets."
+    }
+  },
+  "ars_relationships": []
+}

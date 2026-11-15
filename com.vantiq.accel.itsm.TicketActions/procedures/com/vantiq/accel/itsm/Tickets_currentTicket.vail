@@ -1,0 +1,17 @@
+// Finds the ticket a key refers to: the one that holds the key now (creating, open or resolved), or
+// else the most recent ticket that had it. Returns the row or null.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.currentTicket(
+    key String REQUIRED DESCRIPTION "A ticket key."
+): Object
+
+var wantedKey = key
+var row = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE openKey == wantedKey
+if (row == null) {
+    var latest = SELECT FROM com.vantiq.accel.itsm.Ticket WITH LIMIT = 1 WHERE key == wantedKey ORDER BY createdAt DESC
+    if (latest.size() > 0) {
+        row = latest[0]
+    }
+}
+return row

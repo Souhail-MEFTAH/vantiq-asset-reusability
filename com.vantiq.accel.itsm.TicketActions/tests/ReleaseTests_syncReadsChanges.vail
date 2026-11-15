@@ -1,0 +1,26 @@
+// Release test: a change made in the target without notifying the asset is picked up by syncNow, and by
+// getTicket with refresh true.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.syncReadsChanges(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("sync")
+var req = ReleaseTests.request(key, "Release test: sync")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+if (opened.ok) {
+    com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "resolved", false)
+    var unsynced = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, unsynced.status == "open", "Without a sync the ticket should still read open: " + unsynced.status)
+    var report = com.vantiq.accel.itsm.Tickets.syncNow()
+    var synced = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, report.changed >= 1 && synced.status == "resolved" && synced.lastSyncedAt != null,
+        "syncNow should pick up resolved: " + stringify(report) + " " + synced.status)
+    com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "closed", false)
+    var refreshed = com.vantiq.accel.itsm.Tickets.getTicket(key, true)
+    ReleaseTests.expect(failures, refreshed.status == "closed" && refreshed.closed == true, "getTicket with refresh should pick up closed: " + stringify(refreshed))
+}
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,17 @@
+// Release-suite step (test material, not shipped): moves the mock ticket of the asset's newest incident
+// that has one to a status, as someone working the ticket would, and lets the ITSM asset publish
+// TicketChanged at once. Throws when the asset has no incident with a ticket.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.setTicketStatus(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-RESOLVED.",
+    status String REQUIRED DESCRIPTION "resolved or closed."
+): Object
+
+var withTicket = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND ticket != null ORDER BY detectedAt DESC
+if (withTicket.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " has a ticket.", [])
+}
+var moved = com.vantiq.accel.itsm.MockItsm.setStatus(withTicket[0].ticket.ticketId, status, true)
+var result = {status: moved.status}
+return result

@@ -1,0 +1,60 @@
+// Adds a note to the ticket for a key: in ServiceNow a work note (internal) or a comment, in Jira an
+// internal or public comment, in the mock a note. Notes need no approval: the ticket they go on was
+// approved. Returns {key, target, ticketId, number, internal, noteId, addedAt}; noteId is null where the
+// target doesn't return one (ServiceNow). Throws com.vantiq.accel.itsm.invalidRequest for a blank or
+// unknown key, a ticket still being created, or a blank text or one over 4000 characters, and
+// targetError when the target refuses the note.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.addNote(
+    key String REQUIRED DESCRIPTION "The ticket key.",
+    text String REQUIRED DESCRIPTION "The note, at most 4000 characters.",
+    internal Boolean DEFAULT true DESCRIPTION "true (the default) for a note only the support team sees; false for one the requester sees too."
+): Object
+
+var cfg = Tickets.settings()
+var problems = []
+var wanted = Tickets.text(key, null)
+var note = Tickets.text(text, null)
+if (wanted == null) {
+    problems.push("key is required.")
+}
+if (note == null) {
+    problems.push("text is required.")
+} else if (note.length() > 4000) {
+    problems.push("text is " + note.length() + " characters; the limit is 4000.")
+}
+var row = null
+if (wanted != null) {
+    row = Tickets.currentTicket(wanted.toUpperCase())
+    if (row == null) {
+        problems.push("No ticket has the key " + wanted + ".")
+    } else if (row.ticketId == null) {
+        problems.push("The ticket for " + wanted + " is still being created; add the note after TicketRaised.")
+    } else if (!Tickets.belongs(row, cfg)) {
+        problems.push("The ticket for " + wanted + " was raised under another configuration than the one now set: " + row.targetRef + ".")
+    }
+}
+if (problems.size() > 0) {
+    exception("com.vantiq.accel.itsm.invalidRequest", "addNote failed: " + problems.join(" "), [])
+}
+var isInternal = internal != false
+var outcome = Tickets.callAdapter(cfg, "addNote", {ticketId: row.ticketId, text: note, internal: isInternal})
+var detail = {key: row.key, target: cfg.target, ticketId: row.ticketId, number: row.number, internal: isInternal, length: note.length()}
+var decision = "added"
+if (outcome.failure != null) {
+    decision = "failed"
+    detail.errorCode = outcome.failure.code
+    detail.retryable = outcome.failure.retryable
+    detail.httpStatus = outcome.failure.httpStatus
+}
+Tickets.writeAudit(cfg, "addNote", decision, detail, row.context)
+if (outcome.failure != null) {
+    Tickets.fail(outcome.failure)
+}
+var noteId = null
+if (outcome.value != null) {
+    noteId = outcome.value.noteId
+}
+var result = {key: row.key, target: row.target, ticketId: row.ticketId, number: row.number, internal: isInternal, noteId: noteId, addedAt: now()}
+return result

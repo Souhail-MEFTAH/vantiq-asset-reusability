@@ -1,0 +1,114 @@
+// Writes the incident summary that goes to the approver, into the ticket and to the technicians. Its
+// first line is the headline (asset, condition, severity), which also serves as the ticket title and the
+// technicians' subject, so those are screened with the rest. A warning on a flagged alert comes next,
+// where the length cut can't remove it. Then the readings against their limits, what the approver should
+// know was missing from the triage and, when includeModelText is true, the AI diagnosis, the recommended
+// action, the manual sections used and the screened operator note; without the model text it says the
+// triage was withheld. The note of a flagged alert is left out, because a note can pass the screen and
+// still carry instructions meant for the reader. Line breaks in model text and notes are collapsed, so
+// they can't forge lines of this summary. The caller screens the result before it leaves the namespace.
+// Has no side effects; public so the release suite can test it without a model.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.compose(
+    incident Object REQUIRED DESCRIPTION "The incident.",
+    triage Object REQUIRED DESCRIPTION "TriageAgent.triageAlert's result.",
+    includeModelText Boolean REQUIRED DESCRIPTION "Whether to include the model's text and the operator note."
+): String
+
+var headline = incident.assetId
+if (incident.assetName != null) {
+    headline = headline + " " + incident.assetName
+}
+headline = headline + ": " + incident.condition + ", severity " + triage.severity + " of 5 (" + triage.category + ")"
+var lines = [headline]
+if (triage.injectionSuspected) {
+    lines.push("Warning: instructions aimed at the AI were found in this alert or its manual passages. They were ignored.")
+}
+var conditionLine = "Condition: " + incident.condition
+if (incident.detectedBy != null) {
+    conditionLine = conditionLine + ", detected by " + incident.detectedBy
+}
+if (incident.assetClass != null) {
+    conditionLine = conditionLine + ", on a " + incident.assetClass
+}
+lines.push(conditionLine + ".")
+if (incident.readings != null) {
+    var parts = []
+    for (reading in incident.readings) {
+        // Simulators and gateways send values such as 7.364912731308514; two decimals are enough to read.
+        var shown = "" + reading.value
+        if (shown.matches(regExp("^-?[0-9]+[.][0-9]{3,}$"))) {
+            shown = "" + Math.round(reading.value * 100) / 100.0
+        }
+        var part = reading.key + " " + shown
+        if (incident.limits != null) {
+            var limit = incident.limits[reading.key + "Max"]
+            var stopAt = incident.limits[reading.key + "Stop"]
+            if (limit != null && stopAt != null) {
+                part = part + " (limit " + limit + ", stop at " + stopAt + ")"
+            } else if (limit != null) {
+                part = part + " (limit " + limit + ")"
+            } else if (stopAt != null) {
+                part = part + " (stop at " + stopAt + ")"
+            }
+        }
+        parts.push(part)
+    }
+    if (parts.size() > 0) {
+        lines.push("Readings: " + parts.join(", ") + ".")
+    }
+}
+if (incident.limitsDiffer != null && incident.limitsDiffer.size() > 0) {
+    lines.push("The alert reported other values for " + incident.limitsDiffer.join(", ") + "; these limits are the asset model's.")
+}
+if (triage.stopReasons != null && triage.stopReasons.size() > 0) {
+    lines.push("Stop criteria met: " + triage.stopReasons.join("; ") + ".")
+}
+if (!includeModelText && triage.severity == 5) {
+    // The recommended action, which starts with the stop, is withheld here.
+    lines.push("Severity 5: stop the asset and lock it out before anyone works on it.")
+}
+if (triage.note != null && triage.note.provided && !triage.note.used) {
+    lines.push("An operator note came with this alert, but the safety screen withheld it. Ask the operator what it said.")
+}
+if (triage.passages != null) {
+    if (triage.passages.error != null) {
+        lines.push("The manual search failed, so this triage didn't use a manual.")
+    } else if (triage.passages.count == 0) {
+        lines.push("No manual passage was found for this equipment, so this triage didn't use a manual.")
+    }
+}
+if (includeModelText) {
+    var diagnosis = triage.diagnosis.replace(regExp("\\s+"), " ")
+    if (triage.fallback) {
+        lines.push("Diagnosis: " + diagnosis)
+    } else {
+        lines.push("Diagnosis (proposed by AI, check it before acting): " + diagnosis)
+    }
+    lines.push("Recommended action: " + triage.recommendedAction.replace(regExp("\\s+"), " "))
+    if (triage.limitCheck != null) {
+        lines.push("Limit check: " + triage.limitCheck.replace(regExp("\\s+"), " "))
+    }
+    if (triage.manualRefs != null && triage.manualRefs.size() > 0) {
+        lines.push("Manual sections: " + triage.manualRefs.join("; ") + ".")
+    }
+    if (triage.note != null && triage.note.text != null) {
+        if (triage.injectionSuspected) {
+            lines.push("The operator note was left out because this alert was flagged.")
+        } else {
+            lines.push("Operator note (unverified): " + triage.note.text.replace(regExp("\\s+"), " "))
+        }
+    }
+} else {
+    lines.push("The AI triage and the operator note were withheld because the safety screen didn't pass them.")
+}
+// Model text and notes may contain markup, and the hub's email HTML embeds the question as written, so
+// angle brackets become look-alike characters that read the same and can't open a tag.
+var body = lines.join("\n").replace(regExp("<"), "‹").replace(regExp(">"), "›")
+// The ITSM asset takes descriptions of up to 4,000 characters, so the body is cut before the last line.
+if (body.length() > 3700) {
+    body = body.substring(0, 3700) + " [shortened]"
+}
+var text = body + "\nIncident: " + incident.incidentId + "."
+return text

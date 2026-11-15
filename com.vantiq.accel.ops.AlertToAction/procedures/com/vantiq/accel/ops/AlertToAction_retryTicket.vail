@@ -1,0 +1,18 @@
+// Tries again to raise the ticket of an approved incident whose ITSM call failed (status ticketFailed),
+// for example once the ITSM system is back. It reuses the incident's approval, which the ITSM asset
+// checks again, and runs through the incident loop, so the collaboration records the ticket. Watch
+// IncidentChanged or getIncident for the outcome. Throws com.vantiq.accel.ops.notFound or invalidRequest.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.retryTicket(
+    incident String REQUIRED DESCRIPTION "The incident id (INC-...), or an asset id for that asset's newest open incident."
+): Object
+
+var found = AlertToAction.findIncident(incident)
+if (found.status != "ticketFailed") {
+    exception("com.vantiq.accel.ops.invalidRequest", "retryTicket failed: incident " + found.incidentId + " is " + found.status + "; only an incident in ticketFailed can be retried.", [])
+}
+var retry = {incidentId: found.incidentId, collaborationId: found.collaborationId, assetId: found.assetId, approvalId: found.approvalId, status: "approved", decision: "approve", retry: true}
+PUBLISH retry TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/ApprovalOutcome"
+var result = {incidentId: found.incidentId, retried: true, note: "The retry is on its way through the incident loop. Watch IncidentChanged or call getIncident for the outcome."}
+return result

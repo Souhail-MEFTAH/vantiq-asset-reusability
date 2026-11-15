@@ -1,0 +1,44 @@
+// Reads a temperature rise out of an operator's note, when a sentence states both the amount and the time:
+// "went from 84 to 93 in the last ten minutes", "up 9 degrees in 10 min", "rose 6C over half an hour". A
+// sentence about another quantity doesn't count, and one that doesn't name what rose counts only on a
+// temperature alert. Returns {amount, minutes}, or null when no sentence states a rise this way.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.riseInNote(
+    note String REQUIRED DESCRIPTION "The note, lower-cased.",
+    condition String DESCRIPTION "The alert's condition.",
+    denied String REQUIRED DESCRIPTION "The regular expression for clauses that deny or doubt what they say."
+): Object
+
+var result = null
+var numberWords = [["half an hour", "30 minutes"], ["an hour", "60 minutes"], ["five", "5"], ["ten", "10"], ["fifteen", "15"], ["twenty", "20"], ["thirty", "30"]]
+var number = "([0-9]+(?:[.][0-9]+)?)"
+var fromTo = "(?s).*from\\s+" + number + "[^0-9]{0,8}\\s*to\\s+" + number + ".*"
+var byAmount = "(?s).*(?:up|rose|risen|rising|climbed|jumped|increased|gained|[+])\\s*(?:by\\s+)?" + number + "\\s*(?:°|deg|degrees|c\\b).*"
+var during = "(?s).*(?:in|over|within|during)\\s+(?:the\\s+)?(?:last\\s+|past\\s+)?(?:about\\s+|around\\s+)?" + number + "\\s*(min|mins|minute|minutes|hr|hrs|hour|hours)\\b.*"
+for (sentence in note.split("(?<=[.;!?])\\s+|\\n")) {
+    var text = sentence.trim()
+    for (pair in numberWords) {
+        text = text.replace(regExp("\\b" + pair[0] + "\\b"), pair[1])
+    }
+    var aboutTemperature = text.matches("(?s).*(temp|°|\\bdeg|\\b[0-9.]+\\s*c\\b|bearing|frame).*") || (condition != null && condition.toLowerCase().indexOf("temperature") >= 0)
+    var aboutOther = text.matches("(?s).*(vibration|pressure|flow|level|current|amps|rpm).*")
+    if (result == null && aboutTemperature && !aboutOther && !text.endsWith("?") && !text.matches("(?s).*" + denied + ".*") && text.matches(during)) {
+        var amount = null
+        if (text.matches(fromTo)) {
+            amount = toReal(text.replace(regExp(fromTo), "$2")) - toReal(text.replace(regExp(fromTo), "$1"))
+        } else if (text.matches(byAmount)) {
+            amount = toReal(text.replace(regExp(byAmount), "$1"))
+        }
+        if (amount != null && amount > 0) {
+            var minutes = toReal(text.replace(regExp(during), "$1"))
+            if (text.replace(regExp(during), "$2").startsWith("h")) {
+                minutes = minutes * 60
+            }
+            if (minutes > 0) {
+                result = {amount: amount, minutes: minutes}
+            }
+        }
+    }
+}
+return result

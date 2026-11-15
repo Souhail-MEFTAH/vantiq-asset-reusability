@@ -1,0 +1,103 @@
+// Evaluates one tool against one registry row: whether the server's cached catalog lists it,
+// whether the allowedTools list permits it, whether it changes state (listed in writeTools, or
+// annotated as not read-only or destructive, by its pin or by the latest listing), its pin, and the
+// drift: this tool's own change, and the server's tools that changed or were added and wait for
+// approval (removed tools don't count: they can't be called).
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.toolPolicy(row Object REQUIRED, toolName String REQUIRED): Object
+
+var entry = null
+if (row.toolCatalog != null) {
+    for (t in row.toolCatalog) {
+        if (t.name == toolName) {
+            entry = t
+        }
+    }
+}
+var allowList = []
+if (row.allowedTools != null) {
+    allowList = row.allowedTools
+}
+var writeList = []
+if (row.writeTools != null) {
+    writeList = row.writeTools
+}
+var allowListed = allowList.size() == 0 || allowList.includes(toolName)
+
+var pin = null
+if (row.toolPins != null) {
+    for (p in row.toolPins) {
+        if (p.name == toolName) {
+            pin = p
+        }
+    }
+}
+var drift = null
+var serverPending = []
+if (row.toolDrift != null) {
+    for (d in row.toolDrift) {
+        if (d.tool == toolName) {
+            drift = d
+        }
+        if (d.change == "changed" || d.change == "added") {
+            serverPending.push(d.tool + " " + d.change)
+        }
+    }
+}
+var driftBlocking = false
+if (drift != null) {
+    driftBlocking = drift.change == "changed" || drift.change == "added"
+}
+
+var stateChanging = false
+var writeReason = null
+if (writeList.includes(toolName)) {
+    stateChanging = true
+    writeReason = "listed in writeTools"
+}
+if (!stateChanging && entry != null) {
+    if (entry.readOnlyHint == false) {
+        stateChanging = true
+        writeReason = "the server annotates it readOnlyHint: false"
+    } else if (entry.destructiveHint == true && entry.readOnlyHint != true) {
+        stateChanging = true
+        writeReason = "the server annotates it destructiveHint: true"
+    }
+}
+// The approved annotations count too, so a server can't make a write tool look read-only.
+var pinNotes = null
+if (pin != null && pin.annotationsJson != null) {
+    pinNotes = parse(pin.annotationsJson)
+}
+if (!stateChanging && pinNotes != null && typeOf(pinNotes) == "Object") {
+    if (pinNotes.readOnlyHint == false) {
+        stateChanging = true
+        writeReason = "its approved definition is annotated readOnlyHint: false"
+    } else if (pinNotes.destructiveHint == true && pinNotes.readOnlyHint != true) {
+        stateChanging = true
+        writeReason = "its approved definition is annotated destructiveHint: true"
+    }
+}
+
+var description = null
+if (pin != null) {
+    description = pin.description
+} else if (entry != null) {
+    description = entry.description
+}
+var result = {
+    alias: row.alias,
+    tool: toolName,
+    listed: entry != null,
+    allowListed: allowListed,
+    stateChanging: stateChanging,
+    writeReason: writeReason,
+    description: description,
+    pinned: pin != null,
+    serverPinned: row.pinnedAt != null,
+    drift: drift,
+    driftBlocking: driftBlocking,
+    serverPending: serverPending
+}
+return result

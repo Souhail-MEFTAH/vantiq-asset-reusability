@@ -1,0 +1,50 @@
+{
+  "name": "retrieveReranked",
+  "serviceName": "com.vantiq.accel.rag.DocumentQA",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "Retrieves candidate passages from com.vantiq.accel.rag.KnowledgeBase and reranks them with the generative LLM (ListwiseRerank, at most 10 passages). Input: the query String. Runtime config: limit (candidates to retrieve) and minSimilarity. Used by DocumentQA.retrieve when the rerankChunks setting is true.",
+  "returnType": null,
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Retrieve"
+      ]
+    },
+    "Retrieve": {
+      "component": "io.vantiq.ai.components.SemanticIndexWithCompression",
+      "configuration": {
+        "semanticIndex": {
+          "type": "semanticindexes",
+          "value": "com.vantiq.accel.rag.KnowledgeBase"
+        },
+        "documentCompressorCount": 1,
+        "contentOnly": false
+      },
+      "children": [],
+      "subassemblies": [
+        {
+          "Init": {
+            "component": "io.vantiq.ai.components.InitialInput",
+            "configuration": {},
+            "children": [
+              "Rerank"
+            ]
+          },
+          "Rerank": {
+            "component": "io.vantiq.ai.components.compressors.ListwiseRerank",
+            "configuration": {
+              "llm": "com.vantiq.accel.ai.Generative",
+              "top_n": 10
+            },
+            "children": []
+          }
+        }
+      ]
+    }
+  },
+  "ars_relationships": []
+}

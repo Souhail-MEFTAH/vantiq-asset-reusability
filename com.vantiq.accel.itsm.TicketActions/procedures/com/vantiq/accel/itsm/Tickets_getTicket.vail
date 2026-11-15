@@ -1,0 +1,30 @@
+// Returns the ticket for a key: the one that holds the key now, or else the most recent one that had it.
+// Returns null when no ticket was ever raised with the key. With refresh true, the ticket is read from
+// its target first, and TicketChanged is published if its status moved; if the target can't be read,
+// the stored ticket comes back with the reason in syncError. Refreshing writes the stored ticket, so it
+// needs a developer profile. The view is {key, target, ticketId, number, url, status (creating, open,
+// resolved or closed), targetStatus, closed, title, severity, category, context, approvalId, approvedBy,
+// raisedBy, createdAt, updatedAt, closedAt, lastSyncedAt, syncError}. Throws
+// com.vantiq.accel.itsm.invalidRequest for a blank key.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.getTicket(
+    key String REQUIRED DESCRIPTION "The ticket key, from ticketKey or the raise result.",
+    refresh Boolean DEFAULT false DESCRIPTION "true reads the ticket from its target before returning it."
+): Object
+
+var wanted = Tickets.text(key, null)
+if (wanted == null) {
+    exception("com.vantiq.accel.itsm.invalidRequest", "getTicket needs a key.", [])
+}
+var row = Tickets.currentTicket(wanted.toUpperCase())
+var result = null
+if (row != null) {
+    if (refresh == true && row.ticketId != null && row.status != "creating") {
+        var cfg = Tickets.settings()
+        var refreshed = Tickets.refresh(cfg, row, "getTicket")
+        row = refreshed.row
+    }
+    result = Tickets.view(row)
+}
+return result

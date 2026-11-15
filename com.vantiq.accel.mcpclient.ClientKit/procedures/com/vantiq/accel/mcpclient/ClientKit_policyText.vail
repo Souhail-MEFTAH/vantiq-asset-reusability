@@ -1,0 +1,39 @@
+// Builds the system-prompt text baked into a generated ask flow: the answer instructions, the tools
+// of the server that the call may use (from the cached catalog and the registry policy, with each
+// tool's approved description from its pin) and the tools it must not call, including tools added
+// since approval and, with onToolDrift block, tools that changed. A denied tool call aborts the flow,
+// so the prompt steers the LLM away first.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.policyText(row Object REQUIRED, writes Boolean, cfg Object REQUIRED): String
+
+var allowedLines = []
+var blocked = []
+if (row.toolCatalog != null) {
+    for (t in row.toolCatalog) {
+        var p = ClientKit.toolPolicy(row, t.name)
+        var driftBlocked = p.driftBlocking && (p.drift.change == "added" || cfg.onToolDrift == "block")
+        if (p.allowListed && !driftBlocked && (writes == true || !p.stateChanging)) {
+            var desc = ""
+            if (p.description != null) {
+                desc = p.description
+                if (desc.length() > 200) {
+                    desc = desc.substring(0, 200) + "..."
+                }
+            }
+            allowedLines.push("- " + t.name + ": " + desc)
+        } else {
+            blocked.push(t.name)
+        }
+    }
+}
+var text = cfg.answerInstructions + "\n\nAllowed tools (MCP server " + row.alias + "):\n"
+if (allowedLines.size() > 0) {
+    text = text + allowedLines.join("\n")
+} else {
+    text = text + "(none yet: the tool catalog is empty. Run ClientKit.regenerate to refresh it.)"
+}
+if (blocked.size() > 0) {
+    text = text + "\n\nThese tools are blocked for this request; do not call them: " + blocked.join(", ") + "."
+}
+return text

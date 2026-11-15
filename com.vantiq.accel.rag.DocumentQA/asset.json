@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.rag.DocumentQA",
+  "title": "Document Q&A",
+  "formerTitle": null,
+  "version": "0.1.0",
+  "class": "Building block",
+  "stage": "Retired",
+  "wave": "0 Harden",
+  "supportLabel": "Deprecated",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "Cited question answering over a knowledge base. Retired: native semantic indexes and answerQuestion do this once configured.",
+  "dependsOn": [
+    "com.vantiq.accel.ai.Foundation"
+  ],
+  "callsModels": true,
+  "agentic": false,
+  "packaging": {
+    "cloud": "no",
+    "edgeDocker": "no",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/rag/DocumentQA/README.md",
+  "notes": "NOTES.md",
+  "replacedBy": "recipes/cited-document-qa.md",
+  "retiredOn": "2026-10-25",
+  "verifications": []
+}

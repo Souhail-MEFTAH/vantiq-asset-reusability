@@ -1,0 +1,20 @@
+// Test material, not part of the assembly. Reads one of the asset's settings from its install-time
+// overlay on Tickets.settings, so a test can adapt to the configuration it runs under. Returns the
+// fallback when the setting isn't configured.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.setting(
+    settingName String REQUIRED DESCRIPTION "The configuration property.",
+    fallback Any DESCRIPTION "Its default."
+): Any
+
+var overlay = SELECT ONE properties FROM system.resourceconfigs WHERE name == "com.vantiq.accel.itsm.TicketActions" AND resource == "/procedures/com.vantiq.accel.itsm.Tickets.settings"
+var value = fallback
+if (overlay != null) {
+    for (property in overlay.properties) {
+        if (property.name == settingName && property.value != null && property.value != "") {
+            value = property.value
+        }
+    }
+}
+return value

@@ -1,0 +1,78 @@
+// The ServiceNow adapter, over the Table API (api/now/table/<serviceNowTable>). The key goes in
+// correlation_id, and the lookup asks for active records only: new, in progress, on hold and resolved
+// incidents are active, closed and cancelled ones are not. Severity 1 to 5 becomes the urgency and impact
+// pair that gives priority 1 to 5 in ServiceNow's default priority matrix. Internal notes are work_notes,
+// the others comments. Returns {value, failure} as callAdapter describes; get never returns null.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.serviceNow(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    op String REQUIRED DESCRIPTION "findByKey, get, create, addNote or probe.",
+    args Object REQUIRED DESCRIPTION "The operation's arguments."
+): Object
+
+var base = "api/now/table/" + cfg.serviceNowTable
+var fields = "sys_id,number,state,active,correlation_id"
+var doc = null
+if (op == "findByKey") {
+    doc = {method: "GET", path: base, query: {sysparm_query: "correlation_id=" + args.key + "^active=true^ORDERBYDESCsys_created_on", sysparm_fields: fields, sysparm_limit: "1"}}
+} else if (op == "get") {
+    doc = {method: "GET", path: base + "/" + args.ticketId, query: {sysparm_fields: fields}}
+} else if (op == "create") {
+    var ticket = args.ticket
+    var urgency = ["1", "1", "2", "2", "3"]
+    var impact = ["1", "2", "2", "3", "3"]
+    var body = {}
+    for (extra in ticket.fields) {
+        body[extra.key] = extra.value
+    }
+    body.short_description = ticket.title
+    body.correlation_id = ticket.key
+    body.correlation_display = "Vantiq"
+    body.urgency = urgency[ticket.severity - 1]
+    body.impact = impact[ticket.severity - 1]
+    if (ticket.description != null) {
+        body.description = ticket.description
+    }
+    if (ticket.category != null) {
+        body.category = ticket.category
+    }
+    if (ticket.assignmentGroup != null) {
+        body.assignment_group = ticket.assignmentGroup
+    }
+    doc = {method: "POST", path: base, query: {sysparm_fields: fields}, body: body}
+} else if (op == "addNote") {
+    var note = {}
+    if (args.internal) {
+        note.work_notes = args.text
+    } else {
+        note.comments = args.text
+    }
+    doc = {method: "PATCH", path: base + "/" + args.ticketId, query: {sysparm_fields: fields}, body: note}
+} else {
+    doc = {method: "GET", path: base, query: {sysparm_fields: "sys_id", sysparm_limit: "1"}}
+}
+var sent = Tickets.send(cfg, doc)
+var outcome = {value: null, failure: sent.failure}
+// A 404 stays a failure, even on get: ServiceNow answers 404 both for a deleted record and for one an
+// ACL hides, and closing every ticket because the integration user lost a right would be wrong.
+if (sent.failure == null) {
+    var answer = null
+    if (sent.body != null && typeOf(sent.body) == "Object") {
+        answer = sent.body.result
+    }
+    if (answer == null) {
+        outcome.failure = Tickets.callFailure(cfg, doc, sent.status, "The response has no result.", null)
+    } else if (op == "findByKey") {
+        if (answer.size() > 0) {
+            outcome.value = Tickets.serviceNowTicket(cfg, answer[0])
+        }
+    } else if (op == "get" || op == "create") {
+        outcome.value = Tickets.serviceNowTicket(cfg, answer)
+    } else if (op == "addNote") {
+        outcome.value = {noteId: null}
+    } else {
+        outcome.value = {ok: true}
+    }
+}
+return outcome

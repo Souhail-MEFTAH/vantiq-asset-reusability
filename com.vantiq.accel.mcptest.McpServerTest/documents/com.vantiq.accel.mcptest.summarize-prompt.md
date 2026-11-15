@@ -1,0 +1,1 @@
+Summarize what the Vantiq MCP test server offers for someone interested in ${topic}. Keep it under ${maxWords} words and mention which tool they should call first.

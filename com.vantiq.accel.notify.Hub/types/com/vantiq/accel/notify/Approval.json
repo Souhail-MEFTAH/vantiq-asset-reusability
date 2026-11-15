@@ -1,0 +1,140 @@
+{
+  "name": "com.vantiq.accel.notify.Approval",
+  "role": "standard",
+  "properties": {
+    "approvalId": {
+      "type": "String",
+      "required": true
+    },
+    "code": {
+      "type": "String",
+      "required": true
+    },
+    "requestId": {
+      "type": "String"
+    },
+    "status": {
+      "type": "String",
+      "required": true
+    },
+    "channel": {
+      "type": "String"
+    },
+    "approver": {
+      "type": "String"
+    },
+    "target": {
+      "type": "String"
+    },
+    "question": {
+      "type": "String"
+    },
+    "options": {
+      "type": "String",
+      "multi": true
+    },
+    "context": {
+      "type": "Object"
+    },
+    "requestedBy": {
+      "type": "String"
+    },
+    "requestedAt": {
+      "type": "DateTime"
+    },
+    "expiresAt": {
+      "type": "DateTime"
+    },
+    "decision": {
+      "type": "String"
+    },
+    "decidedBy": {
+      "type": "String"
+    },
+    "decidedByName": {
+      "type": "String",
+      "description": "Chat replies only: the sender's from.name, a label beside decidedBy (their from.id). Since 0.2.3."
+    },
+    "decidedAt": {
+      "type": "DateTime"
+    },
+    "comment": {
+      "type": "String"
+    },
+    "notificationId": {
+      "type": "String"
+    },
+    "deliveryId": {
+      "type": "String"
+    },
+    "deliveryStatus": {
+      "type": "String"
+    },
+    "history": {
+      "type": "Object",
+      "multi": true
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "approvalId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "approvalId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "code"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "requestId"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "status",
+        "expiresAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "approver",
+        "status"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-requestedAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "90 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

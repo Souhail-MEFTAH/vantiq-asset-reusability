@@ -1,0 +1,99 @@
+// Release test: the configured target receives exactly the request this asset documents. For servicenow
+// and jira it reads the requests the testMode emulator logged (the lookup, the create, an internal and a
+// public note) and checks every mapped field; for mock and custom it reads the mock ticket the adapter
+// stored. Run the suite once per target configuration to cover every adapter.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.adapterMapping(): Object
+
+var failures = []
+var target = ReleaseTests.setting("target", "mock")
+var started = now()
+var key = ReleaseTests.newKey("mapping")
+var extra = {u_site: "Plant 3"}
+if (target == "jira") {
+    extra = {components: [{name: "Line 2"}]}
+}
+var req = {
+    key: key,
+    title: "Release test: mapping",
+    description: "Line one.\nLine two.",
+    severity: 2,
+    category: "hardware",
+    assignmentGroup: "Plant Maintenance",
+    fields: extra,
+    context: {releaseTest: true}
+}
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+if (opened.ok) {
+    var ticket = opened.ticket
+    com.vantiq.accel.itsm.Tickets.addNote(key, "Internal note", true)
+    com.vantiq.accel.itsm.Tickets.addNote(key, "Public note", false)
+    if (target == "servicenow" || target == "jira") {
+        var wantedTarget = target
+        var logged = SELECT FROM com.vantiq.accel.itsm.MockRequest WHERE target == wantedTarget AND at >= started ORDER BY at ASC
+        // Only this test's requests count, since a scheduled sync can read tickets while it runs: the
+        // lookup carries the key in its query, and the create and notes the key or the ticket's id.
+        var reads = []
+        var writes = []
+        for (entry in logged) {
+            if (entry.method == "GET") {
+                if (stringify(entry.query).includes(key)) {
+                    reads.push(entry)
+                }
+            } else if (stringify(entry.body).includes(key) || entry.path.includes(ticket.ticketId)) {
+                writes.push(entry)
+            }
+        }
+        ReleaseTests.expect(failures, reads.size() == 1 && writes.size() == 3, "Expected 1 lookup and 3 writes, got " + reads.size() + " and " + writes.size() + ": " + stringify(logged))
+        if (reads.size() == 1 && writes.size() == 3) {
+            var lookup = reads[0]
+            var creation = writes[0]
+            if (target == "servicenow") {
+                var body = creation.body
+                ReleaseTests.expect(failures, lookup.path == "api/now/table/incident" && lookup.query.sysparm_query == "correlation_id=" + key + "^active=true^ORDERBYDESCsys_created_on",
+                    "ServiceNow lookup: " + stringify(lookup))
+                ReleaseTests.expect(failures, creation.method == "POST" && creation.path == "api/now/table/incident", "ServiceNow create request line: " + creation.method + " " + creation.path)
+                ReleaseTests.expect(failures, body.short_description == req.title && body.correlation_id == key && body.correlation_display == "Vantiq"
+                    && body.urgency == "1" && body.impact == "2" && body.description == req.description && body.category == "hardware"
+                    && body.assignment_group == "Plant Maintenance" && body.u_site == "Plant 3", "ServiceNow creation body: " + stringify(body))
+                ReleaseTests.expect(failures, writes[1].method == "PATCH" && writes[1].path == "api/now/table/incident/" + ticket.ticketId && writes[1].body.work_notes == "Internal note",
+                    "ServiceNow internal note: " + stringify(writes[1]))
+                ReleaseTests.expect(failures, writes[2].body.comments == "Public note" && writes[2].body.work_notes == null, "ServiceNow public note: " + stringify(writes[2]))
+                ReleaseTests.expect(failures, ticket.number.startsWith("INC") && ticket.url.endsWith("incident.do?sys_id=" + ticket.ticketId), "ServiceNow number and URL: " + stringify(ticket))
+            } else {
+                var fields = creation.body.fields
+                var project = ReleaseTests.setting("jiraProjectKey", "")
+                var issueType = ReleaseTests.setting("jiraIssueType", "Task")
+                ReleaseTests.expect(failures, lookup.path == "rest/api/3/search/jql" && lookup.query.jql == "labels = \"" + key + "\" ORDER BY created DESC",
+                    "Jira lookup: " + stringify(lookup))
+                ReleaseTests.expect(failures, creation.method == "POST" && creation.path == "rest/api/3/issue", "Jira create request line: " + creation.method + " " + creation.path)
+                ReleaseTests.expect(failures, fields.project.key == project && fields.issuetype.name == issueType && fields.summary == req.title
+                    && fields.labels.size() == 1 && fields.labels[0] == key && fields.priority.name == "High"
+                    && fields.components[0].name == "Line 2" && fields.description.type == "doc" && fields.description.content.size() == 2,
+                    "Jira creation body: " + stringify(fields))
+                ReleaseTests.expect(failures, writes[1].path == "rest/api/3/issue/" + ticket.ticketId + "/comment" && writes[1].body.properties[0].key == "sd.public.comment"
+                    && writes[1].body.properties[0].value.internal == true && writes[1].body.body.type == "doc", "Jira internal comment: " + stringify(writes[1]))
+                ReleaseTests.expect(failures, writes[2].body.properties[0].value.internal == false, "Jira public comment: " + stringify(writes[2]))
+                ReleaseTests.expect(failures, ticket.number.startsWith(project + "-") && ticket.url.endsWith("browse/" + ticket.number), "Jira number and URL: " + stringify(ticket))
+            }
+        }
+    } else {
+        var wantedKey = key
+        var stored = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE system == "mock" AND key == wantedKey
+        ReleaseTests.expect(failures, stored != null, "No mock ticket was stored for " + key + ".")
+        if (stored != null) {
+            var sent = stored.payload
+            ReleaseTests.expect(failures, sent.key == key && sent.title == req.title && sent.description == req.description && sent.severity == 2
+                && sent.category == "hardware" && sent.assignmentGroup == "Plant Maintenance" && sent.fields.u_site == "Plant 3",
+                "Adapter ticket: " + stringify(sent))
+            ReleaseTests.expect(failures, stored.notes.size() == 2 && stored.notes[0].internal == true && stored.notes[1].internal == false
+                && stored.notes[0].text == "Internal note", "Adapter notes: " + stringify(stored.notes))
+            ReleaseTests.expect(failures, ticket.number.startsWith("MOCK-") && ticket.url == null, "Mock number and URL: " + stringify(ticket))
+        }
+    }
+}
+var result = {passed: failures.size() == 0, failures: failures, target: target}
+return result

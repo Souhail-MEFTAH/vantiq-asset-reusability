@@ -1,0 +1,61 @@
+{
+  "name": "com.vantiq.accel.notify.MockOutbox",
+  "role": "standard",
+  "properties": {
+    "captureId": {
+      "type": "String",
+      "required": true
+    },
+    "channel": {
+      "type": "String"
+    },
+    "operation": {
+      "type": "String"
+    },
+    "request": {
+      "type": "Object"
+    },
+    "fingerprint": {
+      "type": "String"
+    },
+    "outcome": {
+      "type": "String"
+    },
+    "capturedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "captureId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "captureId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "fingerprint"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-capturedAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "1 day",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

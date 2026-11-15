@@ -1,0 +1,47 @@
+// Release test (review finding 1): an approval opens one ticket only, whatever spelling it is presented
+// under. The first ticket is opened with another spelling of the approval: the Hub's code (Reliable
+// outbound delivery finds an approval by its code, in any case, with or without APR-), or the stub's
+// alias. Its use must be recorded under the approval's own id and its fingerprint. Once that ticket is
+// closed and the key is free, the id, the other spellings, and a spelling the source echoes back as a
+// different id are all refused as already used. A new approval then opens a new ticket.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.approvalReused(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("reused")
+var req = ReleaseTests.request(key, "Release test: reused approval")
+var first = ReleaseTests.approval("approved", 60, key)
+var procName = ReleaseTests.setting("approvalProcedure", "com.vantiq.accel.notify.Hub.getApproval")
+var spellings = []
+if (procName == "com.vantiq.accel.notify.Hub.getApproval") {
+    var firstId = first
+    var fixture = SELECT ONE code FROM com.vantiq.accel.notify.Approval WHERE approvalId == firstId
+    spellings = [fixture.code, "apr-" + fixture.code.toLowerCase(), first]
+} else {
+    spellings = ["alias~" + first, first, "echo~" + first]
+}
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, spellings[0])
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The first raise, with " + spellings[0] + ", should open the ticket: " + stringify(opened))
+var wantedKey = key
+var uses = SELECT approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE key == wantedKey
+var recordedIds = []
+for (use in uses) {
+    recordedIds.push(use.approvalId)
+}
+ReleaseTests.expect(failures, uses.size() == 2 && recordedIds.includes(first), "The use should be recorded under the approval's own id and its fingerprint, not " + spellings[0] + ": " + stringify(recordedIds))
+if (opened.ok) {
+    var closing = com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "closed")
+    ReleaseTests.expect(failures, closing.ticket != null && closing.ticket.closed == true, "Closing the ticket should free its key: " + stringify(closing.ticket))
+    for (spelling in spellings) {
+        var reused = com.vantiq.accel.itsm.Tickets.tryRaise(req, spelling)
+        ReleaseTests.expect(failures, !reused.ok && reused.error.name == "approvalInvalid" && reused.error.message.includes("already used"),
+            "The approval presented as " + spelling + " should count as used: " + stringify(reused))
+    }
+    var second = ReleaseTests.approval("approved", 60, key)
+    var reopened = com.vantiq.accel.itsm.Tickets.tryRaise(req, second)
+    ReleaseTests.expect(failures, reopened.ok && reopened.ticket.created == true && reopened.ticket.ticketId != opened.ticket.ticketId,
+        "A new approval should open a new ticket: " + stringify(reopened))
+}
+var result = {passed: failures.size() == 0, failures: failures}
+return result

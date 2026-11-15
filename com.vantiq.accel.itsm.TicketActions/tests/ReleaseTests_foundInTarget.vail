@@ -1,0 +1,24 @@
+// Release test (review finding 3): a ticket the target already has for the key, as when an earlier
+// attempt's create response was lost, is recorded instead of created: created false, the same target
+// ticket, one target ticket in all. The approval counts as used, because the ticket may be one it
+// already authorized.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.foundInTarget(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("found")
+var existingId = ReleaseTests.targetTicket(key)
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var req = ReleaseTests.request(key, "Release test: found in the target")
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == false && opened.ticket.ticketId == existingId && opened.ticket.status == "open",
+    "The raise should record the target's ticket " + existingId + ": " + stringify(opened))
+var usedId = approvalId
+var use = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == usedId
+ReleaseTests.expect(failures, use != null, "Recording a ticket found in the target left the approval unused.")
+var wantedKey = key
+var targetRows = SELECT ticketId FROM com.vantiq.accel.itsm.MockTicket WHERE key == wantedKey
+ReleaseTests.expect(failures, targetRows.size() == 1, targetRows.size() + " target tickets for one key.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,13 @@
+// Tool authorizer for GenAI Tool tasks that may change state: like authorizeTool, but also allows
+// tools that change state, after the configured writeApprovalProcedure (if any) approves each call.
+// Set it as the authorizer of your own Tool tasks that may change state. With auditRecords all, it
+// writes an untagged audit record for each decision.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.authorizeWriteTool(
+    name String REQUIRED DESCRIPTION "Name of the tool the LLM selected.",
+    arguments Object DESCRIPTION "Arguments the LLM selected for the tool."
+): Boolean
+
+var allowed = ClientKit.decideAndAudit(name, arguments, true, false)
+return allowed

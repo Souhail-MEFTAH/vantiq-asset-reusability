@@ -1,0 +1,13 @@
+// Wraps untrusted text in a labelled data block whose markers carry a random id, so text inside can't
+// close the block: any marker-like text in it is replaced first.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.dataBlock(
+    label String REQUIRED DESCRIPTION "What the block holds, for example Operator note.",
+    text String REQUIRED DESCRIPTION "The untrusted text.",
+    fenceId String REQUIRED DESCRIPTION "The random id of this prompt's markers."
+): String
+
+var safe = text.replace(regExp("</?\\s*data-[^>]*>"), "[marker removed]")
+var block = label + ":\n<data-" + fenceId + ">\n" + safe + "\n</data-" + fenceId + ">"
+return block

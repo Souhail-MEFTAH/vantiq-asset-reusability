@@ -1,0 +1,86 @@
+{
+  "name": "com.vantiq.accel.ops.MonitoredAsset",
+  "role": "standard",
+  "naturalKey": [
+    "assetId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "assetId"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "properties": {
+    "assetId": {
+      "type": "String",
+      "required": true,
+      "description": "Unique id of the asset, as it appears in its readings, for example P-101."
+    },
+    "name": {
+      "type": "String",
+      "description": "Display name, for example Cooling water pump 1."
+    },
+    "assetClass": {
+      "type": "String",
+      "description": "Equipment class used to pick its manual in the EquipmentManuals index, for example centrifugal-pump."
+    },
+    "site": {
+      "type": "String",
+      "description": "Where it is, for example Plant 2, building C."
+    },
+    "manufacturer": {
+      "type": "String"
+    },
+    "model": {
+      "type": "String"
+    },
+    "temperatureMax": {
+      "type": "Real",
+      "description": "Temperature limit in degrees Celsius. Readings above it for dwellSeconds raise temperatureHigh."
+    },
+    "temperatureStop": {
+      "type": "Real",
+      "description": "Optional. Above this temperature the asset must be stopped: the code sets severity 5 and puts a stop-and-lock-out step first, whatever the model proposes. Use the trip limit in the asset's manual."
+    },
+    "temperatureRiseStop": {
+      "type": "Real",
+      "description": "Optional. A temperature rise above this within temperatureRiseMinutes means the asset must be stopped: the rise is tracked per asset, raises temperatureRising and sets severity 5 in code, even under the alarm limit. Use the fast-rise criterion in the asset's manual."
+    },
+    "temperatureRiseMinutes": {
+      "type": "Integer",
+      "description": "The period temperatureRiseStop applies to, in minutes. 10 when not set."
+    },
+    "vibrationMax": {
+      "type": "Real",
+      "description": "Vibration limit in mm/s RMS. Crossing it raises vibrationHigh."
+    },
+    "vibrationStop": {
+      "type": "Real",
+      "description": "Optional. Above this vibration the asset must be stopped: the code sets severity 5 and puts a stop-and-lock-out step first, whatever the model proposes. Use the stop criterion in the asset's manual."
+    },
+    "dwellSeconds": {
+      "type": "Integer",
+      "description": "How long the temperature must stay above temperatureMax before an alert, in seconds."
+    },
+    "approver": {
+      "type": "String",
+      "description": "Overrides the approver setting for this asset: an email address, or a Teams or Slack id."
+    },
+    "technicians": {
+      "type": "String",
+      "multi": true,
+      "description": "Overrides the technicians setting for this asset."
+    },
+    "assignmentGroup": {
+      "type": "String",
+      "description": "Overrides the assignmentGroup setting for this asset's tickets."
+    }
+  },
+  "ars_relationships": []
+}

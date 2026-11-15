@@ -1,0 +1,28 @@
+// Extracts structured data from text you already have, such as an email body or OCR output, into the
+// schema you choose. Works like extract and returns the same result, with documentRef null: the text is
+// treated as data, and instructions found in it set injectionSuspected and route the result to review.
+// The text is limited to maxDocumentBytes characters.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.extractText(
+    text String REQUIRED DESCRIPTION "The text to extract from, for example the body of an email.",
+    schema Any REQUIRED DESCRIPTION "What to extract: the name of a Vantiq Type, a JSON schema object, or a field map such as {invoiceNumber: \"string\", total: \"number\"}. Same forms as extract.",
+    instructions String DESCRIPTION "Extra guidance for this kind of text. Defaults to the defaultInstructions setting."
+): Object
+
+var cfg = DocumentIntake.settings()
+var body = ""
+if (text != null) {
+    body = text.trim()
+}
+if (body.length() == 0) {
+    exception("com.vantiq.accel.intake.text.empty", "text must not be empty.", [])
+}
+if (body.length() > cfg.maxDocumentBytes) {
+    exception("com.vantiq.accel.intake.document.tooLarge", "The text has {0} characters, above the maxDocumentBytes limit of {1}.", [body.length(), cfg.maxDocumentBytes])
+}
+var schemaInfo = DocumentIntake.resolveSchema(schema)
+// runExtraction fences and scans source.text.
+var source = {ref: null, kind: "text", name: null, contentType: "text/plain", size: body.length(), text: body}
+var result = DocumentIntake.runExtraction(null, schemaInfo, instructions, source)
+return result

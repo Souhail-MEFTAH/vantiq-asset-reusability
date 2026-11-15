@@ -1,0 +1,50 @@
+// Turns what the model returned into the skill's result: the checked proposal or, when the model failed or
+// answered nothing usable, a fallback that asks for a manual diagnosis, so an alert is never lost to a model
+// failure. The stop rule, the flags and the lockout line apply to both. Has no side effects; public so the
+// release suite can test the fallback without a model. Returns the triage with fallback and error set.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.finishTriage(
+    raw Object DESCRIPTION "The TriageResult the flow returned, if any.",
+    modelFailure Object DESCRIPTION "TriageAgent.errorSummary's result when the model call failed.",
+    passages Object ARRAY REQUIRED DESCRIPTION "The passages the model was given.",
+    note Object REQUIRED DESCRIPTION "TriageAgent.screenNote's result.",
+    noteKinds String ARRAY REQUIRED DESCRIPTION "The kinds of instruction TriageAgent.noteFlags found in the note.",
+    maxChars Integer REQUIRED DESCRIPTION "The longest diagnosis or action kept.",
+    stops Object REQUIRED DESCRIPTION "TriageAgent.stopCheck's result.",
+    removed String ARRAY REQUIRED DESCRIPTION "Values the field checks left out, which flag the alert."
+): Object
+
+var failure = modelFailure
+var result = null
+if (failure == null) {
+    var verdict = TriageAgent.checkResult(raw, passages, note, noteKinds, maxChars, stops, removed)
+    if (verdict.valid) {
+        result = verdict.triage
+        result.fallback = false
+    } else {
+        failure = TriageAgent.errorSummary("validation", {code: "com.vantiq.accel.ops.triageUnusable", message: verdict.problem})
+    }
+}
+if (result == null) {
+    var flags = TriageAgent.flagging(false, null, note, noteKinds, removed)
+    var stopping = TriageAgent.stopRule(3, "Check the asset against the limits that were crossed, following its manual and site safety rules. Any hands-on work on the equipment needs it stopped and locked out first.", false, stops.reasons)
+    result = {
+        severity: stopping.severity,
+        stopCriterionMet: stopping.stopNow,
+        stopCrossed: stops.stopCrossed,
+        stopReasons: stops.reasons,
+        diagnosis: "Automatic triage was unavailable, so this alert needs a manual diagnosis.",
+        recommendedAction: stopping.action,
+        limitCheck: null,
+        category: "other",
+        confidence: 0.0,
+        manualRefs: [],
+        injectionSuspected: flags.injection,
+        injectionFlaggedBy: flags.flaggedBy,
+        injectionNote: flags.injectionNote,
+        fallback: true
+    }
+}
+result.error = failure
+return result

@@ -1,0 +1,19 @@
+// Records a caller blocked in awaitApproval, from the io.vantiq.Callback invocation event, so the
+// decision can answer it later. If the approval reached a final status while the waiter was being
+// recorded, it is answered straight away.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.registerWaiter(
+    invocationId String REQUIRED DESCRIPTION "The callback invocation to answer.",
+    approvalId String REQUIRED DESCRIPTION "The approval being waited for."
+)
+
+var wanted = approvalId
+INSERT com.vantiq.accel.notify.ApprovalWaiter(invocationId: invocationId, approvalId: wanted, createdAt: now())
+var approval = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == wanted
+if (approval != null) {
+    if (approval.status != "pending") {
+        var summary = Hub.approvalSummary(approval)
+        Hub.respondWaiters(wanted, summary)
+    }
+}

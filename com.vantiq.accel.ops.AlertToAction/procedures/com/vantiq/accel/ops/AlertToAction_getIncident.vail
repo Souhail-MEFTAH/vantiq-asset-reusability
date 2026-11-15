@@ -1,0 +1,18 @@
+// Returns one incident with everything recorded about it: the triage proposal, the screening decisions,
+// the summary that was sent, the approval and its decision, the ticket, the error if one occurred, and
+// the history of every step. Give the incident id, or an asset id for the asset's newest open incident.
+// Throws com.vantiq.accel.ops.notFound when there is none.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.getIncident(
+    incident String REQUIRED DESCRIPTION "The incident id (INC-...), or an asset id for that asset's newest open incident."
+): Object
+
+var found = AlertToAction.findIncident(incident)
+var record = {}
+for (field in found) {
+    if (!field.key.startsWith("ars_") && field.key != "_id") {
+        record[field.key] = field.value
+    }
+}
+return record

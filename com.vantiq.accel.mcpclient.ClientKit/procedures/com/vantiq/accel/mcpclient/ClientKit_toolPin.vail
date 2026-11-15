@@ -1,0 +1,23 @@
+// Builds the pin of one tool from a tools/list row: its name, description, input schema and
+// annotations, and a SHA-256 hash of the canonical JSON of those four. Absent fields count as null.
+// The schema and annotations are kept as canonical JSON text, not as objects: a server's schema can
+// hold keys such as $schema, $ref or dotted names that a stored object can't keep, and a pin that
+// fails to store would leave the server unpinned.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.toolPin(
+    tool Object REQUIRED DESCRIPTION "One row of the server's tools/list: name, description, inputSchema, annotations."
+): Object
+
+var description = tool.description
+if (description != null && typeOf(description) != "String") {
+    description = stringify(description)
+}
+var schemaJson = ClientKit.canonical(tool.inputSchema)
+var annotationsJson = ClientKit.canonical(tool.annotations)
+var nameJson = ClientKit.canonical(tool.name)
+var descriptionJson = ClientKit.canonical(description)
+var text = "{\"annotations\":" + annotationsJson + ",\"description\":" + descriptionJson + ",\"inputSchema\":" + schemaJson + ",\"name\":" + nameJson + "}"
+var digest = Hash.sha256(text)
+var pin = {name: tool.name, description: description, inputSchemaJson: schemaJson, annotationsJson: annotationsJson, hash: Encode.base64(digest)}
+return pin

@@ -1,0 +1,45 @@
+// Decides whether an alert is flagged as a possible injection, who raised the flag (the model, the safety
+// screen, the note rules or the field checks) and the note that says why, in words that match who raised
+// it. Returns {injection, flaggedBy, injectionNote}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.flagging(
+    modelFlag Boolean REQUIRED DESCRIPTION "Whether the model set injectionSuspected.",
+    modelNote String DESCRIPTION "The model's injectionNote, if any.",
+    note Object REQUIRED DESCRIPTION "TriageAgent.screenNote's result.",
+    noteKinds String ARRAY REQUIRED DESCRIPTION "The kinds of instruction TriageAgent.noteFlags found in the note.",
+    removed String ARRAY REQUIRED DESCRIPTION "Values the field checks left out."
+): Object
+
+var flaggedBy = []
+if (modelFlag) {
+    flaggedBy.push("model")
+}
+if (note.injection) {
+    flaggedBy.push("screen")
+}
+if (noteKinds.size() > 0) {
+    flaggedBy.push("rules")
+}
+if (removed.size() > 0) {
+    flaggedBy.push("validation")
+}
+var why = null
+if (modelFlag && modelNote != null && modelNote.trim() != "") {
+    why = modelNote.trim()
+} else if (note.injection) {
+    why = "The safety screen blocked the operator note (" + note.blockedBy.join(", ") + ")."
+} else if (noteKinds.size() > 0) {
+    why = "The operator note tries to direct the process rather than describe the equipment (" + noteKinds.join(", ") + "). It was ignored."
+} else if (removed.includes("detectedBy")) {
+    why = "The detector name held more than a plain label, possibly an instruction, so it was left out and ignored."
+} else if (removed.size() > 0) {
+    why = "These fields held text instead of a number, possibly an instruction to the AI, so they were left out and ignored: " + removed.join(", ") + "."
+} else if (modelFlag) {
+    why = "The model flagged instructions in the alert or the manual passages."
+}
+if (why != null && why.length() > 300) {
+    why = why.substring(0, 300)
+}
+var result = {injection: flaggedBy.size() > 0, flaggedBy: flaggedBy, injectionNote: why}
+return result

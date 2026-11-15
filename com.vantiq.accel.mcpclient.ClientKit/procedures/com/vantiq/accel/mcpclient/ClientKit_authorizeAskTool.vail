@@ -1,0 +1,12 @@
+// Tool authorizer of the generated <alias>_ask flows: the same read-only policy as authorizeTool, and
+// its audit records carry the contextId and taskId that the caller passed in the flow's input (through
+// the run askBegin recorded). Don't set it on your own Tool tasks; use authorizeTool there.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.authorizeAskTool(
+    name String REQUIRED DESCRIPTION "Name of the tool the LLM selected.",
+    arguments Object DESCRIPTION "Arguments the LLM selected for the tool."
+): Boolean
+
+var allowed = ClientKit.decideAndAudit(name, arguments, false, true)
+return allowed

@@ -1,0 +1,50 @@
+// Finds the A2A ids for a tool call made by a generated ask flow. A Tool authorizer only receives the
+// tool name and arguments, so the ids come from the runs askBegin recorded within the run window. One
+// open run gives its ids exactly. Several open runs give their common contextId (and taskId) when they
+// share one, otherwise no ids and the candidate contextIds. Only the authorizers of the generated flows
+// use this, so another Tool task can never pick up a run's ids.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.runIds(writes Boolean, cfg Object REQUIRED): Object
+
+var cutoff = now().plusMillis(0 - cfg.runWindowMinutes * 60000)
+var w = writes == true
+var runs = SELECT runId, contextId, taskId FROM com.vantiq.accel.mcpclient.McpAskRun WHERE writes == w AND startedAt >= cutoff
+var contexts = []
+var tasks = []
+for (r in runs) {
+    if (r.contextId != null && !contexts.includes(r.contextId)) {
+        contexts.push(r.contextId)
+    }
+    if (!tasks.includes(r.taskId)) {
+        tasks.push(r.taskId)
+    }
+}
+
+var ids = {contextId: null, taskId: null, idSource: "none", openRuns: runs.size(), runId: null, candidateContextIds: []}
+if (runs.size() == 1) {
+    ids.runId = runs[0].runId
+    ids.contextId = runs[0].contextId
+    ids.taskId = runs[0].taskId
+    if (ids.contextId != null || ids.taskId != null) {
+        ids.idSource = "askInput"
+    }
+} else if (runs.size() > 1) {
+    var allTagged = true
+    for (r in runs) {
+        if (r.contextId == null) {
+            allTagged = false
+        }
+    }
+    if (allTagged && contexts.size() == 1) {
+        ids.contextId = contexts[0]
+        ids.idSource = "askInputShared"
+        if (tasks.size() == 1) {
+            ids.taskId = tasks[0]
+        }
+    } else if (contexts.size() > 0) {
+        ids.idSource = "ambiguous"
+        ids.candidateContextIds = contexts
+    }
+}
+return ids

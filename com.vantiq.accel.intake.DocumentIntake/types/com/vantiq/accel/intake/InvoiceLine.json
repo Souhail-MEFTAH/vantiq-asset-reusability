@@ -1,0 +1,24 @@
+{
+  "name": "com.vantiq.accel.intake.InvoiceLine",
+  "role": "schema",
+  "properties": {
+    "description": {
+      "type": "String",
+      "required": true,
+      "description": "What was sold, as printed on the line."
+    },
+    "quantity": {
+      "type": "Real",
+      "description": "Quantity on the line."
+    },
+    "unitPrice": {
+      "type": "Real",
+      "description": "Price per unit."
+    },
+    "amount": {
+      "type": "Real",
+      "description": "Line total."
+    }
+  },
+  "ars_relationships": []
+}

@@ -1,0 +1,9 @@
+// Feeds the demo's Event Generator (PumpSimulation), which can only publish to a topic, into the Telemetry
+// event, so simulated readings take exactly the path a real source's readings take. The topic is package
+// qualified: /com.vantiq.accel.ops.AlertToAction/simulatedReadings.
+package com.vantiq.accel.ops.AlertToAction
+
+RULE SimulatedReading
+WHEN EVENT OCCURS ON "/topics/simulatedReadings" AS reading
+
+PUBLISH reading.value TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/Telemetry"

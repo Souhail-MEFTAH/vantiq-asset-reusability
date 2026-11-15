@@ -1,0 +1,85 @@
+// Writes the native audit record for one authorizer decision, following the auditRecords setting:
+// tagged writes only when the call can be tied to a contextId (or to candidate contextIds), all also
+// writes untagged records, off writes none. The record holds the argument names, never their values.
+// A failed write is logged as a warning and never changes the decision.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.writeAudit(
+    d Object REQUIRED DESCRIPTION "The decision from toolDecision.",
+    writeAuthorizer Boolean DESCRIPTION "True when the write authorizer made the decision.",
+    toolArguments Object DESCRIPTION "The arguments the LLM selected; only their names are recorded.",
+    ids Object DESCRIPTION "{contextId, taskId, idSource, openRuns, candidateContextIds} from runIds, or null.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Object
+
+var mode = cfg.auditRecords
+var ctx = null
+var tid = null
+var source = "none"
+var candidates = []
+var openRuns = null
+if (ids != null) {
+    ctx = ids.contextId
+    tid = ids.taskId
+    source = ids.idSource
+    candidates = ids.candidateContextIds
+    openRuns = ids.openRuns
+}
+
+var written = false
+var auditError = null
+var shouldWrite = mode == "all" || (mode == "tagged" && (ctx != null || candidates.size() > 0))
+if (shouldWrite) {
+    var decision = "deny"
+    if (d.allowed) {
+        decision = "allow"
+    }
+    var argNames = []
+    if (toolArguments != null) {
+        for (k in toolArguments.keySet()) {
+            argNames.push(k)
+        }
+    }
+    var serverText = d.servers.join(", ")
+    var server = null
+    if (d.servers.size() > 0) {
+        server = d.servers[0]
+    } else {
+        serverText = "none"
+    }
+    var detail = {server: server, servers: d.servers, tool: d.tool, writeAuthorizer: writeAuthorizer == true, reason: d.reason, argumentNames: argNames, stateChanging: d.stateChanging, approval: d.approval}
+    if (openRuns != null) {
+        detail.openRuns = openRuns
+    }
+    if (d.warnings != null && d.warnings.size() > 0) {
+        detail.warnings = d.warnings
+    }
+    if (candidates.size() > 0) {
+        detail.candidateContextIds = candidates
+    }
+    var record = {
+        entity: {resource: "services", resourceId: cfg.kit},
+        op: "mcpclient.authorizer",
+        message: "MCP tool " + d.tool + " " + decision + " (servers " + serverText + ", task " + tid + ", context " + ctx + ")",
+        ars_properties: {
+            kind: "authorizer",
+            decision: decision,
+            contextId: ctx,
+            taskId: tid,
+            user: Context.username(),
+            idSource: source,
+            asset: cfg.kit,
+            assetVersion: cfg.version,
+            detail: detail
+        }
+    }
+    try {
+        INSERT audits(record)
+        written = true
+    } catch (insertError) {
+        auditError = insertError.message
+        log.warn("MCP tool policy couldn't write its audit record: {}", [auditError])
+    }
+}
+var info = {mode: mode, written: written, contextId: ctx, taskId: tid, idSource: source, error: auditError}
+return info

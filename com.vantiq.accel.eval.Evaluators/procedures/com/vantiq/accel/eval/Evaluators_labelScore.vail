@@ -1,0 +1,79 @@
+// Scores a classification. The predicted label comes from labelRules applied in order to the output
+// (each rule {path, equals | contains | in, label}; the first rule that holds wins, otherwise
+// defaultLabel), or, without rules, from the output itself as text. expected: label (the expected
+// label), labelRules, defaultLabel, positiveLabels (labels counted as positive for precision and
+// recall), and match: exact (default: predicted equals expected) or positive (pass when predicted and
+// expected are both positive or both negative). Labels compare case-insensitively. The score is 1 or 0.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.labelScore(value Any DESCRIPTION "The output to classify.", expected Object DESCRIPTION "The label settings."): Object
+
+var predicted = null
+var ruleUsed = null
+if (expected.labelRules != null) {
+    var n = 0
+    for (lr in expected.labelRules until predicted != null) {
+        n = n + 1
+        var v = Evaluators.pick(value, lr.path)
+        var holds = false
+        if (lr["equals"] != null) {
+            holds = v == lr["equals"]
+        } else if (lr["contains"] != null) {
+            if (v != null) {
+                if (typeOf(v) == "List") {
+                    holds = v.includes(lr["contains"])
+                } else {
+                    holds = ("" + v).includes("" + lr["contains"])
+                }
+            }
+        } else if (lr["in"] != null) {
+            holds = lr["in"].includes(v)
+        }
+        if (holds) {
+            predicted = "" + lr.label
+            ruleUsed = n
+        }
+    }
+    if (predicted == null && expected.defaultLabel != null) {
+        predicted = "" + expected.defaultLabel
+    }
+} else if (value != null) {
+    var t = Evaluators.textOf(value)
+    predicted = t.trim()
+}
+if (predicted != null) {
+    predicted = predicted.trim().toLowerCase()
+}
+var expectedLabel = null
+if (expected.label != null) {
+    expectedLabel = ("" + expected.label).trim().toLowerCase()
+}
+var positives = []
+if (expected.positiveLabels != null) {
+    for (p in expected.positiveLabels) {
+        positives.push(("" + p).trim().toLowerCase())
+    }
+}
+var matchMode = "exact"
+if (expected.match == "positive") {
+    matchMode = "positive"
+}
+var passed = false
+var reason = ""
+if (expectedLabel == null) {
+    reason = "No expected label: set expected.label."
+} else if (matchMode == "positive") {
+    var predPos = positives.includes(predicted)
+    var expPos = positives.includes(expectedLabel)
+    passed = predPos == expPos
+    reason = "Predicted " + predicted + ", expected " + expectedLabel + " (positive labels: " + positives.join(", ") + ")."
+} else {
+    passed = predicted == expectedLabel
+    reason = "Predicted " + predicted + ", expected " + expectedLabel + "."
+}
+var score = 0.0
+if (passed) {
+    score = 1.0
+}
+var result = {score: score, reason: reason, predicted: predicted, expectedLabel: expectedLabel, positiveLabels: positives, detail: {match: matchMode, lr: ruleUsed}}
+return result

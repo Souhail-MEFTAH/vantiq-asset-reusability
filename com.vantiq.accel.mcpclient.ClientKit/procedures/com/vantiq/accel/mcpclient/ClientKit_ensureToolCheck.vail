@@ -1,0 +1,50 @@
+// Keeps the scheduled tool check in step with toolCheckMinutes. With 0 it deletes the pending
+// check. Otherwise it keeps exactly one pending check, due within the interval: it schedules one when
+// none is pending, and reschedules when the pending one is due later than the interval allows (after
+// the interval was shortened). Each check schedules the next, so one chain runs per namespace.
+// Returns {minutes, nextAt}. Failures are logged and never stop the caller.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.ensureToolCheck(
+    cfg Object REQUIRED DESCRIPTION "The settings: toolCheckMinutes and toolCheckTopic."
+): Object
+
+var checkTopic = cfg.toolCheckTopic
+var minutes = cfg.toolCheckMinutes
+var nextAt = null
+try {
+    var pending = SELECT FROM system.scheduledevents WHERE topic == checkTopic ORDER BY occursAt ASC
+    // A tick that already fired may still be listed, so only future ticks count.
+    var upcoming = []
+    var current = now()
+    for (ev in pending) {
+        if (ev.occursAt > current) {
+            upcoming.push(ev)
+        }
+    }
+    if (minutes == 0) {
+        if (pending.size() > 0) {
+            DELETE system.scheduledevents WHERE topic == checkTopic
+        }
+    } else {
+        var latest = current.plusMillis(minutes * 60000)
+        var keep = upcoming.size() == 1 && pending.size() == 1
+        if (keep) {
+            keep = upcoming[0].occursAt <= latest
+        }
+        if (keep) {
+            nextAt = upcoming[0].occursAt
+        } else {
+            if (pending.size() > 0) {
+                DELETE system.scheduledevents WHERE topic == checkTopic
+            }
+            // PUBLISH takes a literal topic; it must equal settings().toolCheckTopic, which the query uses.
+            PUBLISH {intervalMinutes: minutes} TO TOPIC "/com.vantiq.accel.mcpclient.ClientKit/toolCheck" SCHEDULE {interval: minutes * 60000}
+            nextAt = latest
+        }
+    }
+} catch (scheduleError) {
+    log.warn("MCP tool policy couldn't schedule its tool check: {}", [scheduleError.message])
+}
+var result = {minutes: minutes, nextAt: nextAt}
+return result

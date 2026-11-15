@@ -1,0 +1,12 @@
+{
+  "name": "com.vantiq.accel.rag.KnowledgeBase",
+  "embeddingModel": "com.vantiq.accel.ai.Embedding",
+  "defaultQAModel": "com.vantiq.accel.ai.Generative",
+  "description": "Knowledge base behind com.vantiq.accel.rag.DocumentQA. Manage its entries through the DocumentQA service (ingestText, ingestUrl, ingestDocument, removeSource) so every entry carries the metadata used for citations.",
+  "config": {
+    "rephraseQuestion": true,
+    "returnSourceDocuments": true,
+    "returnGeneratedQuestion": false
+  },
+  "ars_relationships": []
+}

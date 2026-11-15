@@ -1,0 +1,8 @@
+// Runs the scheduled tool-pinning check when the tick scheduled by the previous check fires. The
+// check itself decides which servers are due and schedules the next tick.
+package com.vantiq.accel.mcpclient.ClientKit
+
+RULE ToolCheckDue
+WHEN EVENT OCCURS ON "/topics/toolCheck" AS tick
+
+var outcome = com.vantiq.accel.mcpclient.ClientKit.scheduledToolCheck()

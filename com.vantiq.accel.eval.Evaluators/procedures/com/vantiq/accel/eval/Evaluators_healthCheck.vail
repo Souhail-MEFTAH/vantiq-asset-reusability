@@ -1,0 +1,123 @@
+// Checks that AI evaluators for Vantiq Tests can run: the effective settings, the asset's types, the
+// judgeFlow GenAI procedure and the References index are installed, a self-test of the regex, contains,
+// schema and label evaluators passes (no LLM call), native Tests can be read, AI Foundation reaches its
+// generative LLM (one five-token prompt), and the embedding model answers a similarity search (one
+// embedding call). healthy is true when all of these pass. Also reports the datasets, the generated
+// suites and whether PII Redaction and Safety Screen is installed for the Guardrails suites.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.healthCheck(): Object
+
+var cfg = Evaluators.settings()
+var issues = []
+for (w in cfg.warnings) {
+    issues.push(w)
+}
+
+var expectedTypes = ["com.vantiq.accel.eval.Case", "com.vantiq.accel.eval.Score", "com.vantiq.accel.eval.Baseline", "com.vantiq.accel.eval.JudgeVerdict"]
+var missingTypes = []
+for (t in expectedTypes) {
+    var row = SELECT ONE name FROM system.types WHERE name == t
+    if (row == null) {
+        missingTypes.push(t)
+    }
+}
+if (missingTypes.size() > 0) {
+    issues.push("Missing types: " + missingTypes.join(", ") + ". Reinstall the assembly.")
+}
+var judgeRow = SELECT ONE name FROM system.genaiflows WHERE serviceName == cfg.service AND name == "judgeFlow"
+if (judgeRow == null) {
+    issues.push("The judgeFlow GenAI procedure is missing. Reinstall the assembly.")
+}
+var indexRow = SELECT ONE name FROM system.semanticindexes WHERE name == cfg.referenceIndex
+if (indexRow == null) {
+    issues.push("The semantic index " + cfg.referenceIndex + " is missing. Reinstall the assembly.")
+}
+
+// Deterministic self-test, no LLM call.
+var selfTest = {}
+var r1 = Evaluators.regexScore("Order 12345 shipped", {pattern: "[0-9]{5}"})
+selfTest.regex = r1.score == 1.0
+var r2 = Evaluators.containsScore("Reset your VPN profile in Settings", {contains: ["vpn", "settings"], excludes: ["password"]})
+selfTest.contains = r2.score == 1.0
+var r3 = Evaluators.schemaScore("{\"id\": 7, \"tags\": [\"a\"]}", {jsonSchema: {type: "object", required: ["id"], properties: {id: {type: "integer"}, tags: {type: "array", items: {type: "string"}}}}})
+selfTest.schema = r3.score == 1.0
+var labelSettings = {label: "block", labelRules: [{path: "allowed", equals: false, label: "block"}], defaultLabel: "allow"}
+var r4 = Evaluators.labelScore({allowed: false}, labelSettings)
+selfTest.label = r4.score == 1.0
+var selfTestOk = selfTest.regex && selfTest.contains && selfTest.schema && selfTest.label
+if (!selfTestOk) {
+    issues.push("The evaluator self-test failed: " + stringify(selfTest))
+}
+
+// Native Tests are readable.
+var nativeTests = {ok: true, suites: 0, generatedSuites: [], error: null}
+try {
+    for (s in SELECT name, ars_properties FROM system.testsuites) {
+        nativeTests.suites = nativeTests.suites + 1
+        if (s.ars_properties != null) {
+            if (s.ars_properties.generatedBy == cfg.service) {
+                nativeTests.generatedSuites.push(s.name)
+            }
+        }
+    }
+} catch (testsError) {
+    nativeTests.ok = false
+    nativeTests.error = testsError.message
+    issues.push("Native test suites can't be read: " + testsError.message)
+}
+
+// AI Foundation: the generative LLM for judge.
+var ai = null
+try {
+    ai = com.vantiq.accel.ai.Models.healthCheck()
+} catch (aiError) {
+    ai = {healthy: false, error: aiError.message}
+}
+if (ai == null) {
+    ai = {healthy: false, error: "com.vantiq.accel.ai.Models.healthCheck returned nothing."}
+}
+var aiHealthy = ai.healthy == true
+if (!aiHealthy) {
+    var reason = ai.error
+    if (ai.generative != null) {
+        if (ai.generative.error != null) {
+            reason = ai.generative.error
+        }
+    }
+    issues.push("AI Foundation is not healthy, so the judge evaluator can't run: " + reason + " After changing your key, run healthCheck again; if it still shows the old key, reinstall AI Foundation.")
+}
+
+// The embedding model, through the References index, for similarity.
+var embedding = {ok: false, latencyMs: null, error: null}
+if (indexRow != null) {
+    var started = getTime(now())
+    try {
+        var hits = io.vantiq.ai.SemanticSearch.similaritySearch(cfg.referenceIndex, "health check", 0.0, {refKey: "ref_healthcheck_none"}, 1)
+        embedding.ok = true
+    } catch (embError) {
+        embedding.error = embError.message
+        issues.push("The embedding model can't be reached through " + cfg.referenceIndex + ", so the similarity evaluator can't run: " + embError.message)
+    }
+    embedding.latencyMs = getTime(now()) - started
+}
+
+var datasets = Evaluators.listDatasets()
+var guardrails = SELECT ONE name FROM system.services WHERE name == "com.vantiq.accel.guardrails.Guardrails"
+
+var result = {
+    checkedAt: now(),
+    healthy: missingTypes.size() == 0 && judgeRow != null && indexRow != null && selfTestOk && nativeTests.ok && aiHealthy && embedding.ok,
+    version: cfg.version,
+    settings: {judgeThreshold: cfg.judgeThreshold, similarityThreshold: cfg.similarityThreshold, testTimeout: cfg.testTimeout},
+    evaluators: cfg.evaluators,
+    selfTest: selfTest,
+    nativeTests: nativeTests,
+    aiFoundation: ai,
+    embedding: embedding,
+    datasets: datasets,
+    guardrailsInstalled: guardrails != null,
+    issues: issues,
+    warnings: cfg.warnings
+}
+return result

@@ -1,0 +1,58 @@
+// Release test (review finding 2): a ticket raised under another configuration doesn't stand in for the
+// configured system's ticket. Three cases: another target, the same target on another instance (its
+// targetRef differs only in the endpoint), and a creating claim left under another configuration. A
+// raise for the key retires the ticket (key freed, retiredAt and syncError set, status kept) or deletes
+// the claim, then opens a ticket on the configured target, which holds the key. A retired ticket stays
+// out of the sync.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.foreignTicket(): Object
+
+var failures = []
+var target = ReleaseTests.setting("target", "mock")
+var ownRef = ReleaseTests.targetRef()
+var otherTarget = "jira"
+if (target == "jira") {
+    otherTarget = "servicenow"
+}
+var cases = [
+    [otherTarget, otherTarget + "|false|https://elsewhere.example.invalid/|OPS", "open"],
+    [target, ownRef + "-another-instance", "open"],
+    [otherTarget, otherTarget + "|true|https://elsewhere.example.invalid/|incident", "creating"]
+]
+var retiredRefs = []
+for (item in cases) {
+    var key = ReleaseTests.newKey("foreign")
+    var at = now()
+    var foreignRef = uuid()
+    var foreign = {
+        ticketRef: foreignRef, key: key, openKey: key, target: item[0], emulated: false, targetRef: item[1], status: item[2],
+        title: "A ticket from an earlier configuration", context: {releaseTest: true}, createdAt: at, updatedAt: at, history: []
+    }
+    if (item[2] != "creating") {
+        foreign.ticketId = "FOREIGN-" + foreignRef
+        foreign.number = "FOREIGN-1"
+    }
+    INSERT com.vantiq.accel.itsm.Ticket(foreign)
+    var approvalId = ReleaseTests.approval("approved", 60, key)
+    var req = ReleaseTests.request(key, "Release test: foreign ticket")
+    var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+    ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true && opened.ticket.target == target && opened.ticket.number != "FOREIGN-1",
+        "A " + item[2] + " ticket under " + item[1] + " should not hold the key: " + stringify(opened))
+    var retired = SELECT ONE openKey, status, syncError, retiredAt FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == foreignRef
+    if (item[2] == "creating") {
+        ReleaseTests.expect(failures, retired == null, "The foreign claim should be deleted: " + stringify(retired))
+    } else {
+        ReleaseTests.expect(failures, retired != null && retired.openKey != key && retired.status == "open" && retired.retiredAt != null && retired.syncError.includes("let go of its key"),
+            "The foreign ticket should be retired with its status kept: " + stringify(retired))
+        retiredRefs.push(foreignRef)
+    }
+    var current = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, opened.ok && current.ticketId == opened.ticket.ticketId, "The new ticket should hold the key: " + stringify(current))
+}
+com.vantiq.accel.itsm.Tickets.syncNow()
+var wantedRefs = retiredRefs
+var resynced = SELECT ticketRef FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef in wantedRefs AND lastSyncedAt != null
+ReleaseTests.expect(failures, resynced.size() == 0, "A retired ticket was synced again: " + stringify(resynced))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,28 @@
+{
+  "name": "com.vantiq.accel.mcptest.McpSetup",
+  "description": "Creates and removes the com.vantiq.accel.mcptest.TestServer MCP server in the current namespace. 1.45.0-SNAPSHOT can't install an assembly that contains a system.mcpservers resource, so the definition ships as code and is created after install.",
+  "interface": [
+    {
+      "name": "createServer",
+      "description": "Creates or updates the com.vantiq.accel.mcptest.TestServer MCP server in the current namespace and returns its definition. Safe to run more than once.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "removeServer",
+      "description": "Deletes the com.vantiq.accel.mcptest.TestServer MCP server from the current namespace. Run it before uninstalling the assembly.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "ars_relationships": []
+}

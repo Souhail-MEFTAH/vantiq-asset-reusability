@@ -1,0 +1,122 @@
+// Configuration generator for the assembly (its customGenerationProcedure). It runs when the asset is
+// installed or reconfigured. A source credential must be written as /system.secrets/<name> or
+// @secrets(<name>), but a Secret-typed configuration property only supplies the bare Secret name, so
+// this procedure builds the ServiceNow, ServiceNow OAuth and Jira source configurations from the
+// settings and Secret names, with each site URL ending in /. A source is active only when it serves the
+// configured target and testMode is off, so nothing can be sent before then. It then generates the
+// resource configurations as the platform's AssemblyGeneration.generateAssemblyResourceConfigs does.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE TicketsAssembly.generateResourceConfigs(
+    assemblyName String REQUIRED DESCRIPTION "Name of the assembly being configured: com.vantiq.accel.itsm.TicketActions."
+)
+
+// It rewrites overlays, so it only ever acts for its own assembly.
+if (assemblyName != "com.vantiq.accel.itsm.TicketActions") {
+    exception("com.vantiq.accel.itsm.invalidRequest", "generateResourceConfigs only configures com.vantiq.accel.itsm.TicketActions, not " + assemblyName + ".", [])
+}
+SELECT ONE FROM system.projects AS assembly WHERE name == assemblyName AND isAssembly == true
+SELECT EXACTLY ONE FROM system.assemblyconfigs AS assemblyconfig WHERE name == assemblyName
+
+var configValues = assemblyconfig.configuration
+if (configValues == null) {
+    configValues = {}
+}
+var configMappings = assembly.configurationMappings
+if (configMappings == null) {
+    configMappings = {}
+}
+var props = assembly.configurationProperties
+
+var target = TicketsAssembly.setting(configValues, props, "target", "mock")
+target = target.toLowerCase()
+var testMode = TicketsAssembly.setting(configValues, props, "testMode", false) == true
+var serviceNowAuth = TicketsAssembly.setting(configValues, props, "serviceNowAuth", "basic")
+serviceNowAuth = serviceNowAuth.toLowerCase()
+// Unset URLs keep the notconfigured placeholders, which can never reach a real server; healthCheck
+// reports them.
+var urls = {}
+for (entry in [["serviceNowInstanceUrl", "https://servicenow.notconfigured.invalid/"], ["jiraSiteUrl", "https://jira.notconfigured.invalid/"]]) {
+    var url = TicketsAssembly.setting(configValues, props, entry[0], entry[1])
+    if (!url.endsWith("/")) {
+        url = url + "/"
+    }
+    urls[entry[0]] = url
+}
+var defaults = {requestTimeout: "30 seconds", headers: {Accept: "application/json"}}
+var serviceNowConfig = {uri: urls.serviceNowInstanceUrl, requestDefaults: defaults}
+if (serviceNowAuth == "oauth") {
+    serviceNowConfig.oauthSourceName = "com.vantiq.accel.itsm.ServiceNowOAuth"
+    serviceNowConfig.oauthGrantType = "client_credentials"
+    serviceNowConfig.oauthClientId = TicketsAssembly.setting(configValues, props, "serviceNowClientId", "notconfigured")
+    serviceNowConfig.oauthClientSecret = "@secrets(" + TicketsAssembly.setting(configValues, props, "serviceNowClientSecretSecret", "com.vantiq.accel.itsm.ServiceNowClientSecret") + ")"
+} else {
+    serviceNowConfig.username = TicketsAssembly.setting(configValues, props, "serviceNowUser", "notconfigured")
+    serviceNowConfig.password = "/system.secrets/" + TicketsAssembly.setting(configValues, props, "serviceNowPasswordSecret", "com.vantiq.accel.itsm.ServiceNowPassword")
+    serviceNowConfig.passwordType = "secret"
+}
+configValues.derivedServiceNowConfig = serviceNowConfig
+configValues.derivedServiceNowOAuthConfig = {uri: urls.serviceNowInstanceUrl + "oauth_token.do", requestDefaults: {requestTimeout: "30 seconds"}}
+configValues.derivedJiraConfig = {
+    uri: urls.jiraSiteUrl,
+    username: TicketsAssembly.setting(configValues, props, "jiraUser", "notconfigured"),
+    password: "/system.secrets/" + TicketsAssembly.setting(configValues, props, "jiraApiTokenSecret", "com.vantiq.accel.itsm.JiraApiToken"),
+    passwordType: "secret",
+    requestDefaults: defaults
+}
+configValues.derivedServiceNowActive = target == "servicenow" && !testMode
+configValues.derivedServiceNowOAuthActive = target == "servicenow" && !testMode && serviceNowAuth == "oauth"
+configValues.derivedJiraActive = target == "jira" && !testMode
+var sourceNames = {
+    ServiceNow: "com.vantiq.accel.itsm.ServiceNow",
+    ServiceNowOAuth: "com.vantiq.accel.itsm.ServiceNowOAuth",
+    Jira: "com.vantiq.accel.itsm.Jira"
+}
+for (src in sourceNames) {
+    configMappings["derived" + src.key + "Config"] = [{resource: "sources", resourceId: src.value, property: "config"}]
+    configMappings["derived" + src.key + "Active"] = [{resource: "sources", resourceId: src.value, property: "active"}]
+}
+
+// Standard generation, as in AssemblyGeneration.generateAssemblyResourceConfigs.
+for (configProperty in props) {
+    if (configProperty.value.required == true && configValues[configProperty.key] == null) {
+        exception("io.vantiq.resource.configuration.missing.required.property",
+            "The Configuration Property {0} in Assembly {1} was marked as required but no value was provided",
+            [configProperty.key, assembly.name])
+    }
+}
+// Remove this assembly's earlier overlays first, so a mapping a newer version drops doesn't linger (N25).
+var ownName = assemblyconfig.name
+DELETE system.resourceconfigs WHERE name == ownName
+var resourceConfigurations = {}
+for (mapping in configMappings) {
+    var configurationProperty = mapping.key
+    for (resourceProperty in mapping.value) {
+        var resourceRef = "/" + resourceProperty.resource + "/" + resourceProperty.resourceId
+        if (resourceConfigurations[resourceRef] == null) {
+            resourceConfigurations[resourceRef] = {}
+        }
+        var configuredProperty = resourceConfigurations[resourceRef]
+        if (configValues[configurationProperty] != null) {
+            configuredProperty[resourceProperty.property] = configValues[configurationProperty]
+        } else if (props[configurationProperty] != null) {
+            if (props[configurationProperty].has("default")) {
+                configuredProperty[resourceProperty.property] = props[configurationProperty].default
+            }
+        }
+    }
+}
+for (config in resourceConfigurations) {
+    var resourceConfig = {
+        name: assemblyconfig.name,
+        resource: config.key,
+        properties: [],
+        ars_properties: {category: "assemblyConfiguration"},
+        ars_dependentResource: "/system.assemblyconfigs/" + assemblyconfig.name
+    }
+    for (configured in config.value) {
+        resourceConfig.properties.push({name: configured.key, value: configured.value})
+    }
+    UPSERT system.resourceconfigs(resourceConfig)
+}
+log.debug("Ticket actions: generated {} resource configurations for {}", [resourceConfigurations.size(), assemblyName])

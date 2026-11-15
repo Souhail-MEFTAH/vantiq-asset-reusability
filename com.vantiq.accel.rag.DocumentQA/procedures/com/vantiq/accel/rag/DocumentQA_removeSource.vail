@@ -1,0 +1,28 @@
+// Removes a source and all of its passages from the knowledge base. This can't be undone; ingest the
+// source again to restore it. Returns removed: false when no source has that id.
+package com.vantiq.accel.rag
+import type ArsSemanticIndexEntry
+
+STATELESS PROCEDURE DocumentQA.removeSource(
+    sourceId String REQUIRED DESCRIPTION "Id of the source to remove, as returned by the ingest procedures and by listSources."
+): Object
+
+var cfg = DocumentQA.settings()
+var wantedId = ""
+if (sourceId != null) {
+    wantedId = sourceId.trim()
+}
+
+var result = {sourceId: wantedId, removed: false, message: "No source with this id."}
+if (wantedId.length() > 0) {
+    var existing = SELECT ONE id, metadata FROM ArsSemanticIndexEntry WHERE indexName == cfg.indexName AND id == wantedId
+    if (existing != null) {
+        ResourceAPI.executeOp({op: "removeEntries", resourceName: "system.semanticindexes", resourceId: cfg.indexName, object: [wantedId]})
+        var title = null
+        if (existing.metadata != null) {
+            title = existing.metadata.title
+        }
+        result = {sourceId: wantedId, removed: true, title: title, message: "Source removed."}
+    }
+}
+return result

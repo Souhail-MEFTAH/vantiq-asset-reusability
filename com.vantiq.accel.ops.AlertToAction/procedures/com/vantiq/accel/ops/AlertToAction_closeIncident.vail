@@ -1,0 +1,58 @@
+// Withdraws an open incident, for example a false alarm: cancels its pending approval, removes its
+// escalation timer, closes its collaboration and records the reason. A raised ticket stays open in the
+// ITSM system; close it there. Closing an incident that is already closed changes nothing. An incident
+// that is being opened or having its ticket raised at this moment is refused with conflict; try again
+// in a few seconds. One left in that state for ten minutes was interrupted, and can be withdrawn, because
+// its open collaboration would otherwise drop the asset's alerts for good. Returns the incident's view.
+// Throws com.vantiq.accel.ops.notFound, invalidRequest or conflict.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.closeIncident(
+    incident String REQUIRED DESCRIPTION "The incident id (INC-...), or an asset id for that asset's newest open incident.",
+    reason String REQUIRED DESCRIPTION "Why it is withdrawn, for example 'false alarm, sensor replaced'. Kept in the incident, at most 200 characters."
+): Object
+
+var why = ""
+if (reason != null) {
+    why = reason.trim()
+}
+if (why == "") {
+    exception("com.vantiq.accel.ops.invalidRequest", "closeIncident failed: reason is required.", [])
+}
+if (why.length() > 200) {
+    why = why.substring(0, 200)
+}
+var cfg = AlertToAction.settings()
+var found = AlertToAction.findIncident(incident)
+var result = null
+if (cfg.closedStatuses.includes(found.status)) {
+    result = AlertToAction.view(found)
+    result.note = "The incident is already " + found.status + ", so nothing changed."
+} else if (["open", "approved"].includes(found.status) && found.updatedAt.plusMillis(600000) > now()) {
+    exception("com.vantiq.accel.ops.conflict", "Incident " + found.incidentId + " is " + found.status + ": it is being opened or its ticket raised right now. Try again in a few seconds; after ten minutes without progress it can be withdrawn.", [])
+} else {
+    var changes = {status: "withdrawn", closedAt: now(), closeReason: "Withdrawn: " + why}
+    if (["awaitingApproval", "escalated"].includes(found.status)) {
+        try {
+            var cancelled = com.vantiq.accel.notify.Hub.cancelApproval(found.approvalId, "The incident was withdrawn.")
+            var approval = found.approval
+            approval.status = cancelled.status
+            changes.approval = approval
+        } catch (cancelError) {
+            log.warn("AlertToAction: couldn't cancel approval {} of {}: {}", [found.approvalId, found.incidentId, cancelError.code])
+        }
+    }
+    var closed = AlertToAction.update(found, changes, "withdrawn", {by: Context.username()})
+    if (!closed.applied) {
+        exception("com.vantiq.accel.ops.conflict", "Incident " + found.incidentId + " changed while it was being closed. Read it with getIncident and try again.", [])
+    }
+    AlertToAction.stopTimer(found.collaborationId)
+    try {
+        AlertToAction.ActiveCollabsUpdateStatus(found.collaborationId, "completed")
+    } catch (collabError) {
+        log.warn("AlertToAction: couldn't close collaboration {} of {}: {}", [found.collaborationId, found.incidentId, collabError.code])
+    }
+    AlertToAction.writeAudit("withdrawn", "withdrawn", found.incidentId, {previousStatus: found.status}, cfg)
+    result = AlertToAction.view(closed.incident)
+}
+return result

@@ -1,0 +1,35 @@
+// The mock target's create, and the reference implementation of the adapter contract: stores the ticket
+// as a com.vantiq.accel.itsm.MockTicket row with status new and returns {ticketId, number, url, status,
+// targetStatus}. A title containing [mock:itsm-fail-transient] or [mock:itsm-fail-permanent] returns a
+// retryable or a permanent failure instead, as {error: {message, retryable}}, so a demo or a test can
+// show targetError without an outside system. The markers are ITSM-only: Reliable outbound delivery's
+// mock fails on [mock:fail-transient], and a title that also goes out in a notification mustn't fail both.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.create(
+    ticket Object REQUIRED DESCRIPTION "{key, title, description, severity, category, assignmentGroup, fields}, as Tickets passes it."
+): Object
+
+var injected = MockItsm.injectedFailure(ticket.title)
+var result = null
+if (injected != null) {
+    result = {error: injected}
+} else {
+    var at = now()
+    var id = uuid()
+    var row = {
+        ticketId: id,
+        system: "mock",
+        number: "MOCK-" + id.substring(0, 8).toUpperCase(),
+        key: ticket.key,
+        title: ticket.title,
+        status: "new",
+        payload: ticket,
+        notes: [],
+        createdAt: at,
+        updatedAt: at
+    }
+    INSERT com.vantiq.accel.itsm.MockTicket(row)
+    result = MockItsm.adapterView(row)
+}
+return result

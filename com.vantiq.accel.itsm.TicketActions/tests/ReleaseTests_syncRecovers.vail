@@ -1,0 +1,27 @@
+// Release test: the sync finishes raises that stopped half-way. A claim older than claimTimeoutSeconds
+// whose ticket the target has is recorded, with its approval still used. A claim whose key the target
+// doesn't know is released, and its approval freed, because nothing was written with it.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.syncRecovers(): Object
+
+var failures = []
+var claimTimeout = ReleaseTests.setting("claimTimeoutSeconds", 300)
+var foundKey = ReleaseTests.newKey("recfound")
+var lostKey = ReleaseTests.newKey("recnone")
+var foundId = ReleaseTests.targetTicket(foundKey)
+var foundUse = "RT-USE-" + uuid()
+var lostUse = "RT-USE-" + uuid()
+var foundRef = ReleaseTests.insertClaim(foundKey, claimTimeout + 60, foundUse)
+var lostRef = ReleaseTests.insertClaim(lostKey, claimTimeout + 60, lostUse)
+var report = com.vantiq.accel.itsm.Tickets.syncNow()
+var recorded = SELECT ONE status, ticketId FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == foundRef
+var released = SELECT ONE ticketRef FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == lostRef
+var keptUse = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == foundUse
+var freedUse = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == lostUse
+ReleaseTests.expect(failures, recorded != null && recorded.status == "open" && recorded.ticketId == foundId, "The claim with a target ticket should be recorded: " + stringify(recorded))
+ReleaseTests.expect(failures, released == null, "The claim without a target ticket should be released.")
+ReleaseTests.expect(failures, keptUse != null && freedUse == null, "The recorded claim's approval should stay used and the released one's be freed.")
+ReleaseTests.expect(failures, report.recovered >= 2, "syncNow reported " + report.recovered + " recovered: " + stringify(report))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,34 @@
+// Builds the JSON-schema form of a Vantiq Type (schema or standard): one property per type property,
+// with the type's required flags, list properties as arrays, DateTime as an ISO-8601 string and
+// properties typed with another Vantiq Type resolved recursively. System properties are skipped.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.schemaFromType(typeName String, depth Integer): Object
+
+var def = SELECT ONE name, properties FROM system.types WHERE name == typeName
+if (def == null) {
+    exception("com.vantiq.accel.intake.schema.typeNotFound", "There is no Vantiq Type named {0} in this namespace. Pass an existing Type name or a schema object.", [typeName])
+}
+
+var properties = {}
+var required = []
+if (def.properties != null) {
+    for (key in def.properties.keySet()) {
+        var skip = key.startsWith("_") || key.startsWith("ars_")
+        if (!skip) {
+            var vp = def.properties[key]
+            var spec = {type: vp.type, multi: vp.multi == true}
+            if (vp.description != null) {
+                spec.description = vp.description
+            }
+            var prop = DocumentIntake.normalizeProperty(spec, depth)
+            properties[key] = prop
+            if (vp.required == true) {
+                required.push(key)
+            }
+        }
+    }
+}
+
+var result = {type: "object", title: typeName, properties: properties, required: required}
+return result

@@ -1,0 +1,61 @@
+// Brings one server's generated GenAI procedures in line with its registry row. For an enabled
+// server whose Secret exists, it writes the listing flow, refreshes the tool catalog through it (no
+// LLM call) and checks it against the pins, then writes every flow from the refreshed row, so the ask
+// flows carry the current tool policy. A disabled server gets stub flows. Returns the flows written,
+// their compile errors, the check result and the tool drift found.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.syncServer(
+    row Object REQUIRED,
+    source String DESCRIPTION "What asked for the sync: registerServer, regenerate or approve."
+): Object
+
+var current = row
+var serverAlias = row.alias
+var enabled = row.enabled != false
+var verification = {attempted: false}
+var drift = row.toolDrift
+if (drift == null) {
+    drift = []
+}
+var catalogCount = null
+if (row.toolCatalog != null) {
+    catalogCount = row.toolCatalog.size()
+}
+if (enabled) {
+    var secretOk = true
+    if (row.tokenSecret != null) {
+        var secretName = row.tokenSecret
+        var found = SELECT ONE name FROM system.secrets WHERE name == secretName
+        secretOk = found != null
+        if (!secretOk) {
+            verification = {attempted: false, ok: false, error: "The Secret " + secretName + " does not exist in this namespace yet."}
+        }
+    }
+    if (secretOk) {
+        var first = ClientKit.writeFlows(row, ["listTools"])
+        var fetched = ClientKit.fetchTools(row, source, null)
+        verification = {attempted: true, ok: fetched.ok, error: fetched.error, toolCount: fetched.catalog.size()}
+        if (fetched.ok) {
+            catalogCount = fetched.catalog.size()
+            drift = fetched.drift
+            var fresh = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == serverAlias
+            if (fresh != null) {
+                current = fresh
+            }
+        }
+    }
+}
+var written = ClientKit.writeFlows(current, [])
+var result = {
+    alias: serverAlias,
+    enabled: enabled,
+    host: written.host,
+    flows: written.flows,
+    compileErrors: written.errors,
+    verification: verification,
+    toolCount: catalogCount,
+    catalog: current.toolCatalog,
+    drift: drift
+}
+return result

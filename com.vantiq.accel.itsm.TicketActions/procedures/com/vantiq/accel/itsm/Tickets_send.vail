@@ -1,0 +1,46 @@
+// Sends one request document to the target's REMOTE source and returns {body, status, failure}. With
+// testMode on, MockItsm.emulate answers instead and nothing leaves the namespace. HTTP and network
+// errors are caught here and returned as values, which leaves no error record behind and lets each
+// operation decide what a status means: a 404 on get is a deleted ticket, not a failure.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.send(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    doc Object REQUIRED DESCRIPTION "{method, path, query, body}: a REMOTE request document."
+): Object
+
+var result = {body: null, status: null, failure: null}
+var query = doc.query
+if (query == null) {
+    query = {}
+}
+if (cfg.testMode) {
+    var reply = MockItsm.emulate(cfg.target, doc)
+    result.status = reply.status
+    if (reply.status >= 400) {
+        result.failure = Tickets.callFailure(cfg, doc, reply.status, reply.body, null)
+    } else {
+        result.body = reply.body
+    }
+} else {
+    var sourceName = cfg.sourceName
+    try {
+        if (doc.body == null) {
+            result.body = SELECT ONE FROM SOURCE @sourceName WITH method = doc.method, path = doc.path, query = query
+        } else {
+            result.body = SELECT ONE FROM SOURCE @sourceName WITH method = doc.method, path = doc.path, query = query, body = doc.body
+        }
+        result.status = 200
+    } catch (callError) {
+        // A REMOTE source reports an HTTP error with the params [source, status message, response body, status].
+        var detail = null
+        if (callError.params != null) {
+            if (callError.params.size() >= 4 && typeOf(callError.params[3]) == "Integer") {
+                result.status = callError.params[3]
+                detail = callError.params[2]
+            }
+        }
+        result.failure = Tickets.callFailure(cfg, doc, result.status, detail, callError.code + ": " + callError.message)
+    }
+}
+return result

@@ -1,0 +1,48 @@
+{
+  "name": "com.vantiq.accel.agents.Orchestrator",
+  "description": "Front door for a team of specialist agents. Plans each request across the agents tagged with the Starter Kit's agentTag (default accel-agent), runs the plan and answers from the results. Use it for any request a team agent can handle, and for requests that need several agents or steps.",
+  "isAgent": true,
+  "agentExtensionConfig": {
+    "https://vantiq.com/agents/requestDispatch": {
+      "algorithm": "tools",
+      "llm": "com.vantiq.accel.ai.Generative"
+    }
+  },
+  "ars_properties": {
+    "tags": [
+      "accel-orchestrator"
+    ]
+  },
+  "eventTypes": {},
+  "internalEventHandlers": [],
+  "interface": [
+    {
+      "name": "handleRequest",
+      "description": "Plans and answers a user's whole message by delegating it to the team of specialist agents. Call this skill exactly once per user message and pass the entire message, word for word, even when it asks for several things (for example 'create X, then list Y'). Never split a message into several calls: this skill plans the parts, their order and the hand-offs between agents itself. Use it for any request a specialist agent can handle, such as creating, listing or closing work items. Input: the user's complete message. Returns: a String with the final answer written from the evidence the agents produced.",
+      "isAgentSkill": true,
+      "parameters": [
+        {
+          "name": "request",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The user's entire message, word for word, including every part and detail. Never pass only part of it."
+        }
+      ],
+      "returnType": {
+        "type": "String",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "agentFrameworkVersion": "1.1",
+  "partitionedType": "com.vantiq.accel.agents.Orchestrator.PartitionedState",
+  "scheduledProcedures": {
+    "ActiveCollabsWriteAll": {
+      "interval": 300000
+    }
+  },
+  "ars_relationships": []
+}

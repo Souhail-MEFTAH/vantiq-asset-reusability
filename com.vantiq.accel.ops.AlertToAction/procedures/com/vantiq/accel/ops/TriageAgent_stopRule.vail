@@ -1,0 +1,27 @@
+// Applies the stop rule to a proposal: when the code found a stop criterion, the model flags one or the
+// model rates severity 5, the severity is 5 and the first step stops the asset. Only a leading step counts,
+// because "1. Check the oil. 2. Stop if it rises" and "Do not stop yet" both mention stopping without doing
+// it first. gpt-4.1-mini can find a criterion and still propose routine checks. A stop criterion neither the
+// code nor the model finds isn't caught here. Returns {severity, action, stopNow}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.stopRule(
+    severity Integer REQUIRED DESCRIPTION "The proposed severity, 1 to 5.",
+    action String REQUIRED DESCRIPTION "The proposed recommended action.",
+    flagged Boolean REQUIRED DESCRIPTION "Whether the model flagged a stop criterion as met.",
+    reasons String ARRAY REQUIRED DESCRIPTION "The criteria the code found met, from TriageAgent.stopCheck."
+): Object
+
+var stopNow = flagged || severity == 5 || reasons.size() > 0
+var result = {severity: severity, action: action, stopNow: stopNow}
+if (stopNow) {
+    result.severity = 5
+    if (!action.trim().toLowerCase().matches("(?s)^(step\\s*)?(1[.):]?\\s*)?(immediately\\s+)?(stop|shut\\s*down|lock\\s*out)\\b.*")) {
+        var why = "a stop criterion in the manual is met"
+        if (reasons.size() > 0) {
+            why = reasons.join("; ")
+        }
+        result.action = "Stop the asset and lock it out first: " + why + ". Then: " + action
+    }
+}
+return result

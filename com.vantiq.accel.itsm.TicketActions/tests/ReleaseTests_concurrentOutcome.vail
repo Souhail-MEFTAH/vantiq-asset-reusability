@@ -1,0 +1,24 @@
+// Release test, run right after concurrentRaise: its ten concurrent raises left exactly one ticket row,
+// one target ticket and one used approval for their key. Raises still finishing can only find that
+// ticket, so the counts can't change after this test reads them.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.concurrentOutcome(): Object
+
+var failures = []
+var wantedKey = "RT-CONCURRENT"
+var rows = SELECT ticketRef, status FROM com.vantiq.accel.itsm.Ticket WHERE key == wantedKey
+var targetRows = SELECT ticketId FROM com.vantiq.accel.itsm.MockTicket WHERE key == wantedKey
+var uses = SELECT approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE key == wantedKey
+// One approval's use is two records: its id and its fingerprint (fp~...).
+var approvalsUsed = 0
+for (use in uses) {
+    if (!use.approvalId.startsWith("fp~")) {
+        approvalsUsed += 1
+    }
+}
+ReleaseTests.expect(failures, rows.size() == 1 && rows[0].status == "open", "Expected one open ticket row: " + stringify(rows))
+ReleaseTests.expect(failures, targetRows.size() == 1, targetRows.size() + " target tickets for one key.")
+ReleaseTests.expect(failures, approvalsUsed == 1 && uses.size() == 2, approvalsUsed + " approvals used for one ticket: " + stringify(uses))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

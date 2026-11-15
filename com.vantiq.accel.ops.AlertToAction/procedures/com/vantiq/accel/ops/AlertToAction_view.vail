@@ -1,0 +1,39 @@
+// The short view of an incident that listIncidents returns and the IncidentChanged event carries: ids,
+// asset, condition, status, severity, the current approval and the ticket, without the summary text or
+// the history.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.view(
+    incident Object REQUIRED DESCRIPTION "An Incident record."
+): Object
+
+var summary = {
+    incidentId: incident.incidentId,
+    assetId: incident.assetId,
+    assetName: incident.assetName,
+    condition: incident.condition,
+    status: incident.status,
+    collaborationId: incident.collaborationId,
+    demo: incident.demo == true,
+    detectedAt: incident.detectedAt,
+    updatedAt: incident.updatedAt,
+    closedAt: incident.closedAt,
+    closeReason: incident.closeReason,
+    error: incident.error
+}
+if (incident.triage != null) {
+    summary.severity = incident.triage.severity
+    summary.category = incident.triage.category
+    summary.fallback = incident.triage.fallback
+    summary.injectionSuspected = incident.triage.injectionSuspected
+}
+if (incident.repeatAlerts != null) {
+    summary.repeatAlerts = {conditions: incident.repeatAlerts.conditions, stopCrossed: incident.repeatAlerts.stopCrossed, lastAt: incident.repeatAlerts.lastAt}
+}
+if (incident.approval != null) {
+    summary.approval = {approvalId: incident.approvalId, level: incident.approval.level, status: incident.approval.status, decision: incident.approval.decision}
+}
+if (incident.ticket != null) {
+    summary.ticket = {key: incident.ticket.key, number: incident.ticket.number, url: incident.ticket.url, status: incident.ticket.status, created: incident.ticket.created}
+}
+return summary

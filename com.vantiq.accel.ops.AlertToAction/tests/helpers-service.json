@@ -1,0 +1,198 @@
+{
+ "name": "com.vantiq.accel.ops.AlertToActionReleaseTests",
+ "description": "Release-suite helpers for Alert-to-Action (test material, not shipped in the assembly): reset is the setup of each scenario's first test, demoGuards the target of the demo-off test, setTriageSeverity and ticketPriority stub a severity and read the ticket's priority, ruleChecks runs the deterministic rules with sample values, clearItsmMarker brings the mock ITSM system back, pendingTimers counts Escalate triggers left behind, and breakApproval, withdrawInterrupted and forgetIncident set up the failure paths.",
+ "interface": [
+  {
+   "name": "reset",
+   "description": "Withdraws open incidents of the release-test assets (RT-...) and writes their MonitoredAsset rows.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "demoGuards",
+   "description": "Calls demoDecide, startDemo and demoCloseTicket and returns the error code each threw, or allowed.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "setTriageSeverity",
+   "description": "Stores a triage severity on the asset's incident that is waiting for approval.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    },
+    {
+     "name": "severity",
+     "type": "Integer",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "ticketPriority",
+   "description": "Reads the priority of the ticket the asset's incident raised, from the Ticket row and the mock ticket.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "ruleChecks",
+   "description": "Runs the deterministic rules with sample values and returns {checks, failures}.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "clearItsmMarker",
+   "description": "Removes the ITSM mock's failure marker from the asset's failed incident.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "pendingTimers",
+   "description": "Counts the Escalate triggers left for the asset's newest incident.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "breakApproval",
+   "description": "Makes the coming escalation's cancel fail.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "withdrawInterrupted",
+   "description": "Tries to withdraw an incident that looks busy, then the same one when it looks interrupted.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "forgetIncident",
+   "description": "Removes the asset's open incident while its collaboration stays open.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "setTicketStatus",
+   "description": "Moves the mock ticket of the asset's newest incident with a ticket to resolved or closed, and lets the ITSM asset publish TicketChanged.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    },
+    {
+     "name": "status",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "triageHealth",
+   "description": "Writes RT-TRIAGE incidents whose triage fell back on a model error, checks that healthCheck reports it and that one working triage clears it, then deletes them.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "forgetTicketChange",
+   "description": "Makes the asset's incident in ticketRaised record its ticket as open again, as a missed TicketChanged event would leave it.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  }
+ ]
+}

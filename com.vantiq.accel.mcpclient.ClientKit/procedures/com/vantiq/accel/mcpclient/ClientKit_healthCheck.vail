@@ -1,0 +1,158 @@
+// Checks that the MCP tool policy works: every enabled registered server answers tools/list through
+// its generated flow (which also refreshes its tool catalog, no LLM call), its tools still match
+// their pins (no tool changed, added or removed since approval), each token Secret exists, the
+// generated procedures match the registry and settings (none missing, stale, failing to compile,
+// orphaned or blocked by a foreign flow), and the LLM the ask flows use exists. It also keeps the
+// scheduled tool check running. Returns healthy: true when all of that holds, with per-server results,
+// the effective settings, the next tool check and a list of issues.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.healthCheck(): Object
+
+var cfg = ClientKit.settings()
+var issues = []
+var rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+
+// Contact each enabled server first, so the drift check below sees the refreshed catalogs.
+var checks = {}
+var enabledCount = 0
+var reachable = 0
+var toolDriftCount = 0
+for (r in rows) {
+    var entry = {status: "disabled"}
+    var fetched = null
+    if (r.enabled != false) {
+        enabledCount = enabledCount + 1
+        var secretOk = true
+        if (r.tokenSecret != null) {
+            var secretName = r.tokenSecret
+            var found = SELECT ONE name FROM system.secrets WHERE name == secretName
+            if (found == null) {
+                secretOk = false
+                entry = {status: "secretMissing", error: "The Secret " + secretName + " does not exist in this namespace."}
+                issues.push("Server " + r.alias + ": create the Secret " + secretName + " holding its access token.")
+            }
+        }
+        if (secretOk) {
+            fetched = ClientKit.fetchTools(r, "healthCheck", null)
+            entry = {ms: fetched.check.ms, toolCount: fetched.catalog.size()}
+            if (fetched.ok) {
+                entry.status = "ok"
+                reachable = reachable + 1
+            } else {
+                entry.status = "unreachable"
+                entry.error = fetched.error
+                issues.push("Server " + r.alias + " did not answer: " + fetched.error)
+            }
+            if (!fetched.stored) {
+                issues.push("Server " + r.alias + ": the tool catalog could not be stored, so the authorizer may deny new tools. Run healthCheck or regenerate as a developer.")
+            }
+        }
+    }
+    // Pending tool changes, from this check or, for a server not reached now, from the last one.
+    var pendingDrift = r.toolDrift
+    var pinnedCount = 0
+    if (r.toolPins != null) {
+        pinnedCount = r.toolPins.size()
+    }
+    var pinnedAt = r.pinnedAt
+    if (fetched != null && fetched.ok) {
+        pendingDrift = fetched.drift
+        if (fetched.pinnedNow) {
+            pinnedCount = fetched.tools.size()
+            pinnedAt = now()
+        }
+    }
+    var changes = []
+    if (pendingDrift != null) {
+        for (pd in pendingDrift) {
+            changes.push({tool: pd.tool, change: pd.change, fields: pd.fields, summary: pd.summary, detectedAt: pd.detectedAt})
+        }
+    }
+    entry.tools = {pinned: pinnedCount, pinnedAt: pinnedAt, changes: changes}
+    // A disabled server's pending changes are shown but don't count: it can't run, and it can't be
+    // reviewed until it is enabled again.
+    if (changes.size() > 0 && r.enabled != false) {
+        toolDriftCount = toolDriftCount + 1
+        var listed = []
+        for (c in changes) {
+            listed.push(c.tool + " " + c.change)
+        }
+        issues.push("Server " + r.alias + ": tools changed since they were approved (" + listed.join(", ") + "); onToolDrift is " + cfg.onToolDrift + ". Review with ClientKit.reviewToolChanges(\"" + r.alias + "\"), then approve with ClientKit.approveToolChanges.")
+    }
+    checks[r.alias] = entry
+}
+
+var drift = ClientKit.driftReport()
+var servers = []
+var driftCount = 0
+for (r in rows) {
+    var d = drift.byAlias[r.alias]
+    var e = checks[r.alias]
+    e.alias = r.alias
+    e.url = r.url
+    e.enabled = r.enabled != false
+    e.generated = {inSync: d.inSync, ok: d.ok, missing: d.missing, stale: d.stale, compileErrors: d.errors, foreign: d.foreign}
+    if (!d.inSync) {
+        driftCount = driftCount + 1
+        if (d.foreign.size() > 0) {
+            issues.push("Server " + r.alias + ": flows the kit didn't create block its generated names: " + d.foreign.join(", ") + ". Rename or remove them, then run ClientKit.regenerate.")
+        }
+        if (d.missing.size() > 0 || d.stale.size() > 0 || d.errors.size() > 0) {
+            issues.push("Server " + r.alias + ": generated flows are missing (" + d.missing.size() + "), stale (" + d.stale.size() + ") or failing to compile (" + d.errors.size() + "). Run ClientKit.regenerate(\"" + r.alias + "\").")
+        }
+    }
+    servers.push(e)
+}
+if (drift.orphans.size() > 0) {
+    driftCount = driftCount + 1
+    issues.push("Generated flows for unregistered servers remain: " + drift.orphans.join(", ") + ". Run ClientKit.regenerate() to remove them.")
+}
+if (drift.hostExists && !drift.hostOwned) {
+    driftCount = driftCount + 1
+    issues.push("The service " + drift.host + " was not created by the kit, so no flows can be generated. Rename or remove it.")
+}
+if (rows.size() == 0) {
+    issues.push("No MCP server is registered yet. Register one with ClientKit.registerServer.")
+} else if (enabledCount == 0) {
+    issues.push("Every registered MCP server is disabled.")
+}
+
+var askLlmName = cfg.askLlm
+var llm = SELECT ONE name FROM system.llms WHERE name == askLlmName
+var llmOk = llm != null
+if (!llmOk) {
+    issues.push("The LLM " + cfg.askLlm + " used by the generated ask flows does not exist. Install AI Foundation or set askLlm, then run ClientKit.regenerate().")
+}
+
+var schedule = ClientKit.ensureToolCheck(cfg)
+if (cfg.toolCheckMinutes > 0 && schedule.nextAt == null) {
+    issues.push("The scheduled tool check couldn't be scheduled (see system.logs). Changed tools are still caught when ask flows run, by healthCheck and by regenerate.")
+}
+
+var settings = {
+    askLlm: cfg.askLlm,
+    invocationLimit: cfg.invocationLimit,
+    allowedUrlPrefixes: cfg.allowedUrlPrefixes,
+    writeApprovalProcedure: cfg.writeApprovalProcedure,
+    auditRecords: cfg.auditRecords,
+    onToolDrift: cfg.onToolDrift,
+    toolCheckMinutes: cfg.toolCheckMinutes,
+    checkToolsOnAsk: cfg.checkToolsOnAsk,
+    hostService: cfg.hostService
+}
+var result = {
+    checkedAt: now(),
+    healthy: llmOk && reachable == enabledCount && driftCount == 0 && toolDriftCount == 0,
+    version: cfg.version,
+    servers: servers,
+    registered: rows.size(),
+    enabled: enabledCount,
+    reachable: reachable,
+    generatedFlows: {host: drift.host, hostExists: drift.hostExists, expected: drift.expected, orphans: drift.orphans},
+    askLlm: {name: cfg.askLlm, exists: llmOk},
+    toolCheck: {minutes: schedule.minutes, nextAt: schedule.nextAt, onAsk: cfg.checkToolsOnAsk, onToolDrift: cfg.onToolDrift, serversWithChanges: toolDriftCount},
+    settings: settings,
+    issues: issues
+}
+return result

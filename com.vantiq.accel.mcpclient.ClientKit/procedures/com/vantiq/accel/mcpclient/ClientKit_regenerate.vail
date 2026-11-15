@@ -1,0 +1,59 @@
+// Rebuilds the generated GenAI procedures from the registry: for one alias, or for every registered
+// server when alias is empty, in which case kit-generated flows of unregistered aliases are deleted
+// too. Each enabled server's tool catalog is refreshed on the way (no LLM call) and checked against
+// its pins; a server registered before 0.3.0 is pinned now. Run it after changing the kit's
+// configuration, after upgrading the kit, or when healthCheck reports stale or missing flows.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.regenerate(
+    alias String DESCRIPTION "Alias of one registered server. Omit it to rebuild every server's flows and remove orphaned ones."
+): Object
+
+var cfg = ClientKit.settings()
+var rows = []
+var single = false
+if (alias != null) {
+    if (alias.trim().length() > 0) {
+        single = true
+    }
+}
+if (single) {
+    var target = alias.trim()
+    var row = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+    if (row == null) {
+        exception("com.vantiq.accel.mcpclient.server.unknown", "No MCP server is registered with alias " + target + ". Register it with ClientKit.registerServer or check listServers().", [target])
+    }
+    rows.push(row)
+} else {
+    rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+}
+
+var servers = []
+var compileErrors = 0
+for (r in rows) {
+    var synced = ClientKit.syncServer(r, "regenerate")
+    compileErrors = compileErrors + synced.compileErrors
+    servers.push({
+        alias: synced.alias,
+        enabled: synced.enabled,
+        flows: synced.flows,
+        compileErrors: synced.compileErrors,
+        verification: synced.verification,
+        toolCount: synced.toolCount,
+        toolChanges: synced.drift.size()
+    })
+}
+
+var orphansRemoved = []
+if (!single) {
+    var drift = ClientKit.driftReport()
+    var dhost = drift.host
+    for (o in drift.orphans) {
+        var orphanName = o
+        DELETE system.genaiflows WHERE name == orphanName AND serviceName == dhost
+        orphansRemoved.push(dhost + "." + orphanName)
+    }
+}
+var schedule = ClientKit.ensureToolCheck(cfg)
+var result = {host: cfg.hostService, servers: servers, compileErrors: compileErrors, orphansRemoved: orphansRemoved, nextToolCheck: schedule.nextAt}
+return result

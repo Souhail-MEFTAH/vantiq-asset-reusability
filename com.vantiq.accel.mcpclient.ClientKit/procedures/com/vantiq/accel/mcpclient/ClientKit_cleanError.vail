@@ -1,0 +1,23 @@
+// Shortens an error message from the GenAI Flow service connector to the part a caller can act on:
+// drops the connector prefix and the trailing HTTP status help link.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.cleanError(message String): String
+
+var text = ""
+if (message != null) {
+    text = message
+}
+var prefix = "received an error from the service connector GenAIFlowService: "
+var p = text.indexOf(prefix)
+if (p >= 0) {
+    text = text.substring(p + prefix.length())
+}
+var help = text.indexOf("\nFor more information check:")
+if (help > 0) {
+    text = text.substring(0, help)
+}
+if (text.length() > 1000) {
+    text = text.substring(0, 1000) + "..."
+}
+return text.trim()

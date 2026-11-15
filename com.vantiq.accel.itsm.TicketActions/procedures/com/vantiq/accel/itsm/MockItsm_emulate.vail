@@ -1,0 +1,36 @@
+// The testMode emulator. It answers a ServiceNow Table API or Jira REST v3 request document the way that
+// system would, from com.vantiq.accel.itsm.MockTicket rows, and logs every request in
+// com.vantiq.accel.itsm.MockRequest. It checks what this asset always sends (the request line, the
+// title, the field that carries the key) and answers {status, body} in the system's own response and
+// error shapes, without throwing. It is stricter than the real systems in places, so a mapping mistake
+// shows up here as a 400.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.emulate(
+    target String REQUIRED DESCRIPTION "servicenow or jira.",
+    request Object REQUIRED DESCRIPTION "{method, path, query, body}: the REMOTE request document Tickets would send."
+): Object
+
+var reply = null
+if (target == "servicenow") {
+    reply = MockItsm.emulateServiceNow(request)
+} else if (target == "jira") {
+    reply = MockItsm.emulateJira(request)
+} else {
+    reply = {status: 400, body: {errorMessages: ["The emulator answers servicenow and jira requests, not " + target + "."]}}
+}
+var entry = {
+    requestId: uuid(),
+    target: target,
+    method: request.method,
+    path: request.path,
+    query: request.query,
+    body: request.body,
+    status: reply.status,
+    at: now()
+}
+if (reply.status >= 400) {
+    entry.error = stringify(reply.body)
+}
+INSERT com.vantiq.accel.itsm.MockRequest(entry)
+return reply

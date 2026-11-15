@@ -1,0 +1,56 @@
+// Writes one native audit record for a tool-pinning event (a pin, an approval, detected drift or a
+// refused ask run), with the same ars_properties convention as the authorizer's records. auditRecords
+// off writes none. With tagged, a record is written when it carries a contextId, or when always is
+// true, as for pins, approvals and detected drift, which are security events with no conversation.
+// A failed write is logged as a warning and never changes the outcome.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.writeKitAudit(
+    op String REQUIRED DESCRIPTION "mcpclient.drift or mcpclient.pin.",
+    kind String REQUIRED DESCRIPTION "drift, pin or refuse.",
+    decision String REQUIRED DESCRIPTION "What happened: block, warn, pin, approve or refuse.",
+    message String REQUIRED DESCRIPTION "A short line, with no tool text.",
+    detail Object DESCRIPTION "Server, tools and summaries; no tool text beyond the diff summary.",
+    ids Object DESCRIPTION "{contextId, taskId, idSource} when the event happened in a tagged ask run.",
+    always Boolean DESCRIPTION "true writes the record with tagged even without a contextId.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Boolean
+
+var ctx = null
+var tid = null
+var source = "none"
+if (ids != null) {
+    ctx = ids.contextId
+    tid = ids.taskId
+    if (ids.idSource != null) {
+        source = ids.idSource
+    }
+}
+var mode = cfg.auditRecords
+var shouldWrite = mode == "all" || (mode == "tagged" && (always == true || ctx != null))
+var written = false
+if (shouldWrite) {
+    var record = {
+        entity: {resource: "services", resourceId: cfg.kit},
+        op: op,
+        message: message,
+        ars_properties: {
+            kind: kind,
+            decision: decision,
+            contextId: ctx,
+            taskId: tid,
+            user: Context.username(),
+            idSource: source,
+            asset: cfg.kit,
+            assetVersion: cfg.version,
+            detail: detail
+        }
+    }
+    try {
+        INSERT audits(record)
+        written = true
+    } catch (insertError) {
+        log.warn("MCP tool policy couldn't write its {} audit record: {}", [op, insertError.message])
+    }
+}
+return written

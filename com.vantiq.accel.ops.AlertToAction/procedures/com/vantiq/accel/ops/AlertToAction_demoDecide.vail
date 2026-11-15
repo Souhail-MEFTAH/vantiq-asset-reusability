@@ -1,0 +1,56 @@
+// Approves or rejects an incident from the demo itself (demo mode only). It doesn't decide anything on its
+// own: it simulates the demo approver's email reply with Vantiq's native Test.sendMockSourceEvent on the
+// hub's email source, so the decision takes the hub's real reply path (the approval code and the
+// approver's address are checked there) and the ticket asset still verifies the approval. It only ever
+// speaks for the example.com demo approvers, never for a real person. Each call writes a demoDecision
+// audit record, whatever auditRecords says, and an info log line naming the caller. Outside demo mode it
+// throws com.vantiq.accel.ops.demoModeOff: there, only the approver can decide, by replying to the
+// request. Also throws demoNotOffline, notFound and invalidRequest.
+package com.vantiq.accel.ops
+import service Test
+
+STATELESS PROCEDURE AlertToAction.demoDecide(
+    incident String REQUIRED DESCRIPTION "The incident id (INC-...), or an asset id such as P-101 for that asset's newest open incident.",
+    decision String REQUIRED DESCRIPTION "approve or reject.",
+    comment String DESCRIPTION "Optional comment, as the approver would write it, at most 200 characters."
+): Object
+
+var cfg = AlertToAction.settings()
+if (!cfg.demoMode) {
+    exception("com.vantiq.accel.ops.demoModeOff", "demoDecide works only when Alert-to-Action is installed with demoMode: true. Outside demo mode only the designated approver can decide, by replying to the request.", [])
+}
+var word = ""
+if (decision != null) {
+    word = decision.trim().toLowerCase()
+}
+if (!["approve", "reject"].includes(word)) {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoDecide failed: decision must be approve or reject.", [])
+}
+var found = AlertToAction.findIncident(incident)
+if (!["awaitingApproval", "escalated"].includes(found.status)) {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoDecide failed: incident " + found.incidentId + " is " + found.status + ", not waiting for a decision.", [])
+}
+var problems = AlertToAction.offlineProblems()
+if (problems.size() > 0) {
+    exception("com.vantiq.accel.ops.demoNotOffline", "Demo mode is on but not offline: " + problems.join(" "), [])
+}
+var approval = com.vantiq.accel.notify.Hub.getApproval(found.approvalId)
+if (approval.status != "pending") {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoDecide failed: approval " + approval.code + " is " + approval.status + ".", [])
+}
+if (approval.channel != "email" || !approval.approver.endsWith("@example.com")) {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoDecide failed: approval " + approval.code + " was asked of a real approver, who must answer it.", [])
+}
+var reply = word
+if (comment != null && comment.trim() != "") {
+    var said = comment.trim()
+    if (said.length() > 200) {
+        said = said.substring(0, 200)
+    }
+    reply = word + " " + said
+}
+Test.sendMockSourceEvent("com.vantiq.accel.notify.EmailChannel", {messageId: "<demo-" + uuid() + "@alert-to-action.invalid>", from: [approval.approver], subject: "Re: Approval needed [APR-" + approval.code + "]", text: reply})
+AlertToAction.writeAudit("demoDecision", word, found.incidentId, {approvalId: found.approvalId, level: found.approval.level, channel: approval.channel}, cfg)
+log.info("AlertToAction demo mode: {} simulated the designated approver's {} reply for {} (approval {})", [Context.username(), word, found.incidentId, found.approvalId])
+var result = {incidentId: found.incidentId, approvalId: found.approvalId, decision: word, simulated: true, note: "The simulated reply is on its way through the hub's reply handling. Watch IncidentChanged or call getIncident for the outcome."}
+return result

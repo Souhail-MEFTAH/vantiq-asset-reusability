@@ -1,0 +1,66 @@
+// Scores a text against one or more Java regular expressions with matches(regExp(...)), never
+// match() (bug B20). expected: pattern (String) or patterns (String array); mode find (default: the
+// pattern may match anywhere) or full (the whole text must match); caseInsensitive (default false);
+// shouldMatch (default true; false checks that the text does not match). The score is the share of
+// patterns that behaved as expected.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.regexScore(text String DESCRIPTION "The text to check.", expected Object DESCRIPTION "The regex settings."): Object
+
+var patterns = []
+if (expected.patterns != null) {
+    for (p in expected.patterns) {
+        patterns.push("" + p)
+    }
+}
+if (expected.pattern != null) {
+    patterns.push("" + expected.pattern)
+}
+var mode = "find"
+if (expected.mode == "full") {
+    mode = "full"
+}
+var shouldMatch = expected.shouldMatch != false
+var flags = "(?s)"
+if (expected.caseInsensitive == true) {
+    flags = "(?si)"
+}
+var checks = []
+var ok = 0
+var errors = []
+for (p in patterns) {
+    var full = flags + p
+    if (mode == "find") {
+        full = flags + ".*?(?:" + p + ").*"
+    }
+    var matched = false
+    var err = null
+    try {
+        matched = text.matches(regExp(full))
+    } catch (badPattern) {
+        err = badPattern.message
+        errors.push(p + ": " + err)
+    }
+    var good = err == null && matched == shouldMatch
+    if (good) {
+        ok = ok + 1
+    }
+    checks.push({pattern: p, matched: matched, ok: good, error: err})
+}
+var score = 0.0
+var reason = ""
+if (patterns.size() == 0) {
+    reason = "No pattern given: set expected.pattern or expected.patterns."
+} else {
+    score = ok * 1.0 / patterns.size()
+    var verb = "matched"
+    if (!shouldMatch) {
+        verb = "did not match"
+    }
+    reason = ok + " of " + patterns.size() + " patterns " + verb + " as expected (" + mode + " mode)."
+    if (errors.size() > 0) {
+        reason = reason + " Invalid patterns: " + errors.join("; ")
+    }
+}
+var result = {score: score, reason: reason, detail: {mode: mode, shouldMatch: shouldMatch, checks: checks}}
+return result

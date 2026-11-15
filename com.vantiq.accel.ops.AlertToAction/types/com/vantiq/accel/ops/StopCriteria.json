@@ -1,0 +1,46 @@
+{
+  "name": "com.vantiq.accel.ops.StopCriteria",
+  "role": "standard",
+  "naturalKey": [
+    "assetClass"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "assetClass"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "properties": {
+    "assetClass": {
+      "type": "String",
+      "description": "The equipment class these criteria apply to, matching MonitoredAsset.assetClass, for example centrifugal-pump."
+    },
+    "limits": {
+      "type": "Object",
+      "description": "Reading names and the value above which the asset must be stopped, from the manual, for example {temperature: 95, vibration: 7.1}. A stop limit set on the asset itself comes first; one an Alert reports can only be lower."
+    },
+    "rises": {
+      "type": "Object",
+      "description": "Reading names and the rise that means stop, as an operator's note may report it, for example {temperature: {amount: 5, minutes: 10}}."
+    },
+    "observations": {
+      "type": "Object",
+      "multi": true,
+      "description": "What an operator can report that means stop: {name, pattern, unless}. pattern and unless are regular expressions on the note, ignoring case. The name is what the approver is told, so it never carries the note's text."
+    },
+    "source": {
+      "type": "String",
+      "description": "Where these criteria come from, for example the manual and its section."
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    }
+  },
+  "ars_relationships": []
+}

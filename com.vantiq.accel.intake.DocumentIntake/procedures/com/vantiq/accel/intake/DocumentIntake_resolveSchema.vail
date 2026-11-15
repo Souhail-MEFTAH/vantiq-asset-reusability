@@ -1,0 +1,57 @@
+// Resolves the schema argument of extract and submit into {name, source, jsonSchema}. A String is the
+// name of a Vantiq Type. An Object with a "properties" map is read as JSON schema (with "required" and
+// an optional "title"); any other Object is a field map such as {invoiceNumber: "string", total:
+// "number", dueDate: {type: "date", required: true}}.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.resolveSchema(schema Any): Object
+
+var kind = typeOf(schema)
+var result = null
+if (schema == null) {
+    exception("com.vantiq.accel.intake.schema.missing", "schema is required: pass a Vantiq Type name or a schema object.", [])
+} else if (kind == "String") {
+    var typeName = schema.trim()
+    if (typeName.length() == 0) {
+        exception("com.vantiq.accel.intake.schema.missing", "schema is required: pass a Vantiq Type name or a schema object.", [])
+    }
+    var fromType = DocumentIntake.schemaFromType(typeName, 0)
+    result = {name: typeName, source: "type", jsonSchema: fromType}
+} else if (kind == "Object") {
+    var spec = schema
+    var isJsonSchema = false
+    if (schema.properties != null) {
+        if (typeOf(schema.properties) == "Object") {
+            isJsonSchema = true
+        }
+    }
+    if (!isJsonSchema) {
+        // Field map: wrap it as the properties of a JSON-schema object.
+        spec = {type: "object", properties: schema}
+    }
+    var normalized = DocumentIntake.normalizeProperty(spec, 0)
+    if (normalized.type != "object") {
+        exception("com.vantiq.accel.intake.schema.invalid", "The schema must describe an object with named fields.", [])
+    }
+    // keySet().size() fails at runtime on 1.45, so count the fields in a loop.
+    var fieldCount = 0
+    if (normalized.properties != null) {
+        for (field in normalized.properties.keySet()) {
+            fieldCount = fieldCount + 1
+        }
+    }
+    if (fieldCount == 0) {
+        exception("com.vantiq.accel.intake.schema.invalid", "The schema has no fields.", [])
+    }
+    var name = "inline"
+    if (isJsonSchema) {
+        if (schema.title != null) {
+            name = "" + schema.title
+        }
+    }
+    normalized.title = name
+    result = {name: name, source: "inline", jsonSchema: normalized}
+} else {
+    exception("com.vantiq.accel.intake.schema.invalid", "schema must be a Vantiq Type name or an object, not {0}.", [kind])
+}
+return result

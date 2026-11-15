@@ -1,0 +1,46 @@
+// Release-suite step (test material, not shipped): checks healthCheck's triage issue with stored results
+// only. It writes three withdrawn incidents of RT-TRIAGE whose triage fell back on a model error, newest
+// first, and expects the issue; then a newer one whose triage worked, and expects the issue gone. It
+// deletes its incidents afterwards, whatever happened, and then rethrows any error. Each healthCheck
+// makes its usual five-token call. Returns {reported, cleared}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.triageHealth(): Object
+
+var asset = "RT-TRIAGE"
+var down = {fallback: true, severity: 3, error: {stage: "model", code: "com.vantiq.accel.ops.tests.modelDown", message: "release test"}}
+var working = {fallback: false, severity: 3, error: null}
+var result = {reported: false, cleared: false}
+var failure = null
+// Rows a failed earlier run left behind would clash with the ids below.
+DELETE com.vantiq.accel.ops.Incident WHERE assetId == asset
+try {
+    var index = 0
+    for (offset in [3000, 2000, 1000]) {
+        index = index + 1
+        var at = now().minusMillis(offset)
+        INSERT com.vantiq.accel.ops.Incident(incidentId: "INC-RT-TRIAGE-" + index, assetId: asset, condition: "temperatureHigh", status: "withdrawn", triage: down, detectedAt: at, updatedAt: at)
+    }
+    var first = com.vantiq.accel.ops.AlertToAction.healthCheck()
+    for (issue in first.issues) {
+        if (issue.startsWith("Triage fell back")) {
+            result.reported = true
+        }
+    }
+    var newest = now()
+    INSERT com.vantiq.accel.ops.Incident(incidentId: "INC-RT-TRIAGE-4", assetId: asset, condition: "temperatureHigh", status: "withdrawn", triage: working, detectedAt: newest, updatedAt: newest)
+    var second = com.vantiq.accel.ops.AlertToAction.healthCheck()
+    result.cleared = true
+    for (issue in second.issues) {
+        if (issue.startsWith("Triage fell back")) {
+            result.cleared = false
+        }
+    }
+} catch (testError) {
+    failure = testError
+}
+DELETE com.vantiq.accel.ops.Incident WHERE assetId == asset
+if (failure != null) {
+    exception(failure.code, failure.message, [])
+}
+return result

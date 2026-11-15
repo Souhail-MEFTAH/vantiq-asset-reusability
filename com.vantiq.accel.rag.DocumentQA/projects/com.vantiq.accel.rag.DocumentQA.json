@@ -1,0 +1,180 @@
+{
+  "name": "com.vantiq.accel.rag.DocumentQA",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**Document Q&A (RAG)**: question answering over your own content with cited sources. The interface service `com.vantiq.accel.rag.DocumentQA` ingests plain text, URLs and Vantiq documents into the semantic index `com.vantiq.accel.rag.KnowledgeBase`, answers questions with numbered citations and conversation memory (`ask`), searches passages (`search`), lists and removes sources, and reports `healthCheck()`. It uses the AI Foundation LLMs, declared as a dependent assembly. Optional settings: `answerInstructions`, `noAnswerText`, `maxChunks`, `minSimilarity`, `maxAnswerTokens`, `rerankChunks`, `allowedUrlPrefixes`. See `com/vantiq/accel/rag/DocumentQA/README.md`. Version 0.1.0.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/system.semanticindexes/com.vantiq.accel.rag.KnowledgeBase"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.rag.DocumentQA"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.ingestText"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.ingestUrl"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.ingestDocument"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.ask"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.search"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.listSources"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.removeSource"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.addSource"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.retrieve"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.buildContext"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.rag.DocumentQA.condenseQuestion"
+    },
+    {
+      "resourceReference": "/system.genaiflows/com.vantiq.accel.rag.DocumentQA:retrieveReranked"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/rag/DocumentQA/README.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.rag.DocumentQA",
+      "description": "Interface: ingestText, ingestUrl, ingestDocument, ask, search, listSources, removeSource, healthCheck."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/rag/DocumentQA/README.md",
+      "description": "What Document Q&A does, its configuration, and how to use and verify it."
+    }
+  ],
+  "configurationProperties": {
+    "answerInstructions": {
+      "type": "String",
+      "required": false,
+      "default": "You answer questions using only the numbered context passages provided. Cite the passages you rely on with their numbers in square brackets, for example [1] or [2][3]. If the passages don't contain the answer, say that the knowledge base doesn't cover it instead of guessing. Be concise and factual, and answer in the language of the question.",
+      "description": "System prompt for answers: tone, length, language or persona. Keep the instruction to cite passages as [n] to get numbered citations."
+    },
+    "noAnswerText": {
+      "type": "String",
+      "required": false,
+      "default": "I couldn't find anything about that in the knowledge base.",
+      "description": "Answer returned, without an LLM call, when no passage reaches minSimilarity."
+    },
+    "maxChunks": {
+      "type": "Integer",
+      "required": false,
+      "default": 4,
+      "description": "Number of passages retrieved per question, from 1 to 20."
+    },
+    "minSimilarity": {
+      "type": "Real",
+      "required": false,
+      "default": 0.3,
+      "description": "Similarity floor from 0 to 1. Passages scoring lower are ignored. Use search() to see the scores your content produces."
+    },
+    "maxAnswerTokens": {
+      "type": "Integer",
+      "required": false,
+      "default": 500,
+      "description": "Maximum length of each answer in tokens, from 50 to 4000."
+    },
+    "rerankChunks": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "When true, the generative LLM reranks three times maxChunks candidates before answering (at most 10 passages). One extra LLM call per question."
+    },
+    "allowedUrlPrefixes": {
+      "type": "String",
+      "multi": true,
+      "required": false,
+      "default": [],
+      "description": "When set, ingestUrl only accepts URLs starting with one of these prefixes, for example https://docs.acme.com/. Empty means any http or https URL."
+    }
+  },
+  "configurationMappings": {
+    "answerInstructions": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "answerInstructions"
+      }
+    ],
+    "noAnswerText": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "noAnswerText"
+      }
+    ],
+    "maxChunks": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "maxChunks"
+      }
+    ],
+    "minSimilarity": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "minSimilarity"
+      }
+    ],
+    "maxAnswerTokens": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "maxAnswerTokens"
+      }
+    ],
+    "rerankChunks": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "rerankChunks"
+      }
+    ],
+    "allowedUrlPrefixes": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.rag.DocumentQA.settings",
+        "property": "allowedUrlPrefixes"
+      }
+    ]
+  },
+  "dependentAssemblies": [
+    {
+      "name": "com.vantiq.accel.ai.Foundation",
+      "catalog": "AssetReusability_Catalog"
+    }
+  ],
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.0",
+    "tags": "#accelerator\n#ai\n#rag\n#knowledge-base\n#mcp"
+  },
+  "ars_relationships": []
+}

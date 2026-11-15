@@ -1,0 +1,51 @@
+// Writes the native audit record for one decision, following the auditRecords setting: tagged writes a
+// record only when the caller's context carries a contextId, all writes every decision, off writes none.
+// The record holds ids, the decision, error codes and field names, never the title, description,
+// category or note text. A failed write is logged as a warning and never changes the decision. Returns
+// whether a record was written.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.writeAudit(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    kind String REQUIRED DESCRIPTION "raise or addNote; the record's op is itsm.<kind>.",
+    decision String REQUIRED DESCRIPTION "created, existing, denied, failed or duplicate for raise; added or failed for addNote.",
+    detail Object REQUIRED DESCRIPTION "{key, target, ticketId, number, ...}: ids and codes only.",
+    context Object DESCRIPTION "The caller's context, which may carry contextId and taskId."
+): Boolean
+
+var contextId = null
+var taskId = null
+if (context != null) {
+    contextId = context.contextId
+    taskId = context.taskId
+}
+var written = false
+if (cfg.auditRecords == "all" || (cfg.auditRecords == "tagged" && contextId != null)) {
+    var idSource = "none"
+    if (contextId != null) {
+        idSource = "caller"
+    }
+    var record = {
+        entity: {resource: "services", resourceId: "com.vantiq.accel.itsm.Tickets"},
+        op: "itsm." + kind,
+        message: "ITSM " + kind + " " + decision + " for key " + detail.key + " (ticket " + detail.number + ", context " + contextId + ", task " + taskId + ")",
+        ars_properties: {
+            kind: kind,
+            decision: decision,
+            contextId: contextId,
+            taskId: taskId,
+            user: Context.username(),
+            idSource: idSource,
+            asset: "com.vantiq.accel.itsm.TicketActions",
+            assetVersion: cfg.version,
+            detail: detail
+        }
+    }
+    try {
+        INSERT audits(record)
+        written = true
+    } catch (auditError) {
+        log.warn("ITSM ticket actions couldn't write their audit record: {}", [auditError.message])
+    }
+}
+return written

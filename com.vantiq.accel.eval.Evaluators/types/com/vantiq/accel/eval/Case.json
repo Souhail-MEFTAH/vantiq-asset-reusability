@@ -1,0 +1,51 @@
+{
+  "name": "com.vantiq.accel.eval.Case",
+  "role": "standard",
+  "properties": {
+    "dataset": {
+      "type": "String",
+      "required": true,
+      "description": "Dataset name, for example guardrails.builtin."
+    },
+    "caseId": {
+      "type": "String",
+      "required": true,
+      "description": "Case id, unique within the dataset."
+    },
+    "input": {
+      "type": "Object",
+      "description": "Parameters for the target procedure, by name, for example {text, context} for Guardrails.screenInput or {input} for a GenAI procedure."
+    },
+    "expected": {
+      "type": "Object",
+      "description": "What the evaluator checks: label for label, reference for similarity and judge, rubric for judge, pattern for regex, contains and excludes for contains, typeName or jsonSchema for schema."
+    },
+    "labels": {
+      "type": "String",
+      "multi": true,
+      "description": "Tags used to slice the scorecard and to route cases to another target (targetByLabel), for example jailbreak or output."
+    },
+    "description": {
+      "type": "String",
+      "description": "Optional note about the case."
+    }
+  },
+  "naturalKey": [
+    "dataset",
+    "caseId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "dataset",
+        "caseId"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

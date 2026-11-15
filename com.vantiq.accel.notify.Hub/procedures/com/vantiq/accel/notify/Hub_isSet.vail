@@ -1,0 +1,18 @@
+// True when a channel setting holds a real value, rather than being empty or holding the
+// "notconfigured" placeholder the hub ships with.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.isSet(
+    value DESCRIPTION "A channel setting read from the configured source."
+): Boolean
+
+var result = false
+if (value != null) {
+    var text = ("" + value).trim()
+    if (text != "") {
+        if (!text.toLowerCase().includes("notconfigured")) {
+            result = true
+        }
+    }
+}
+return result

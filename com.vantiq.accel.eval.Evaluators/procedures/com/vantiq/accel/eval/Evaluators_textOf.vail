@@ -1,0 +1,15 @@
+// Returns a value as text for the text evaluators: a String as is, null as an empty String, anything
+// else as JSON.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.textOf(value Any DESCRIPTION "The value to turn into text."): String
+
+var text = ""
+if (value != null) {
+    if (typeOf(value) == "String") {
+        text = value
+    } else {
+        text = stringify(value)
+    }
+}
+return text

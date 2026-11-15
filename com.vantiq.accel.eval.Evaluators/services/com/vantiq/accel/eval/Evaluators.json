@@ -1,0 +1,529 @@
+{
+  "name": "com.vantiq.accel.eval.Evaluators",
+  "description": "AI evaluators for Vantiq Tests: validation procedures that score AI output inside native Vantiq tests (LLM-judge rubric, semantic similarity, regex, schema, contains and excludes, label), golden datasets, a generator that turns a dataset, a target procedure and an evaluator into native tests and a suite, and scorecards with regression baselines built from system.testreports plus the recorded scores. Uses the AI Foundation LLMs. The first evaluator set reproduces PII Redaction and Safety Screen's evaluation as native suites.",
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "eventTypes": {
+    "CaseResult": {
+      "direction": "OUTBOUND",
+      "description": "Published by runCase for every generated test case: {kind: com.vantiq.accel.eval.CaseResult, testName, runId, suiteRunId, dataset, caseId, target, input, output, error, latencyMs}. Generated tests validate it with an evaluator procedure."
+    },
+    "CaseRejected": {
+      "direction": "OUTBOUND",
+      "description": "Published by an evaluator when a check fails during a native test run: {testName, caseId, evaluator, score, threshold, reason}. Generated tests mark it as missing, so the native report lists the score and reason of a failed case."
+    }
+  },
+  "interface": [
+    {
+      "name": "judge",
+      "description": "LLM-judge rubric scorer, usable as a native test validation procedure (validation method Validation Procedure With Expected Object). One LLM call through AI Foundation's com.vantiq.accel.ai.Generative grades the value from 1 to 5 against expected.rubric, optionally against expected.reference, and passes when (score - 1) / 4 reaches expected.threshold (default: the judgeThreshold setting, 0.75, that is 4 of 5). During a test run it records the score in com.vantiq.accel.eval.Score and, on a fail, publishes CaseRejected. Costs one LLM call per check.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: rubric, reference, question, field (dotted path of the value to grade; inside output for CaseResult events), threshold, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "similarity",
+      "description": "Semantic-similarity scorer, usable as a native test validation procedure: the cosine similarity of the value and expected.reference, embedded with AI Foundation's com.vantiq.accel.ai.Embedding, passes when it reaches expected.threshold (default: the similarityThreshold setting, 0.75). Similarity measures closeness in meaning, not correctness: an answer with a wrong number can still score high. Records the score during a test run and publishes CaseRejected on a fail. Costs one embedding call per check, plus one per new reference.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: reference (the reference text), field, threshold, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "regex",
+      "description": "Regular-expression check, usable as a native test validation procedure: the value as text must match expected.pattern (or every one of expected.patterns), anywhere in the text (mode find, the default) or as a whole (mode full); shouldMatch false checks that it does not match; caseInsensitive true ignores case. The score is the share of patterns that behaved as expected, and the default threshold is 1.0. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: pattern or patterns, mode, shouldMatch, caseInsensitive, field, threshold, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "schema",
+      "description": "Schema check, usable as a native test validation procedure: the value (a JSON String is parsed first) must fit the Vantiq Type expected.typeName or the JSON Schema subset expected.jsonSchema (type, required, properties, items, enum, minLength, minItems). The score is the share of checks passed, and the default threshold is 1.0. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: typeName or jsonSchema, field, threshold, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "contains",
+      "description": "Phrase check, usable as a native test validation procedure: the value as text must contain every phrase in expected.contains and none in expected.excludes, ignoring case unless caseSensitive is true. The score is the share of conditions met, and the default threshold is 1.0. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: contains, excludes, caseSensitive, field, threshold, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "label",
+      "description": "Classification check, usable as a native test validation procedure: derives a predicted label from the value with expected.labelRules (or uses the value as the label) and compares it with expected.label, exactly (match exact) or only as positive or negative (match positive, with positiveLabels). The scorecard turns these into accuracy, precision, recall and false positives per label. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.",
+      "parameters": [
+        {
+          "name": "event",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The output's expected object: label, labelRules, defaultLabel, positiveLabels, match, field, and in generated tests testName, dataset and caseId."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "score",
+      "description": "Scores one value with one evaluator outside a native test, to try an evaluator or tune a threshold: returns {evaluator, score, threshold, passed, reason, predicted, expectedLabel, detail, llmCalls, embeddings} and records nothing. judge costs one LLM call and similarity one embedding call; the others are free.",
+      "parameters": [
+        {
+          "name": "evaluator",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "judge, similarity, regex, schema, contains or label."
+        },
+        {
+          "name": "actual",
+          "type": null,
+          "multi": false,
+          "required": false,
+          "description": "The value to score: a String, or an Object for schema and label."
+        },
+        {
+          "name": "expected",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The evaluator settings, as in a test's expected object, for example {reference, threshold} for similarity or {rubric, reference} for judge."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "runCase",
+      "description": "The procedure under test in generated native tests: calls the target procedure with the case's arguments and publishes the result as the CaseResult service event {kind, testName, runId, suiteRunId, dataset, caseId, target, input, output, error, latencyMs}, which the test's output validates with an evaluator. A target error is caught and published in error, so the evaluator fails the case instead of the test stopping. Returns {published, testName, runId, latencyMs, error}. Works for VAIL procedures (named parameters) and GenAI procedures ({input, config}).",
+      "parameters": [
+        {
+          "name": "testName",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The native test name, used by the evaluators to ignore other tests' events."
+        },
+        {
+          "name": "dataset",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Dataset of the case."
+        },
+        {
+          "name": "caseId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Case id."
+        },
+        {
+          "name": "target",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Fully qualified procedure to call, for example com.vantiq.accel.guardrails.Guardrails.screenInput."
+        },
+        {
+          "name": "args",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Parameters for the target, by name."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "loadDataset",
+      "description": "Loads or updates a golden dataset: upserts each case {caseId, input, expected, labels, description} into com.vantiq.accel.eval.Case under the dataset name, and embeds every expected.reference text in the References index for the similarity evaluator (one embedding call per new reference; loading takes a few seconds in the background). replace true deletes the dataset's other cases first. An input given as a String becomes {text}. Returns {dataset, loaded, removed, referencesQueued, warnings}. Generated tests copy the cases, so run generateTests again after changing a dataset.",
+      "parameters": [
+        {
+          "name": "dataset",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Dataset name, for example support.answers."
+        },
+        {
+          "name": "cases",
+          "type": "Object",
+          "multi": true,
+          "required": true,
+          "description": "The cases, each {caseId, input, expected, labels, description}. caseId must be unique in the dataset."
+        },
+        {
+          "name": "replace",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "true deletes the dataset's cases that are not in this list. Defaults to false."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listDatasets",
+      "description": "Lists the golden datasets in com.vantiq.accel.eval.Case with their case counts and labels, and the generated native suites that use each one.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "listCases",
+      "description": "Returns the cases of one golden dataset, ordered by caseId: {caseId, input, expected, labels, description}.",
+      "parameters": [
+        {
+          "name": "dataset",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Dataset name."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "deleteDataset",
+      "description": "Deletes the cases of one golden dataset. Generated tests and suites, their native reports, recorded scores and baselines are kept; delete generated tests with deleteTests. Returns {dataset, deleted}.",
+      "parameters": [
+        {
+          "name": "dataset",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Dataset name."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "loadGuardrailsDatasets",
+      "description": "Loads the PII Redaction and Safety Screen evaluation as two golden datasets: guardrails.builtin (the 15 built-in synthetic cases) and guardrails.heldout (the 10 held-out cases), replacing earlier copies. It only writes data; generateGuardrailsSuites turns them into native tests. Returns the two loadDataset results.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "generateTests",
+      "description": "Turns a golden dataset, a target procedure and an evaluator into native Vantiq tests and one native test suite, com.vantiq.accel.eval.tests.<suite>. Each case becomes a unit test of runCase: its input calls the target with the case input (deep-merged with options.fixedArgs), and its outputs are the CaseResult event, validated by the evaluator procedure with the case's expected object (merged over options.evaluatorConfig), and CaseRejected, marked missing, so a failed case lists its score and reason in the native report. Tests of the suite whose case is gone are deleted, with their native reports; running it again updates the rest. Returns {suite, tests, firstTest, ...}. Run the suite from the IDE, by inserting a system.testreports record, or with runSuite. Only one native test runs at a time in a namespace, and a failed case waits for its timeout.",
+      "parameters": [
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Short suite name, for example support_answers_judge. The native suite is com.vantiq.accel.eval.tests.<suite>."
+        },
+        {
+          "name": "dataset",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The golden dataset to use."
+        },
+        {
+          "name": "target",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Fully qualified procedure each case calls, for example com.vantiq.accel.guardrails.Guardrails.screenInput or a GenAI procedure."
+        },
+        {
+          "name": "evaluator",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "judge, similarity, regex, schema, contains or label."
+        },
+        {
+          "name": "options",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional: fixedArgs (merged into every case input), targetByLabel ({label: procedure}, routes cases with that label), evaluatorConfig (merged under every case expected, for example a rubric or labelRules), field (path of the value to score inside the output), threshold, timeout (for example 45 seconds; default the testTimeout setting) and labels (only cases with one of these labels)."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "generateGuardrailsSuites",
+      "description": "Sets up the first evaluator set: loads the two PII Redaction and Safety Screen datasets and generates native suites guardrails_builtin_<engine> and guardrails_heldout_<engine> for each engine. Each test calls com.vantiq.accel.guardrails.Guardrails.screenInput (screenOutput for output cases) with that engine and checks the outcome with the label evaluator: blocked counts as block, allowed with personal data as redact, otherwise allow, and a case passes when it is flagged exactly when it should be, as Guardrails.evaluate counted it. Needs PII Redaction and Safety Screen installed. Running the categorize suites costs one LLM call per case; patterns costs none.",
+      "parameters": [
+        {
+          "name": "engines",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Engines to evaluate: categorize, patterns or both. Defaults to both."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "deleteTests",
+      "description": "Deletes a generated native suite and its generated tests. Vantiq deletes a test's native reports with the test, so earlier scorecards of the suite lose their pass and fail results; recorded scores and baselines are kept. Returns {suite, deletedTests, deletedSuite}.",
+      "parameters": [
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The generated suite, by short or full name."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "runSuite",
+      "description": "Starts a native test suite run, the same way the IDE does: inserts a system.testreports record for the suite's first test. The suite runs in the background, one test after another, and each test writes its own report tagged with the suite run id. Returns {suite, suiteRunId, tests, firstReport}. Call scorecard with the suiteRunId when complete is true. A namespace runs one test at a time, so this fails while another test is running.",
+      "parameters": [
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The native suite, by full name or by the short name given to generateTests."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "scorecard",
+      "description": "Builds the scorecard of one native suite run by combining its system.testreports records (pass or fail per test) with the scores the evaluators recorded: tests, passed, failed, pending, passRate, meanScore and minScore; for label evaluations, accuracy, precision, recall, false positives and missed cases (by positiveLabels) and per-label precision and recall; results per case tag; the LLM and embedding calls the evaluators made and the target's own llmCalls when it reports them; and every case with its score and reason. complete is false while tests are still pending. Without suiteRunId it uses the latest run of the suite. Works for your own suites too, as long as their validation procedures are these evaluators.",
+      "parameters": [
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The native suite, by full name or by the short name given to generateTests."
+        },
+        {
+          "name": "suiteRunId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The suite run id (a report's ars_properties.testSuiteId, as runSuite returns it). Defaults to the latest run."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "setBaseline",
+      "description": "Saves the scorecard of a complete suite run as a named regression baseline in com.vantiq.accel.eval.Baseline (replacing a baseline of the same name): its aggregate metrics and each test's outcome and score. Compare later runs with compareToBaseline. Returns {baseline, suite, suiteRunId, metrics}.",
+      "parameters": [
+        {
+          "name": "baseline",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Baseline name, for example guardrails-categorize-v1."
+        },
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The native suite, by full or short name."
+        },
+        {
+          "name": "suiteRunId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The suite run to save. Defaults to the latest run."
+        },
+        {
+          "name": "note",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional note, for example the model, prompt or asset version measured."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "compareToBaseline",
+      "description": "Compares a suite run with a saved baseline and flags regressions: passRate, meanScore, precision, recall or accuracy lower than the baseline by more than tolerance, more failed tests or false positives than the baseline, and tests that passed in the baseline but fail now (newFailures). fixed lists tests that failed then and pass now. regressed is true when anything regressed. Without suite and suiteRunId it uses the latest run of the baseline's suite. Cases match by caseId, so the baseline can come from another suite over the same dataset, such as another model or engine.",
+      "parameters": [
+        {
+          "name": "baseline",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The baseline name given to setBaseline."
+        },
+        {
+          "name": "suite",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The suite to compare. Defaults to the baseline's suite."
+        },
+        {
+          "name": "suiteRunId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The suite run to compare. Defaults to the latest run."
+        },
+        {
+          "name": "tolerance",
+          "type": "Real",
+          "multi": false,
+          "required": false,
+          "description": "How much a rate or mean may drop before it counts as a regression, from 0 to 1. Defaults to 0."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks that AI evaluators for Vantiq Tests can run: the effective settings, the asset's types, the judgeFlow GenAI procedure and the References index are installed, a self-test of the regex, contains, schema and label evaluators passes (no LLM call), native Tests can be read, AI Foundation reaches its generative LLM (one five-token prompt), and the embedding model answers a similarity search (one embedding call). healthy is true when all of these pass. Also reports the datasets, the generated suites and whether PII Redaction and Safety Screen is installed for the Guardrails suites.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "agentFrameworkVersion": "1.1",
+  "ars_relationships": []
+}

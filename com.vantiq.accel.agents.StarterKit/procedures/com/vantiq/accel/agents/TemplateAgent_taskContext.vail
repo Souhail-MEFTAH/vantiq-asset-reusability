@@ -1,0 +1,17 @@
+// Returns the A2A task this skill call belongs to, as {taskId, contextId, inTask}. contextId is the
+// discussion id, so skills use it as a foreign key for their domain state. Outside A2A dispatch
+// (a direct execute, or a call from another procedure) there is no current task and both ids are null.
+package com.vantiq.accel.agents
+
+PRIVATE STATELESS PROCEDURE TemplateAgent.taskContext(): Object
+
+var context = {taskId: null, contextId: null, inTask: false}
+try {
+    var task = io.vantiq.ai.Agent.getCurrentTask()
+    context.taskId = task.id
+    context.contextId = task.contextId
+    context.inTask = true
+} catch (noTask) {
+    log.debug("TemplateAgent: called outside an A2A task")
+}
+return context

@@ -1,0 +1,60 @@
+// Answers an agent's io.vantiq.ai.Agent.requestUserInput by asking a designated approver. Call it from
+// your agent's a2a_requestUserInput bridge procedure. The platform uses the bridge when the skill runs
+// outside an A2A task (called as a procedure), and requestUserInput then needs a contextId; inside an
+// A2A task requestUserInput always returns input-required to the caller, so call askApprover there. When
+// the request data is an Object it may name the route: {question, channel, approver, target, options,
+// timeoutSeconds, context}; otherwise its text is the question and the route comes from
+// defaultApprovalChannel, defaultApprover and defaultApprovalTarget. Returns the approval summary from
+// askApprover, plus answer: the decision followed by the approver's comment.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.answerUserInput(
+    userRequest Any DESCRIPTION "The requestData the agent passed to requestUserInput: a question, or an Object with question and route.",
+    requestContext Any DESCRIPTION "The contextId the agent passed to requestUserInput; stored in the approval's context as agentContextId."
+): Object
+
+var current = Hub.settings()
+var channel = current.defaultApprovalChannel
+var approver = current.defaultApprover
+var target = current.defaultApprovalTarget
+var question = null
+var options = null
+var timeoutSeconds = null
+var context = {}
+if (userRequest != null) {
+    if (typeOf(userRequest) == "Object") {
+        question = userRequest.question
+        if (question == null) {
+            question = userRequest.text
+        }
+        if (userRequest.channel != null) {
+            channel = userRequest.channel
+        }
+        if (userRequest.approver != null) {
+            approver = userRequest.approver
+        }
+        if (userRequest.target != null) {
+            target = userRequest.target
+        }
+        options = userRequest.options
+        timeoutSeconds = userRequest.timeoutSeconds
+        if (userRequest.context != null) {
+            context = userRequest.context
+        }
+    } else {
+        question = "" + userRequest
+    }
+}
+if (requestContext != null) {
+    context.agentContextId = "" + requestContext
+}
+var answer = Hub.askApprover(channel, approver, question, target, options, context, timeoutSeconds)
+var spoken = answer.status
+if (answer.decision != null) {
+    spoken = answer.decision
+    if (answer.comment != null) {
+        spoken = answer.decision + ": " + answer.comment
+    }
+}
+answer.answer = spoken
+return answer

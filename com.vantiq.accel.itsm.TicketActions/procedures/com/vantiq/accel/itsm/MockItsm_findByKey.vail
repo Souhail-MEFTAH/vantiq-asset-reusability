@@ -1,0 +1,17 @@
+// The mock target's lookup (adapter contract): returns the newest mock ticket that carries the key and
+// isn't closed or cancelled, or null.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.findByKey(
+    key String REQUIRED DESCRIPTION "The ticket key."
+): Object
+
+var wantedKey = key
+var rows = SELECT FROM com.vantiq.accel.itsm.MockTicket WHERE system == "mock" AND key == wantedKey ORDER BY createdAt DESC
+var found = null
+for (row in rows) {
+    if (found == null && !["closed", "cancelled"].includes(row.status)) {
+        found = MockItsm.adapterView(row)
+    }
+}
+return found

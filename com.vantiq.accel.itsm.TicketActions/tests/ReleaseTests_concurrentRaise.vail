@@ -1,0 +1,26 @@
+// Release test: ten raises for one key start at the same moment, with five approvals each presented
+// twice, so concurrent raises compete both for the key and for an approval. The test's outputs expect a
+// RaiseResult with created true and one with created false. concurrentOutcome, the next test, checks
+// that exactly one ticket, one target ticket and one approval use came of them. The key is fixed so
+// the next test can find it.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.concurrentRaise(): Object
+
+var failures = []
+var key = "RT-CONCURRENT"
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A ticket with key " + key + " is left from an earlier run; run ReleaseTests.cleanup first.")
+var req = ReleaseTests.request(key, "Release test: concurrent raise")
+var approvals = []
+for (i in range(0, 5, 1)) {
+    var approvalId = ReleaseTests.approval("approved", 60, key)
+    approvals.push(approvalId)
+}
+// The approvals exist before the first raise starts, so the ten start as close together as VAIL allows.
+for (presented in approvals) {
+    EXECUTE ASYNC ReleaseTests.raiseAndReport("concurrent", req, presented)
+    EXECUTE ASYNC ReleaseTests.raiseAndReport("concurrent", req, presented)
+}
+var result = {passed: failures.size() == 0, failures: failures, key: key}
+return result

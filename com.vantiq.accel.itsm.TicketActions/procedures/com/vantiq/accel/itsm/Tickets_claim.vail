@@ -1,0 +1,92 @@
+// Claims a key for one raise. The ticket row is inserted with openKey equal to the key, and the unique
+// index on openKey lets exactly one of several concurrent raises succeed; the others get the row that
+// won, which they return as the existing ticket. When the winner let go of the key between the failed
+// insert and the read, the insert is tried once more. A claim left in creating since before staleBefore
+// is a raise that stopped half-way: it is taken over with an optimistic-concurrency update that brings
+// this request's content but keeps the claim's approval, because the stopped raise may already have
+// created the ticket with it; raiseCore records this raise's approval only once it creates the ticket.
+// Returns {row, won}; row is null only when the key changed hands too fast to read.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.claim(
+    req Object REQUIRED DESCRIPTION "The normalized request.",
+    approval Object DESCRIPTION "The verified approval, or null when none is required.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Object
+
+var at = now()
+var row = {
+    ticketRef: uuid(),
+    key: req.key,
+    openKey: req.key,
+    target: cfg.target,
+    emulated: cfg.emulating,
+    targetRef: cfg.targetRef,
+    status: "creating",
+    title: req.title,
+    severity: req.severity,
+    context: req.context,
+    raisedBy: Context.username(),
+    createdAt: at,
+    updatedAt: at,
+    history: [{at: at, to: "creating", via: "raise"}]
+}
+if (req.category != null) {
+    row.category = req.category
+}
+if (approval != null) {
+    row.approvalId = approval.approvalId
+    if (approval.decidedBy != null) {
+        row.approvedBy = "" + approval.decidedBy
+    }
+}
+var wantedKey = req.key
+var won = false
+var holder = null
+var insertProblem = null
+for (attempt in range(0, 2, 1)) {
+    if (!won && holder == null) {
+        try {
+            INSERT com.vantiq.accel.itsm.Ticket(row)
+            won = true
+        } catch (insertError) {
+            insertProblem = insertError
+        }
+        holder = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE openKey == wantedKey
+    }
+}
+if (!won && holder == null) {
+    // Twice no row and no insert: not a key conflict, the store itself failed.
+    rethrow(insertProblem)
+}
+if (!won && holder.status == "creating" && holder.updatedAt < cfg.staleBefore) {
+    var steps = []
+    if (holder.history != null) {
+        steps = holder.history
+    }
+    steps.push({at: at, to: "creating", via: "raise took over a stale claim"})
+    var takeover = {
+        title: row.title,
+        severity: row.severity,
+        category: row.category,
+        context: row.context,
+        raisedBy: row.raisedBy,
+        updatedAt: at,
+        history: steps,
+        ars_version: holder.ars_version
+    }
+    var holderRef = holder.ticketRef
+    try {
+        UPDATE com.vantiq.accel.itsm.Ticket(takeover) WHERE ticketRef == holderRef
+        won = true
+    } catch (updateError) {
+        Tickets.lostRace(updateError, holderRef, holder.ars_version)
+    }
+    holder = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == holderRef
+    if (holder == null) {
+        // Released meanwhile: an UPDATE that matches no row doesn't fail.
+        won = false
+    }
+}
+var result = {row: holder, won: won}
+return result

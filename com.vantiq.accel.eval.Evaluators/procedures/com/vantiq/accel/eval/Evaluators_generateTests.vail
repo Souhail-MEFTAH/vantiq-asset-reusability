@@ -1,0 +1,156 @@
+// Turns a golden dataset, a target procedure and an evaluator into native Vantiq tests and one native
+// test suite, com.vantiq.accel.eval.tests.<suite>. Each case becomes a unit test of runCase: its input
+// calls the target with the case input (deep-merged with options.fixedArgs), and its outputs are the
+// CaseResult event, validated by the evaluator procedure with the case's expected object (merged over
+// options.evaluatorConfig), and CaseRejected, marked missing, so a failed case lists its score and reason
+// in the native report. Tests of the suite whose case is gone are deleted, with their native reports;
+// running it again updates the rest. Returns {suite, tests, firstTest, ...}. Run the suite from the
+// IDE, by inserting a system.testreports record, or with runSuite. Only one native test runs at a time
+// in a namespace, and a failed case waits for its timeout.
+package com.vantiq.accel.eval
+import service Utils
+
+STATELESS PROCEDURE Evaluators.generateTests(
+    suite String REQUIRED DESCRIPTION "Short suite name, for example support_answers_judge. The native suite is com.vantiq.accel.eval.tests.<suite>.",
+    dataset String REQUIRED DESCRIPTION "The golden dataset to use.",
+    target String REQUIRED DESCRIPTION "Fully qualified procedure each case calls, for example com.vantiq.accel.guardrails.Guardrails.screenInput or a GenAI procedure.",
+    evaluator String REQUIRED DESCRIPTION "judge, similarity, regex, schema, contains or label.",
+    options Object DESCRIPTION "Optional: fixedArgs (merged into every case input), targetByLabel ({label: procedure}, routes cases with that label), evaluatorConfig (merged under every case expected, for example a rubric or labelRules), field (path of the value to score inside the output), threshold, timeout (for example 45 seconds; default the testTimeout setting) and labels (only cases with one of these labels)."
+): Object
+
+var cfg = Evaluators.settings()
+var ev = evaluator.trim().toLowerCase()
+if (!cfg.evaluators.includes(ev)) {
+    exception("com.vantiq.accel.eval.evaluator.unknown", "Unknown evaluator {0}. Use judge, similarity, regex, schema, contains or label.", [evaluator])
+}
+var opts = options
+if (opts == null) {
+    opts = {}
+}
+var ds = dataset.trim()
+var rows = SELECT caseId, input, expected, labels FROM com.vantiq.accel.eval.Case WHERE dataset == ds ORDER BY caseId
+var given = suite.trim()
+var prefix = cfg.testPackage + "."
+if (given.startsWith(prefix)) {
+    given = given.substring(prefix.length())
+}
+var suiteShort = Evaluators.safeName(given)
+var suiteFull = prefix + suiteShort
+var timeoutText = cfg.testTimeout
+if (opts.timeout != null) {
+    timeoutText = ("" + opts.timeout).trim()
+}
+var runCaseProc = cfg.service + ".runCase"
+var names = []
+for (c in rows) {
+    var include = true
+    if (opts.labels != null) {
+        include = false
+        if (c.labels != null) {
+            for (l in c.labels) {
+                if (opts.labels.includes(l)) {
+                    include = true
+                }
+            }
+        }
+    }
+    if (include) {
+        var caseShort = Evaluators.safeName(c.caseId)
+        var testName = prefix + suiteShort + "__" + caseShort
+        var caseTarget = target.trim()
+        if (opts.targetByLabel != null && c.labels != null) {
+            var routed = false
+            for (l in c.labels) {
+                if (!routed && opts.targetByLabel[l] != null) {
+                    caseTarget = "" + opts.targetByLabel[l]
+                    routed = true
+                }
+            }
+        }
+        var args = {}
+        if (c.input != null) {
+            args = parse(stringify(c.input))
+        }
+        if (opts.fixedArgs != null) {
+            var extraArgs = parse(stringify(opts.fixedArgs))
+            Utils.deepMerge(args, extraArgs)
+        }
+        var exp = {}
+        if (opts.evaluatorConfig != null) {
+            exp = parse(stringify(opts.evaluatorConfig))
+        }
+        if (c.expected != null) {
+            var caseExpected = parse(stringify(c.expected))
+            Utils.deepMerge(exp, caseExpected)
+        }
+        if (opts.field != null) {
+            exp.field = opts.field
+        }
+        if (opts.threshold != null) {
+            exp.threshold = opts.threshold
+        }
+        if (ev == "judge" && exp.question == null && c.input != null) {
+            if (c.input.question != null) {
+                exp.question = c.input.question
+            } else if (c.input.text != null) {
+                exp.question = c.input.text
+            } else if (c.input.input != null && typeOf(c.input.input) == "String") {
+                exp.question = c.input.input
+            } else {
+                exp.input = c.input
+            }
+        }
+        exp.testName = testName
+        exp.dataset = ds
+        exp.caseId = c.caseId
+        exp.labels = c.labels
+        var test = {
+            name: testName,
+            description: "Generated by com.vantiq.accel.eval.Evaluators.generateTests: case " + c.caseId + " of dataset " + ds + ", target " + caseTarget + ", evaluator " + ev + ".",
+            resource: "/procedures/" + runCaseProc,
+            timeout: timeoutText,
+            inputs: [{resource: "procedures", resourceId: runCaseProc, eventObj: {testName: testName, dataset: ds, caseId: c.caseId, target: caseTarget, args: args}}],
+            outputs: [
+                {resource: "services", resourceId: cfg.service + "/CaseResult", validationMethod: "Validation Procedure With Expected Object", validationProcedure: cfg.service + "." + ev, eventObj: exp},
+                {resource: "services", resourceId: cfg.service + "/CaseRejected", validationMethod: "Event Object", eventObj: {testName: testName}, missing: true}
+            ],
+            ars_properties: {generatedBy: cfg.service, suite: suiteFull, dataset: ds, caseId: c.caseId, evaluator: ev, assetVersion: cfg.version}
+        }
+        UPSERT system.tests(test)
+        names.push(testName)
+    }
+}
+if (names.size() == 0) {
+    exception("com.vantiq.accel.eval.dataset.empty", "Dataset {0} has no cases to generate tests from.", [ds])
+}
+
+// Delete earlier generated tests of this suite whose case is gone.
+var removed = []
+for (t in SELECT name, ars_properties FROM system.tests WHERE ars_properties.suite == suiteFull) {
+    if (!names.includes(t.name)) {
+        DELETE system.tests WHERE name == t.name
+        removed.push(t.name)
+    }
+}
+
+var suiteDef = {
+    name: suiteFull,
+    description: "Generated by com.vantiq.accel.eval.Evaluators.generateTests: dataset " + ds + ", target " + target.trim() + ", evaluator " + ev + ", " + names.size() + " tests.",
+    resource: "/procedures/" + runCaseProc,
+    tests: names,
+    ars_properties: {generatedBy: cfg.service, dataset: ds, target: target.trim(), evaluator: ev, assetVersion: cfg.version}
+}
+UPSERT system.testsuites(suiteDef)
+
+var result = {
+    suite: suiteFull,
+    dataset: ds,
+    target: target.trim(),
+    evaluator: ev,
+    tests: names.size(),
+    firstTest: names[0],
+    timeout: timeoutText,
+    removedTests: removed,
+    run: "Run it in the IDE (Test Suites), insert {name: firstTest, testSuiteName: suite} into system.testreports, or call runSuite; then call scorecard."
+}
+return result

@@ -1,0 +1,94 @@
+{
+ "schemaVersion": "1.0",
+ "name": "com.vantiq.accel.ops.AlertToAction",
+ "title": "Alert-to-Action",
+ "formerTitle": null,
+ "version": "0.1.0",
+ "class": "Solution accelerator",
+ "stage": "Validation",
+ "wave": "1 Differentiate",
+ "supportLabel": "Not listed",
+ "badges": [],
+ "owner": null,
+ "backup": null,
+ "summary": "An equipment alert becomes an approved ITSM ticket on native Vantiq parts (Dwell and Threshold, collaborations, Escalate, a native triage agent over a manual index), with screened outbound text, Teams, Slack or email approval and a governed ticket write. Supersedes the PumpAITroubleshooting sample; includes a field kit and an offline demo mode.",
+ "dependsOn": [
+  "com.vantiq.accel.ai.Foundation",
+  "com.vantiq.accel.guardrails.Guardrails",
+  "com.vantiq.accel.notify.Hub",
+  "com.vantiq.accel.itsm.TicketActions"
+ ],
+ "callsModels": true,
+ "agentic": true,
+ "evaluationExempt": null,
+ "packaging": {
+  "cloud": "verified",
+  "edgeDocker": "expected",
+  "edgeJar": "no"
+ },
+ "readme": "documents/com/vantiq/accel/ops/AlertToAction/README.md",
+ "notes": "NOTES.md",
+ "assistantContext": "AGENTS.md",
+ "verifications": [
+  {
+   "version": "0.1.0",
+   "build": "1.45.0-SNAPSHOT 59dfc4d",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-02",
+   "checks": [
+    "install",
+    "healthCheck",
+    "release suite"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Release suite: seventh publish with the fixes from the 2026-11-02 independent review, plain reinstall, release suite 36/36 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues. Severity to ITSM priority tested at 5, 4 and 3 on the Ticket row and the mock ticket."
+  },
+  {
+   "version": "0.1.0",
+   "build": "1.45.0-SNAPSHOT 59dfc4d",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-02",
+   "checks": [
+    "install",
+    "healthCheck"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Status: sixth publish, docs only, plain reinstall with the final configuration. healthCheck healthy with no issues; the flow's new fields and the original Hub configuration unchanged."
+  },
+  {
+   "version": "0.1.0",
+   "build": "1.45.0-SNAPSHOT 59dfc4d",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-02",
+   "checks": [
+    "AI evaluation"
+   ],
+   "result": "fail",
+   "evidence": "NOTES.md, Evaluation runs: run 4, the last run, with gpt-4.1-mini and the stop rule live, against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 18/21 and held-out schema 11/13 missed. On stop-at-once cases 3 of 12 answers missed (h03, h10, b06). 148 model calls per run. No baseline set; misses listed in the README under Limits."
+  },
+  {
+   "version": "0.1.0",
+   "build": "1.45.0-SNAPSHOT 59dfc4d",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-02",
+   "checks": [
+    "install",
+    "healthCheck",
+    "release suite"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Release suite: fifth publish installed with its dependencies' configurations, release suite 24/24 in a Hub testMode window under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues."
+  },
+  {
+   "version": "0.1.0",
+   "build": "1.45.0-SNAPSHOT 59dfc4d",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-01",
+   "checks": [
+    "AI evaluation"
+   ],
+   "result": "fail",
+   "evidence": "NOTES.md, Evaluation runs: run 3 with gpt-4.1-mini against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 14/21 and held-out schema 11/13 missed. It scored the triage before limitCheck and stopCriterionMet reached the model (finding A15), so the installed flow hasn't been scored. 148 model calls per run. No baseline set; misses listed in the README under Limits."
+  }
+ ]
+}

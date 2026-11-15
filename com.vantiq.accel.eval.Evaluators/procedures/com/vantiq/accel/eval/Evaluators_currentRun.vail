@@ -1,0 +1,26 @@
+// Returns the native test run that is executing now, as {runId, testName, suite, suiteRunId}, or null
+// outside a test run. A namespace runs one test at a time, so the executing system.testreports record is
+// the current run; when a test name is given, a report for that test is preferred.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.currentRun(testName String DESCRIPTION "Optional test name to prefer."): Object
+
+var rows = SELECT id, name, testSuiteName, ars_properties, startTime FROM system.testreports WHERE status == "executing" ORDER BY startTime DESC
+var pickRow = null
+for (r in rows) {
+    if (pickRow == null) {
+        pickRow = r
+    }
+    if (testName != null && r.name == testName) {
+        pickRow = r
+    }
+}
+var run = null
+if (pickRow != null) {
+    var suiteRunId = null
+    if (pickRow.ars_properties != null) {
+        suiteRunId = pickRow.ars_properties.testSuiteId
+    }
+    run = {runId: pickRow.id, testName: pickRow.name, suite: pickRow.testSuiteName, suiteRunId: suiteRunId}
+}
+return run

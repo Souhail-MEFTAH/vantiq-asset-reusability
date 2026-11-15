@@ -1,0 +1,147 @@
+// Emulates ServiceNow's Table API on api/now/table/<table>: GET with a sysparm_query on correlation_id
+// (and active=true), GET of one record, POST to create and PATCH with work_notes or comments. Responses
+// wrap records in result, and errors are {error: {message, detail}, status: failure}, as ServiceNow's
+// are. A create needs short_description (at most 160 characters) and correlation_id, and urgency and
+// impact, when sent, must be 1, 2 or 3. Returns {status, body}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.emulateServiceNow(
+    request Object REQUIRED DESCRIPTION "The request document."
+): Object
+
+var prefix = "api/now/table/"
+var path = ""
+if (request.path != null) {
+    path = request.path
+}
+var query = {}
+if (request.query != null) {
+    query = request.query
+}
+var body = request.body
+var reply = null
+if (!path.startsWith(prefix)) {
+    reply = {status: 400, body: {error: {message: "Invalid table API path", detail: path}, status: "failure"}}
+} else {
+    var rest = path.substring(prefix.length())
+    var recordId = null
+    var slash = rest.indexOf("/")
+    if (slash >= 0) {
+        recordId = rest.substring(slash + 1)
+    }
+    if (request.method == "GET" && recordId == null) {
+        var sysQuery = ""
+        if (query.sysparm_query != null) {
+            sysQuery = "" + query.sysparm_query
+        }
+        var marker = "correlation_id="
+        var wantedKey = null
+        var at = sysQuery.indexOf(marker)
+        if (at >= 0) {
+            wantedKey = sysQuery.substring(at + marker.length())
+            var end = wantedKey.indexOf("^")
+            if (end >= 0) {
+                wantedKey = wantedKey.substring(0, end)
+            }
+        }
+        var rows = []
+        if (wantedKey != null) {
+            rows = SELECT FROM com.vantiq.accel.itsm.MockTicket WHERE system == "servicenow" AND key == wantedKey ORDER BY createdAt DESC
+        } else {
+            rows = SELECT FROM com.vantiq.accel.itsm.MockTicket WITH LIMIT = 10 WHERE system == "servicenow" ORDER BY createdAt DESC
+        }
+        var activeOnly = sysQuery.includes("active=true")
+        var maxCount = 10000
+        if (query.sysparm_limit != null) {
+            maxCount = parse("" + query.sysparm_limit)
+        }
+        var records = []
+        for (row in rows) {
+            var record = MockItsm.serviceNowRecord(row)
+            if ((!activeOnly || record.active == "true") && records.size() < maxCount) {
+                records.push(record)
+            }
+        }
+        reply = {status: 200, body: {result: records}}
+    } else if (request.method == "POST" && recordId == null) {
+        var problems = []
+        if (body == null || typeOf(body) != "Object") {
+            problems.push("The request has no JSON object body.")
+        } else {
+            if (body.short_description == null || ("" + body.short_description).trim() == "") {
+                problems.push("short_description is required.")
+            } else if (("" + body.short_description).length() > 160) {
+                problems.push("short_description is longer than 160 characters.")
+            }
+            if (body.correlation_id == null || ("" + body.correlation_id).trim() == "") {
+                problems.push("correlation_id is required: it carries the ticket key.")
+            }
+            for (field in ["urgency", "impact"]) {
+                if (body[field] != null && !["1", "2", "3"].includes("" + body[field])) {
+                    problems.push(field + " must be 1, 2 or 3.")
+                }
+            }
+        }
+        if (problems.size() > 0) {
+            reply = {status: 400, body: {error: {message: "Invalid record", detail: problems.join(" ")}, status: "failure"}}
+        } else {
+            var injected = MockItsm.injectedFailure(body.short_description)
+            if (injected != null) {
+                var code = 400
+                if (injected.retryable) {
+                    code = 503
+                }
+                reply = {status: code, body: {error: {message: injected.message, detail: "Emulated by MockItsm."}, status: "failure"}}
+            } else {
+                var created = now()
+                var row = {
+                    ticketId: uuid().replace(regExp("-"), ""),
+                    system: "servicenow",
+                    number: "INC" + MockItsm.digits(7),
+                    key: body.correlation_id,
+                    title: body.short_description,
+                    status: "new",
+                    payload: body,
+                    notes: [],
+                    createdAt: created,
+                    updatedAt: created
+                }
+                INSERT com.vantiq.accel.itsm.MockTicket(row)
+                reply = {status: 201, body: {result: MockItsm.serviceNowRecord(row)}}
+            }
+        }
+    } else if (recordId != null && (request.method == "GET" || request.method == "PATCH")) {
+        var wantedId = recordId
+        var found = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE system == "servicenow" AND ticketId == wantedId
+        if (found == null) {
+            reply = {status: 404, body: {error: {message: "No Record found", detail: "Record doesn't exist or ACL restricts the record retrieval"}, status: "failure"}}
+        } else if (request.method == "GET") {
+            reply = {status: 200, body: {result: MockItsm.serviceNowRecord(found)}}
+        } else {
+            var noteText = null
+            var internal = false
+            if (body != null && typeOf(body) == "Object") {
+                if (body.work_notes != null) {
+                    noteText = "" + body.work_notes
+                    internal = true
+                } else if (body.comments != null) {
+                    noteText = "" + body.comments
+                }
+            }
+            if (noteText == null || noteText.trim() == "") {
+                reply = {status: 400, body: {error: {message: "Invalid update", detail: "The emulator accepts work_notes or comments."}, status: "failure"}}
+            } else {
+                var notes = []
+                if (found.notes != null) {
+                    notes = found.notes
+                }
+                notes.push({at: now(), text: noteText, internal: internal})
+                UPDATE com.vantiq.accel.itsm.MockTicket(notes: notes, updatedAt: now()) WHERE ticketId == wantedId
+                reply = {status: 200, body: {result: MockItsm.serviceNowRecord(found)}}
+            }
+        }
+    } else {
+        reply = {status: 405, body: {error: {message: "Method not allowed", detail: request.method + " " + path}, status: "failure"}}
+    }
+}
+return reply

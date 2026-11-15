@@ -1,0 +1,236 @@
+{
+  "name": "com.vantiq.accel.rag.DocumentQA",
+  "description": "Document Q&A (RAG) interface. Ingests plain text, URLs and Vantiq documents into the com.vantiq.accel.rag.KnowledgeBase semantic index, answers questions with cited sources and conversation memory, searches passages without generating an answer, lists and removes sources, and reports health.",
+  "interface": [
+    {
+      "name": "ingestText",
+      "description": "Adds plain text or Markdown to the knowledge base, with an optional title and metadata. Ingesting again with the same sourceId replaces that source. Loading runs in the background; check its status with listSources.",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The text to add, for example a policy, an FAQ answer or meeting notes."
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Title shown when the text is cited. Defaults to the start of the text."
+        },
+        {
+          "name": "sourceId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Stable id for this source. Ingesting again with the same id replaces it. Defaults to a generated id."
+        },
+        {
+          "name": "metadata",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner."
+        },
+        {
+          "name": "contentType",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "MIME type of the text: text/plain (the default) or text/markdown."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "ingestUrl",
+      "description": "Adds a web page or file (HTML, PDF, text) at an http or https URL to the knowledge base. The Vantiq server fetches, splits and embeds it in the background; check its status with listSources. Ingesting again with the same sourceId replaces that source.",
+      "parameters": [
+        {
+          "name": "url",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "http or https URL that the Vantiq server can reach without signing in."
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Title shown when the source is cited. Defaults to the URL."
+        },
+        {
+          "name": "sourceId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Stable id for this source. Ingesting again with the same id replaces it. Defaults to the URL."
+        },
+        {
+          "name": "metadata",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner."
+        },
+        {
+          "name": "contentType",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "MIME type of the content, for example application/pdf. Omit it to let the server detect the type."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "ingestDocument",
+      "description": "Adds a document already stored in this Vantiq namespace (PDF, Word, Markdown, text and other formats the server can parse) to the knowledge base. Loading runs in the background; check its status with listSources. Ingesting again with the same sourceId replaces that source.",
+      "parameters": [
+        {
+          "name": "documentName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the Vantiq document, for example policies/handbook.pdf."
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Title shown when the document is cited. Defaults to the file name."
+        },
+        {
+          "name": "sourceId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Stable id for this source. Ingesting again with the same id replaces it. Defaults to the document name."
+        },
+        {
+          "name": "metadata",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "ask",
+      "description": "Answers a question from the knowledge base and returns the answer with the sources it is based on. The answer cites sources by number, for example [1], matching the n field of each entry in sources. Pass the same conversationId with follow-up questions to keep conversation context. When nothing relevant is found, it returns the configured no-answer text with grounded: false.",
+      "parameters": [
+        {
+          "name": "question",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The question to answer, in natural language."
+        },
+        {
+          "name": "conversationId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Any id you choose, for example a chat session id. Questions with the same id share conversation memory, so follow-ups such as what about the second one? work. Memory expires after 30 minutes of inactivity. Omit it for a one-off question."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "search",
+      "description": "Finds the knowledge base passages most relevant to a query, with their sources and similarity scores, without generating an answer. Use it to check what the knowledge base holds, to tune minSimilarity, or to let an MCP client write its own answer.",
+      "parameters": [
+        {
+          "name": "query",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "What to search for, in natural language."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Maximum number of passages to return, from 1 to 20. Defaults to the maxChunks setting."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listSources",
+      "description": "Lists the sources in the knowledge base, newest first, with their load status. A source is uploadPending or loading while it is processed, then loaded, empty (no text found) or failed (see its error).",
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only list sources with this status: uploadPending, loading, loaded, empty or failed. Omit it to list every source."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Maximum number of sources to return, from 1 to 1000. Defaults to 100."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "removeSource",
+      "description": "Removes a source and all of its passages from the knowledge base. This can't be undone; ingest the source again to restore it. Returns removed: false when no source has that id.",
+      "parameters": [
+        {
+          "name": "sourceId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Id of the source to remove, as returned by the ingest procedures and by listSources."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks that Document Q&A can answer questions: whether the knowledge base index exists, how many sources are loaded, loading or failed, and whether AI Foundation reaches its LLM with the configured key. Returns healthy: true when the index exists and AI Foundation is healthy, plus the effective settings and a list of issues.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "ars_relationships": []
+}

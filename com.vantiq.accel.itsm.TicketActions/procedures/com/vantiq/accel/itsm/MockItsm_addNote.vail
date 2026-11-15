@@ -1,0 +1,26 @@
+// The mock target's note (adapter contract): appends {at, text, internal} to the mock ticket and
+// returns {noteId}, or {error: {message, retryable}} when the ticket doesn't exist.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.addNote(
+    ticketId String REQUIRED DESCRIPTION "The ticketId create returned.",
+    text String REQUIRED DESCRIPTION "The note.",
+    internal Boolean DEFAULT true DESCRIPTION "true for an internal note."
+): Object
+
+var wantedId = ticketId
+var row = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE system == "mock" AND ticketId == wantedId
+var result = null
+if (row == null) {
+    result = {error: {message: "No mock ticket has the id " + ticketId + ".", retryable: false}}
+} else {
+    var noteId = uuid()
+    var notes = []
+    if (row.notes != null) {
+        notes = row.notes
+    }
+    notes.push({noteId: noteId, at: now(), text: text, internal: internal != false})
+    UPDATE com.vantiq.accel.itsm.MockTicket(notes: notes, updatedAt: now()) WHERE ticketId == wantedId
+    result = {noteId: noteId}
+}
+return result

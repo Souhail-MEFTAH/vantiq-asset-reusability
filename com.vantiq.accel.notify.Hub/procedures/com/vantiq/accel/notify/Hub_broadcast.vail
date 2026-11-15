@@ -1,0 +1,62 @@
+// Fans one message out to several channels at once, under a single notificationId. Every channel is
+// validated before anything is sent, so a typo in one channel's recipients sends nothing. Channels that
+// aren't active are skipped and the rest still send. Returns the overall status and each channel's
+// result in the same shape notify returns.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.broadcast(
+    recipientsByChannel Object REQUIRED DESCRIPTION "Recipients for each channel to use, keyed by channel name, for example {email: [\"ops@example.com\"], slack: [\"C0123456789\"], teams: []}.",
+    subject String DESCRIPTION "Subject line for email, bold title for Slack and Teams, first line for chatbot, title for push, prefix for SMS.",
+    message String REQUIRED DESCRIPTION "The message text.",
+    data Object DESCRIPTION "Optional extras for each channel, as for notify. Every key is kept in the delivery log."
+): Object
+
+var errors = []
+var plans = []
+var seen = []
+if (recipientsByChannel == null) {
+    errors.push("recipientsByChannel needs at least one channel.")
+} else if (recipientsByChannel.size() == 0) {
+    errors.push("recipientsByChannel needs at least one channel.")
+} else {
+    for (item in recipientsByChannel) {
+        var entry = Hub.findChannel(item.key)
+        if (entry == null) {
+            errors.push("Unknown channel '" + item.key + "'. Use email, teams, slack, sms, chatbot or push.")
+        } else if (seen.includes(entry.channel)) {
+            errors.push("Channel " + entry.channel + " is listed twice.")
+        } else {
+            seen.push(entry.channel)
+            var list = []
+            if (item.value != null) {
+                if (typeOf(item.value) == "String") {
+                    list = [item.value]
+                } else {
+                    list = item.value
+                }
+            }
+            var problems = Hub.validate(entry, list, message, data)
+            for (problem in problems) {
+                errors.push(problem)
+            }
+            plans.push({entry: entry, recipients: list})
+        }
+    }
+}
+var result = null
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.notify.invalidRequest", "broadcast failed: " + errors.join(" "), [])
+} else {
+    var notificationId = uuid()
+    var channels = {}
+    var totals = {sent: 0, retrying: 0, failed: 0, skipped: 0}
+    for (plan in plans) {
+        var channelResult = Hub.dispatch(notificationId, plan.entry, plan.recipients, subject, message, data)
+        channels[plan.entry.channel] = channelResult
+        for (count in channelResult.counts) {
+            totals[count.key] = totals[count.key] + count.value
+        }
+    }
+    result = {notificationId: notificationId, status: Hub.overallStatus(totals), counts: totals, channels: channels}
+}
+return result

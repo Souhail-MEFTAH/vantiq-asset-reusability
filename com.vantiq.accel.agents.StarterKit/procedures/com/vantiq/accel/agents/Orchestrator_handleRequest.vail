@@ -1,0 +1,54 @@
+// Plans and answers a user's whole message by delegating it to the team of specialist agents. Call this
+// skill exactly once per user message and pass the entire message, word for word, even when it asks for
+// several things (for example 'create X, then list Y'). Never split a message into several calls: this
+// skill plans the parts, their order and the hand-offs between agents itself. Use it for any request a
+// specialist agent can handle, such as creating, listing or closing work items. Input: the user's complete
+// message. Returns: a String with the final answer written from the evidence the agents produced.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE Orchestrator.handleRequest(
+    request String REQUIRED DESCRIPTION "The user's entire message, word for word, including every part and detail. Never pass only part of it."
+): String
+
+// The team is every agent carrying the configured tag (assembly property agentTag).
+var tag = "accel-agent"
+try {
+    tag = ResourceConfig.getOrDefault("agentTag", "accel-agent")
+} catch (noConfig) {
+    log.debug("Orchestrator: no agentTag configuration, using accel-agent")
+}
+
+var response = null
+var team = com.vantiq.accel.agents.StarterKit.listAgents(tag)
+if (team.size() == 0) {
+    response = "No agents are tagged '" + tag + "' in this namespace, so there is nobody to delegate to. Tag an agent with ars_properties.tags: [\"" + tag + "\"] and try again."
+} else {
+    // Render the team for the planner prompt: one line per agent, with its skills.
+    var availableAgents = ""
+    for (agent in team) {
+        availableAgents = availableAgents + "* " + agent.name + "[input] - " + agent.description + " Skills: " + agent.skills.join(", ") + ".\n"
+    }
+
+    // Plan with the GenAI procedure, then execute the plan. executePlan sends each agent step as an A2A
+    // message (a subtask of this task, sharing its contextId), runs system.llm steps and the final
+    // solver on the AI Foundation LLM, and returns {evidence, response, inputs}.
+    var plan = Orchestrator.planRequest({task: request, availableAgents: availableAgents}, {})
+    log.info("Orchestrator: plan for '{}': {}", [request, plan])
+    var options = {}
+    options["system.llm"] = {llm: "com.vantiq.accel.ai.Generative"}
+
+    // Inside an A2A task the plan's agent steps inherit the task's contextId, so pass null. Called
+    // directly (VAIL, REST, an MCP tool) there is no task and executePlan needs a contextId, so start a
+    // fresh one. A non-null contextId also routes system.user steps through the legacy
+    // <Agent>.a2a_requestUserInput bridge, which this agent doesn't define, so direct callers get no
+    // follow-up questions.
+    var planContextId = null
+    try {
+        io.vantiq.ai.Agent.getCurrentTask()
+    } catch (noTask) {
+        planContextId = uuid()
+    }
+    var result = io.vantiq.ai.Agent.executePlan(plan, request, planContextId, options)
+    response = result.response
+}
+return response

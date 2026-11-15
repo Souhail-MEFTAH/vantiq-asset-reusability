@@ -1,0 +1,14 @@
+// Classification check, usable as a native test validation procedure: derives a predicted label from
+// the value with expected.labelRules (or uses the value as the label) and compares it with
+// expected.label, exactly (match exact) or only as positive or negative (match positive, with
+// positiveLabels). The scorecard turns these into accuracy, precision, recall and false positives per
+// label. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.label(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: label, labelRules, defaultLabel, positiveLabels, match, field, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("label", event, expected)
+return passed

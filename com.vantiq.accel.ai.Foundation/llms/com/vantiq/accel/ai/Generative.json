@@ -1,0 +1,11 @@
+{
+  "name": "com.vantiq.accel.ai.Generative",
+  "type": "generative",
+  "modelName": "openai/gpt-4.1-mini",
+  "description": "Default generative model for com.vantiq.accel assets: openai/gpt-4.1-mini. The API key Secret is chosen at install through AI Foundation's openAIKeySecret; the provider and model are fixed in this assembly (see the LLM provider variants recipe).",
+  "config": {
+    "apiKeySecret": "com.vantiq.accel.ai.OpenAIKey",
+    "temperature": 0.2
+  },
+  "distanceFunction": "Cosine"
+}

@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.notify.Hub",
+  "title": "Reliable outbound delivery",
+  "formerTitle": "Notification Hub",
+  "version": "0.2.4",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "0 Harden",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "One notify and broadcast interface over email, Teams, Slack, SMS, a chatbot and push, with a delivery log, retries, a testMode dry run and Teams, Slack and email approval channels for native human-in-the-loop.",
+  "dependsOn": [],
+  "callsModels": false,
+  "agentic": false,
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "expected"
+  },
+  "readme": "documents/com/vantiq/accel/notify/Hub/README.md",
+  "notes": "NOTES.md",
+  "assistantContext": "AGENTS.md",
+  "verifications": [
+    {
+      "version": "0.2.4",
+      "build": "1.45.0-SNAPSHOT 11bf5b9",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-15",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.4: docs-only; plain reinstall with its configuration (catalog v7); healthCheck healthy on 0.2.4; configuration by name unchanged; all 58 GenAI flow imports in Test2 unchanged; AGENTS.md name check passed"
+    },
+    {
+      "version": "0.2.3",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-28",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.3: chat approvers matched by from.id only; display-name approvers refused; scenario suite 44/44 and new id checks 14/14 in Test and Test2, channels inactive 5/5, nothing sent"
+    },
+    {
+      "version": "0.2.2",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.2: reinstalled with its configuration; testMode dry run 13/13, inactive channels 5/5, nothing sent"
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "Coordinator healthCheck sweep of all installed assets, 2026-10-26"
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, release 0.2.1"
+    }
+  ]
+}

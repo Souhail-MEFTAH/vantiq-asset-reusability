@@ -1,0 +1,64 @@
+// Returns the caller-facing view of a registry row: the registration, the names of its extra
+// headers (not their values), each cached tool with the kit's policy for it and its pin status, the
+// tool changes waiting for review, the names of the generated procedures to call, and the last check.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.shapeServer(row Object REQUIRED, cfg Object REQUIRED): Object
+
+var headerNames = []
+if (row.headers != null) {
+    for (k in row.headers.keySet()) {
+        headerNames.push(k)
+    }
+}
+var tools = []
+if (row.toolCatalog != null) {
+    for (t in row.toolCatalog) {
+        var p = ClientKit.toolPolicy(row, t.name)
+        var change = null
+        if (p.drift != null) {
+            change = p.drift.change
+        }
+        tools.push({name: t.name, allowed: p.allowListed, stateChanging: p.stateChanging, pinned: p.pinned, change: change})
+    }
+}
+var changes = []
+if (row.toolDrift != null) {
+    for (d in row.toolDrift) {
+        changes.push({tool: d.tool, change: d.change, fields: d.fields, summary: d.summary, detectedAt: d.detectedAt})
+    }
+}
+var transport = row.transport
+if (transport == null) {
+    transport = "streamable_http"
+}
+var base = cfg.hostService + "." + row.alias.replace("-", "_") + "_"
+var generated = {
+    ask: base + "ask",
+    askWrites: base + "askWrites",
+    listTools: base + "listTools",
+    listResources: base + "listResources",
+    listPrompts: base + "listPrompts",
+    readResource: base + "readResource",
+    renderPrompt: base + "renderPrompt"
+}
+var result = {
+    alias: row.alias,
+    url: row.url,
+    transport: transport,
+    description: row.description,
+    enabled: row.enabled != false,
+    tokenSecret: row.tokenSecret,
+    headerNames: headerNames,
+    allowedTools: row.allowedTools,
+    writeTools: row.writeTools,
+    tools: tools,
+    pinnedAt: row.pinnedAt,
+    pinnedBy: row.pinnedBy,
+    toolChanges: changes,
+    generated: generated,
+    catalogRefreshedAt: row.catalogRefreshedAt,
+    lastCheck: row.lastCheck,
+    updatedAt: row.updatedAt
+}
+return result

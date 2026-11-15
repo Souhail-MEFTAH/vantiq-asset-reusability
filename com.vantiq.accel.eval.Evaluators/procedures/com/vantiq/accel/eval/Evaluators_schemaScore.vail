@@ -1,0 +1,169 @@
+// Scores a value against a schema. expected.typeName checks it against a Vantiq Type: an Object with
+// every required property present, and each property of the declared type (multi properties as lists;
+// properties of another Type only need to be Objects). expected.jsonSchema checks a JSON Schema subset:
+// type (object, array, string, number, integer, boolean), required, properties, items, enum, minLength
+// and minItems, at any depth. A String value is parsed as JSON first. The score is the share of checks
+// passed, so the default threshold of 1.0 asks for all of them.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.schemaScore(value Any DESCRIPTION "The value to check.", expected Object DESCRIPTION "typeName or jsonSchema."): Object
+
+var v = value
+var parsed = false
+var problems = []
+var checks = 0
+if (v != null && typeOf(v) == "String") {
+    var trimmed = v.trim()
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+            v = parse(trimmed)
+            parsed = true
+        } catch (notJson) {
+            problems.push("The text is not valid JSON.")
+            checks = checks + 1
+        }
+    }
+}
+
+var queue = []
+if (expected.typeName != null) {
+    var typeDef = SELECT ONE name, properties FROM system.types WHERE name == expected.typeName
+    if (typeDef == null) {
+        problems.push("Unknown Type " + expected.typeName + ".")
+        checks = checks + 1
+    } else {
+        var schema = {type: "object", required: [], properties: {}}
+        for (p in typeDef.properties) {
+            var def = p.value
+            if (def.system != true) {
+                if (def.required == true) {
+                    schema.required.push(p.key)
+                }
+                var t = "" + def.type
+                var js = "object"
+                if (t == "String" || t == "DateTime" || t == "ResourceReference") {
+                    js = "string"
+                } else if (t == "Integer") {
+                    js = "integer"
+                } else if (t == "Real" || t == "Decimal" || t == "Currency") {
+                    js = "number"
+                } else if (t == "Boolean") {
+                    js = "boolean"
+                }
+                if (def.multi == true) {
+                    schema.properties[p.key] = {type: "array", items: {type: js}}
+                } else {
+                    schema.properties[p.key] = {type: js}
+                }
+            }
+        }
+        queue.push({value: v, schema: schema, path: "$"})
+    }
+} else if (expected.jsonSchema != null) {
+    queue.push({value: v, schema: expected.jsonSchema, path: "$"})
+} else {
+    problems.push("No schema given: set expected.typeName or expected.jsonSchema.")
+    checks = checks + 1
+}
+
+// Walk the value breadth first; 2000 nodes is far more than any test output needs.
+var pos = 0
+for (i in range(0, 2000) until pos >= queue.size()) {
+    var node = queue[pos]
+    pos = pos + 1
+    var s = node.schema
+    var x = node.value
+    var kind = "null"
+    if (x != null) {
+        kind = typeOf(x)
+    }
+    var isObject = kind == "Object" || kind == "Map"
+    var typeOk = true
+    if (s.type != null) {
+        checks = checks + 1
+        var want = "" + s.type
+        if (want == "object") {
+            typeOk = isObject
+        } else if (want == "array") {
+            typeOk = kind == "List"
+        } else if (want == "string") {
+            typeOk = kind == "String" || kind == "DateTime"
+        } else if (want == "integer") {
+            typeOk = kind == "Integer" || kind == "Long"
+        } else if (want == "number") {
+            typeOk = kind == "Integer" || kind == "Long" || kind == "Real" || kind == "Decimal" || kind == "Double" || kind == "Currency"
+        } else if (want == "boolean") {
+            typeOk = kind == "Boolean"
+        }
+        if (x == null && want != "null") {
+            typeOk = false
+        }
+        if (!typeOk) {
+            problems.push(node.path + " should be " + want + " but is " + kind + ".")
+        }
+    }
+    if (typeOk && x != null) {
+        if (s.enum != null) {
+            checks = checks + 1
+            if (!s.enum.includes(x)) {
+                problems.push(node.path + " is not one of " + stringify(s.enum) + ".")
+            }
+        }
+        if (s.minLength != null && kind == "String") {
+            checks = checks + 1
+            if (x.length() < s.minLength) {
+                problems.push(node.path + " is shorter than " + s.minLength + " characters.")
+            }
+        }
+        if (s.minItems != null && kind == "List") {
+            checks = checks + 1
+            if (x.size() < s.minItems) {
+                problems.push(node.path + " has fewer than " + s.minItems + " items.")
+            }
+        }
+        if (isObject) {
+            if (s.required != null) {
+                for (r in s.required) {
+                    checks = checks + 1
+                    if (x[r] == null) {
+                        problems.push(node.path + "." + r + " is required but missing.")
+                    }
+                }
+            }
+            if (s.properties != null) {
+                for (prop in s.properties) {
+                    if (x[prop.key] != null) {
+                        queue.push({value: x[prop.key], schema: prop.value, path: node.path + "." + prop.key})
+                    }
+                }
+            }
+        }
+        if (kind == "List" && s.items != null) {
+            var k = 0
+            for (item in x) {
+                queue.push({value: item, schema: s.items, path: node.path + "[" + k + "]"})
+                k = k + 1
+            }
+        }
+    }
+}
+
+var score = 0.0
+if (checks > 0) {
+    score = (checks - problems.size()) * 1.0 / checks
+}
+if (score < 0) {
+    score = 0.0
+}
+var reason = "All " + checks + " schema checks passed."
+if (problems.size() > 0) {
+    var shown = []
+    for (p in problems) {
+        if (shown.size() < 5) {
+            shown.push(p)
+        }
+    }
+    reason = problems.size() + " of " + checks + " schema checks failed: " + shown.join(" ")
+}
+var result = {score: score, reason: reason, detail: {checks: checks, problems: problems, parsedJson: parsed}}
+return result

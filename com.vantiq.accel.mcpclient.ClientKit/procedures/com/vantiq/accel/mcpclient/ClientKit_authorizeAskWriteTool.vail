@@ -1,0 +1,12 @@
+// Tool authorizer of the generated <alias>_askWrites flows: the same policy as authorizeWriteTool,
+// including writeApprovalProcedure, and its audit records carry the contextId and taskId that the
+// caller passed in the flow's input. Don't set it on your own Tool tasks; use authorizeWriteTool there.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.authorizeAskWriteTool(
+    name String REQUIRED DESCRIPTION "Name of the tool the LLM selected.",
+    arguments Object DESCRIPTION "Arguments the LLM selected for the tool."
+): Boolean
+
+var allowed = ClientKit.decideAndAudit(name, arguments, true, true)
+return allowed

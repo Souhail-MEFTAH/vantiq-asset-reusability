@@ -1,0 +1,122 @@
+// The ticket actions' settings from the install configuration, with defaults and limits applied: the
+// target and the adapter that serves it, testMode, the approval gate (requireApproval,
+// approvalProcedure, approvalMaxAgeSeconds), the claim timeout, the field allow-list, auditRecords and
+// the sync interval. emulating is true when testMode sends a REST target's requests to the emulator.
+// targetRef names the system tickets go to: the target, the mode, the instance, site or adapter
+// service, and the table or project. A ticket belongs to the configuration only when its targetRef
+// matches, so a reinstall that points the same target at another instance doesn't inherit tickets.
+// resolved is false when the target can't be reached at all (an unknown target, or custom without an
+// adapter service). staleBefore is the moment before which a creating claim belongs to a raise that
+// stopped half-way. For servicenow and jira, siteUrl is read from the configured source, where the
+// assembly's generator has already normalized it, so ticket links always point where requests go. An
+// unknown target is kept as written so that raise and healthCheck can name it.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.settings(): Object
+
+// Each value is read first and cleaned second: a private call never wraps another call (B7).
+var raw = {
+    target: ResourceConfig.getOrDefault("target", "mock"),
+    testMode: ResourceConfig.getOrDefault("testMode", false),
+    requireApproval: ResourceConfig.getOrDefault("requireApproval", true),
+    approvalProcedure: ResourceConfig.getOrDefault("approvalProcedure", "com.vantiq.accel.notify.Hub.getApproval"),
+    approvalMaxAgeSeconds: ResourceConfig.getOrDefault("approvalMaxAgeSeconds", 3600),
+    claimTimeoutSeconds: ResourceConfig.getOrDefault("claimTimeoutSeconds", 300),
+    syncIntervalSeconds: ResourceConfig.getOrDefault("syncIntervalSeconds", 300),
+    allowedFields: ResourceConfig.getOrDefault("allowedFields", ""),
+    auditRecords: ResourceConfig.getOrDefault("auditRecords", "tagged"),
+    customAdapterService: ResourceConfig.getOrDefault("customAdapterService", ""),
+    serviceNowTable: ResourceConfig.getOrDefault("serviceNowTable", "incident"),
+    serviceNowResolvedStates: ResourceConfig.getOrDefault("serviceNowResolvedStates", "6"),
+    jiraProjectKey: ResourceConfig.getOrDefault("jiraProjectKey", ""),
+    jiraIssueType: ResourceConfig.getOrDefault("jiraIssueType", "Task"),
+    jiraPriorityNames: ResourceConfig.getOrDefault("jiraPriorityNames", "Highest,High,Medium,Low,Lowest")
+}
+var target = Tickets.text(raw.target, "mock")
+var maxAge = raw.approvalMaxAgeSeconds
+if (maxAge == null) {
+    maxAge = 3600
+}
+var claimTimeout = raw.claimTimeoutSeconds
+if (claimTimeout == null) {
+    claimTimeout = 300
+}
+claimTimeout = Math.min(Math.max(claimTimeout, 60), 3600)
+var interval = raw.syncIntervalSeconds
+if (interval == null) {
+    interval = 300
+}
+// 0 turns the scheduled sync off; anything else is kept between one minute and one day.
+if (interval != 0) {
+    interval = Math.min(Math.max(interval, 60), 86400)
+}
+var audit = Tickets.text(raw.auditRecords, "tagged")
+audit = audit.toLowerCase()
+// An unknown value falls back to the default, so a typo never turns the records off.
+if (!["tagged", "all", "off"].includes(audit)) {
+    audit = "tagged"
+}
+var lists = {allowedFields: [], serviceNowResolvedStates: [], jiraPriorityNames: []}
+for (listName in lists.keySet()) {
+    var listText = Tickets.text(raw[listName], "")
+    var items = []
+    for (item in listText.split(",")) {
+        if (item.trim() != "") {
+            items.push(item.trim())
+        }
+    }
+    lists[listName] = items
+}
+var s = {
+    version: "0.1.1",
+    claimTimeoutSeconds: claimTimeout,
+    staleBefore: now().minusMillis(claimTimeout * 1000),
+    target: target.toLowerCase(),
+    testMode: raw.testMode == true,
+    emulating: false,
+    requireApproval: raw.requireApproval != false,
+    approvalProcedure: Tickets.text(raw.approvalProcedure, "com.vantiq.accel.notify.Hub.getApproval"),
+    approvalMaxAgeSeconds: Math.min(Math.max(maxAge, 60), 604800),
+    syncIntervalSeconds: interval,
+    allowedFields: lists.allowedFields,
+    auditRecords: audit,
+    adapterService: null,
+    sourceName: null,
+    siteUrl: null,
+    serviceNowTable: Tickets.text(raw.serviceNowTable, "incident"),
+    serviceNowResolvedStates: lists.serviceNowResolvedStates,
+    jiraProjectKey: Tickets.text(raw.jiraProjectKey, ""),
+    jiraIssueType: Tickets.text(raw.jiraIssueType, "Task"),
+    jiraPriorityNames: lists.jiraPriorityNames
+}
+if (s.target == "mock") {
+    s.adapterService = "com.vantiq.accel.itsm.MockItsm"
+} else if (s.target == "custom") {
+    s.adapterService = Tickets.text(raw.customAdapterService, null)
+} else if (s.target == "servicenow") {
+    s.sourceName = "com.vantiq.accel.itsm.ServiceNow"
+} else if (s.target == "jira") {
+    s.sourceName = "com.vantiq.accel.itsm.Jira"
+}
+s.emulating = s.testMode && s.sourceName != null
+if (s.sourceName != null) {
+    var wanted = s.sourceName
+    var src = SELECT ONE config FROM system.sources WITH configure = true WHERE name == wanted
+    if (src != null) {
+        if (src.config != null) {
+            s.siteUrl = src.config.uri
+        }
+    }
+}
+s.resolved = s.adapterService != null || s.sourceName != null
+var endpoint = s.adapterService
+var scope = ""
+if (s.target == "servicenow") {
+    endpoint = s.siteUrl
+    scope = s.serviceNowTable
+} else if (s.target == "jira") {
+    endpoint = s.siteUrl
+    scope = s.jiraProjectKey
+}
+s.targetRef = s.target + "|" + s.emulating + "|" + endpoint + "|" + scope
+return s

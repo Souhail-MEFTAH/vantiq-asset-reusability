@@ -1,0 +1,33 @@
+{
+  "name": "com.vantiq.accel.ops.TicketUpdate",
+  "role": "schema",
+  "properties": {
+    "incidentId": {
+      "type": "String",
+      "required": true
+    },
+    "collaborationId": {
+      "type": "String",
+      "required": true
+    },
+    "assetId": {
+      "type": "String"
+    },
+    "key": {
+      "type": "String"
+    },
+    "number": {
+      "type": "String"
+    },
+    "status": {
+      "type": "String"
+    },
+    "previousStatus": {
+      "type": "String"
+    },
+    "closed": {
+      "type": "Boolean"
+    }
+  },
+  "ars_relationships": []
+}

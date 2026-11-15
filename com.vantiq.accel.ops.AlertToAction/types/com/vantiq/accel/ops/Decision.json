@@ -1,0 +1,42 @@
+{
+  "name": "com.vantiq.accel.ops.Decision",
+  "role": "schema",
+  "properties": {
+    "incidentId": {
+      "type": "String",
+      "required": true
+    },
+    "collaborationId": {
+      "type": "String",
+      "required": true
+    },
+    "assetId": {
+      "type": "String"
+    },
+    "approvalId": {
+      "type": "String",
+      "required": true
+    },
+    "status": {
+      "type": "String",
+      "description": "The approval's final status: approved, rejected, decided, expired, cancelled or undeliverable."
+    },
+    "decision": {
+      "type": "String"
+    },
+    "decidedBy": {
+      "type": "String"
+    },
+    "comment": {
+      "type": "String"
+    },
+    "decidedAt": {
+      "type": "DateTime"
+    },
+    "retry": {
+      "type": "Boolean",
+      "description": "True for a ticket retry from retryTicket, which reuses the incident's approval."
+    }
+  },
+  "ars_relationships": []
+}

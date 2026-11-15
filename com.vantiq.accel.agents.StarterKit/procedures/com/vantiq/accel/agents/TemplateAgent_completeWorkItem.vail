@@ -1,0 +1,43 @@
+// Marks a work item as done. Dispatch to this skill when the user says a work item, task, ticket or
+// to-do is 'done', 'finished', 'complete' or 'closed', or asks to 'close', 'complete' or 'tick off'
+// one. Input: the item's id, or words from its title when the id is unknown. Returns: an Object with
+// found (Boolean), the updated item when found, and a message explaining the outcome.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE TemplateAgent.completeWorkItem(
+    itemId String DESCRIPTION "The itemId returned when the item was created. Pass it when known.",
+    title String DESCRIPTION "Words from the item's title, for example 'TLS certificate'. Used when itemId is not known."
+): Object
+
+var context = TemplateAgent.taskContext()
+var result = {found: false, item: null, message: null}
+
+var target = null
+var wantedId = itemId
+if (wantedId != null && wantedId != "") {
+    target = SELECT ONE FROM com.vantiq.accel.agents.WorkItem WHERE itemId == wantedId
+} else if (title != null && title != "") {
+    // Prefer an open item in the current discussion whose title contains the words.
+    var qual = {status: "open"}
+    if (context.contextId != null) {
+        qual.contextId = context.contextId
+    }
+    var wanted = title.toLowerCase()
+    for (row in SELECT FROM com.vantiq.accel.agents.WorkItem WHERE qual) {
+        if (target == null && row.title.toLowerCase().indexOf(wanted) >= 0) {
+            target = row
+        }
+    }
+}
+
+if (target == null) {
+    result.message = "No open work item matches. Ask the user for the item id or list the open items first."
+} else {
+    var doneAt = now()
+    var doneId = target.itemId
+    UPDATE com.vantiq.accel.agents.WorkItem(status: "done", completedAt: doneAt) WHERE itemId == doneId
+    result.found = true
+    result.item = {itemId: doneId, title: target.title, details: target.details, priority: target.priority, status: "done", contextId: target.contextId, completedAt: doneAt}
+    result.message = "Marked '" + target.title + "' as done."
+}
+return result

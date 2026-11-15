@@ -1,0 +1,53 @@
+// Retries one delivery. Scheduled retries (manual false) only touch deliveries still marked retrying.
+// Manual retries also re-send failed and skipped deliveries, allowing exactly one more attempt. The
+// delivery is claimed with an optimistic-concurrency update first, so a scheduled retry and a manual
+// one never send the same delivery twice.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.processRetry(
+    id String REQUIRED DESCRIPTION "The deliveryId to retry.",
+    manual Boolean DEFAULT false DESCRIPTION "true for a retry someone asked for, false for a scheduled one."
+): Object
+
+var wantedId = id
+var delivery = SELECT ONE FROM com.vantiq.accel.notify.DeliveryLog WHERE deliveryId == wantedId
+var result = null
+if (delivery == null) {
+    exception("com.vantiq.accel.notify.deliveryNotFound", "No delivery with id " + wantedId + " is in the delivery log. Records expire after 30 days.", [wantedId])
+} else {
+    var retryable = ["retrying"]
+    if (manual) {
+        retryable = ["retrying", "failed", "skipped"]
+    }
+    if (!retryable.includes(delivery.status)) {
+        result = Hub.summarize(delivery)
+        result.note = "The delivery is " + delivery.status + ", so there is nothing to retry."
+    } else {
+        var claimed = false
+        try {
+            UPDATE com.vantiq.accel.notify.DeliveryLog(status: "sending", updatedAt: now(), ars_version: delivery.ars_version) WHERE deliveryId == wantedId
+            claimed = true
+        } catch (claimError) {
+            log.debug("Hub: delivery {} was claimed by another retry: {}", [wantedId, claimError.message])
+        }
+        if (claimed) {
+            if (delivery.status != "retrying") {
+                var attemptsSoFar = 0
+                if (delivery.attempts != null) {
+                    attemptsSoFar = delivery.attempts
+                }
+                delivery.maxAttempts = attemptsSoFar + 1
+            }
+            delivery.status = "sending"
+            // Keep the attempt in its own statement: on 1.45, passing one private procedure's result
+            // straight into another throws a ClassCastException after the inner call completes.
+            var attempted = Hub.attempt(delivery)
+            result = Hub.summarize(attempted)
+        } else {
+            var current = SELECT ONE FROM com.vantiq.accel.notify.DeliveryLog WHERE deliveryId == wantedId
+            result = Hub.summarize(current)
+            result.note = "Another retry of this delivery is already running."
+        }
+    }
+}
+return result

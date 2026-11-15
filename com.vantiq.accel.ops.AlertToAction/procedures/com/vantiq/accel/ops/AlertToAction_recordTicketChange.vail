@@ -1,0 +1,32 @@
+// Records a change to an incident's ticket that the ITSM asset reported. A resolved or closed ticket
+// closes the incident, as ITSM ticket actions recommend (a ticket can be closed without being resolved
+// first), and the incident loop then closes its collaboration. A later alert for the asset opens a new
+// incident; if the resolved ticket still holds the condition's key, its raise returns that ticket. Other
+// changes only update the ticket's status. Returns {incidentId, outcome, closeAs}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.recordTicketChange(
+    change Object REQUIRED DESCRIPTION "The TicketUpdate forwarded from the ITSM asset's TicketChanged event."
+): Object
+
+var result = {incidentId: change.incidentId, outcome: "ignored", closeAs: null}
+var incident = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == change.incidentId
+if (incident != null && incident.status == "ticketRaised" && incident.ticket != null && incident.ticket.key == change.key) {
+    var ticket = incident.ticket
+    ticket.status = change.status
+    var changes = {ticket: ticket}
+    var finished = change.closed == true || change.status == "resolved"
+    if (finished) {
+        changes.status = "closed"
+        changes.closedAt = now()
+        changes.closeReason = "Ticket " + ticket.number + " was " + change.status + "."
+    }
+    var updated = AlertToAction.update(incident, changes, "ticketChanged", {number: ticket.number, status: change.status, closed: finished})
+    if (updated.applied) {
+        result.outcome = updated.incident.status
+        if (finished) {
+            result.closeAs = "completed"
+        }
+    }
+}
+return result

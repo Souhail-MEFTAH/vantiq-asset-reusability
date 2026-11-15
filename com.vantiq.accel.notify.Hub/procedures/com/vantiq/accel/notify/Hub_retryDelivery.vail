@@ -1,0 +1,11 @@
+// Retries one delivery now. A delivery waiting for a scheduled retry is attempted early; a failed or
+// skipped delivery gets exactly one more attempt, for example after activating its channel or fixing
+// its Secret. Sent deliveries are left alone. Returns the delivery summary.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.retryDelivery(
+    deliveryId String REQUIRED DESCRIPTION "The deliveryId from a notify or broadcast result, or from getDeliveries."
+): Object
+
+var result = Hub.processRetry(deliveryId, true)
+return result

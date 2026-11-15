@@ -1,0 +1,14 @@
+// Schema check, usable as a native test validation procedure: the value (a JSON String is parsed
+// first) must fit the Vantiq Type expected.typeName or the JSON Schema subset expected.jsonSchema
+// (type, required, properties, items, enum, minLength, minItems). The score is the share of checks
+// passed, and the default threshold is 1.0. Records the score during a test run and publishes
+// CaseRejected on a fail. No LLM call.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.schema(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: typeName or jsonSchema, field, threshold, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("schema", event, expected)
+return passed

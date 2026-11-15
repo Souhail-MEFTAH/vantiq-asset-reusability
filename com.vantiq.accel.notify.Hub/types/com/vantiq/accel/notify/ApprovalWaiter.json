@@ -1,0 +1,42 @@
+{
+  "name": "com.vantiq.accel.notify.ApprovalWaiter",
+  "role": "standard",
+  "properties": {
+    "invocationId": {
+      "type": "String",
+      "required": true
+    },
+    "approvalId": {
+      "type": "String",
+      "required": true
+    },
+    "createdAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "invocationId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "invocationId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "approvalId"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "8 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

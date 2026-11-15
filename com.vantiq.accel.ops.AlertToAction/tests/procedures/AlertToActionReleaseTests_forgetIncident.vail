@@ -1,0 +1,18 @@
+// Release-suite step (test material, not shipped): removes the asset's open incident while its collaboration
+// stays open, which is what an incident passing its 90 days leaves behind. Its approval is cancelled, after
+// the row is gone, so the decision event that follows is ignored. Throws when the asset has no open incident.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.forgetIncident(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-INJECT."
+): Object
+
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+if (waiting.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
+}
+var id = waiting[0].incidentId
+DELETE com.vantiq.accel.ops.Incident WHERE incidentId == id
+com.vantiq.accel.notify.Hub.cancelApproval(waiting[0].approvalId, "Release test: the incident is removed.")
+var result = {forgotten: true}
+return result

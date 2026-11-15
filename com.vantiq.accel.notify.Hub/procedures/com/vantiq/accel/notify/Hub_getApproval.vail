@@ -1,0 +1,18 @@
+// Returns one approval by approvalId or code, with its full history: the request, every reply received
+// and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable), and the final
+// status. A reply that names an unknown code (unknownCode) matches no approval, so it is in no history.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.getApproval(
+    approvalId String REQUIRED DESCRIPTION "The approvalId, or the code such as K7Q2XM."
+): Object
+
+var approval = Hub.findApproval(approvalId)
+var result = null
+if (approval == null) {
+    exception("com.vantiq.accel.notify.approvalNotFound", "No approval with id or code " + approvalId + ". Approvals are kept for 90 days.", [approvalId])
+} else {
+    result = Hub.approvalSummary(approval)
+    result.history = approval.history
+}
+return result

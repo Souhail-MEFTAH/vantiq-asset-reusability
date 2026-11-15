@@ -1,0 +1,11 @@
+{
+  "name": "com.vantiq.accel.ai.Embedding",
+  "type": "embedding",
+  "modelName": "openai/text-embedding-3-small",
+  "vectorSize": 1536,
+  "description": "Default embedding model for com.vantiq.accel semantic indexes (1536 dimensions, cosine distance).",
+  "config": {
+    "apiKeySecret": "com.vantiq.accel.ai.OpenAIKey"
+  },
+  "distanceFunction": "Cosine"
+}

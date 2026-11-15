@@ -1,0 +1,79 @@
+{
+  "name": "com.vantiq.accel.itsm.MockTicket",
+  "role": "standard",
+  "properties": {
+    "ticketId": {
+      "type": "String",
+      "required": true
+    },
+    "system": {
+      "type": "String",
+      "required": true,
+      "description": "Which system the row stands in for: mock (the mock target), servicenow or jira (the testMode emulator)."
+    },
+    "number": {
+      "type": "String"
+    },
+    "key": {
+      "type": "String",
+      "description": "The idempotency key the ticket carries: correlation_id in ServiceNow, a label in Jira."
+    },
+    "title": {
+      "type": "String"
+    },
+    "status": {
+      "type": "String",
+      "required": true,
+      "description": "new, inProgress, onHold, resolved, closed or cancelled. Change it with MockItsm.setStatus."
+    },
+    "payload": {
+      "type": "Object",
+      "description": "What the ticket was created with: the adapter's ticket, or the request body the emulator received."
+    },
+    "notes": {
+      "type": "Object",
+      "multi": true,
+      "description": "{at, text, internal}"
+    },
+    "createdAt": {
+      "type": "DateTime"
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "ticketId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "ticketId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "system",
+        "key"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "number"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "30 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

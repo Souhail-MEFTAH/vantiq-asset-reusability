@@ -1,0 +1,28 @@
+// Deletes the kit-generated GenAI procedures of one alias, or of every alias when alias is empty.
+// Flows the kit didn't create are never touched. Returns the names deleted.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.deleteFlows(alias String): String ARRAY
+
+var cfg = ClientKit.settings()
+var host = cfg.hostService
+var all = alias == null || alias.trim().length() == 0
+var deleted = []
+var existing = SELECT name, description, ars_properties FROM system.genaiflows WHERE serviceName == host
+for (f in existing) {
+    var owned = ClientKit.isOwned(f, cfg)
+    if (owned) {
+        var mine = all
+        if (!all) {
+            if (f.ars_properties != null) {
+                mine = f.ars_properties.alias == alias.trim()
+            }
+        }
+        if (mine) {
+            var flowName = f.name
+            DELETE system.genaiflows WHERE name == flowName AND serviceName == host
+            deleted.push(host + "." + flowName)
+        }
+    }
+}
+return deleted

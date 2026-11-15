@@ -1,0 +1,51 @@
+// The hub's behaviour settings from its install configuration, with defaults and limits applied:
+// retries (maxAttempts, retryDelaySeconds), approvals (approvalTimeoutSeconds, approvalMaxWaitSeconds,
+// the default approval route and approvalAcknowledgements), the push source to use, and testMode (every
+// send goes to the mock outbox instead of a source).
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.settings(): Object
+
+var maxAttempts = ResourceConfig.getOrDefault("maxAttempts", 3)
+var retryDelaySeconds = ResourceConfig.getOrDefault("retryDelaySeconds", 30)
+var approvalTimeoutSeconds = ResourceConfig.getOrDefault("approvalTimeoutSeconds", 3600)
+var approvalMaxWaitSeconds = ResourceConfig.getOrDefault("approvalMaxWaitSeconds", 900)
+var defaultApprovalChannel = ResourceConfig.getOrDefault("defaultApprovalChannel", "")
+var defaultApprover = ResourceConfig.getOrDefault("defaultApprover", "")
+var defaultApprovalTarget = ResourceConfig.getOrDefault("defaultApprovalTarget", "")
+var approvalAcknowledgements = ResourceConfig.getOrDefault("approvalAcknowledgements", true)
+var pushSourceName = ResourceConfig.getOrDefault("pushSourceName", "com.vantiq.accel.notify.PushChannel")
+var testMode = ResourceConfig.getOrDefault("testMode", false)
+if (maxAttempts == null) {
+    maxAttempts = 3
+}
+if (retryDelaySeconds == null) {
+    retryDelaySeconds = 30
+}
+if (approvalTimeoutSeconds == null) {
+    approvalTimeoutSeconds = 3600
+}
+if (approvalMaxWaitSeconds == null) {
+    approvalMaxWaitSeconds = 900
+}
+if (approvalAcknowledgements == null) {
+    approvalAcknowledgements = true
+}
+if (pushSourceName == null) {
+    pushSourceName = "com.vantiq.accel.notify.PushChannel"
+} else if (pushSourceName.trim() == "") {
+    pushSourceName = "com.vantiq.accel.notify.PushChannel"
+}
+var result = {
+    maxAttempts: Math.min(Math.max(maxAttempts, 1), 10),
+    retryDelaySeconds: Math.min(Math.max(retryDelaySeconds, 1), 3600),
+    approvalTimeoutSeconds: Math.min(Math.max(approvalTimeoutSeconds, 60), 604800),
+    approvalMaxWaitSeconds: Math.min(Math.max(approvalMaxWaitSeconds, 10), 3600),
+    defaultApprovalChannel: defaultApprovalChannel,
+    defaultApprover: defaultApprover,
+    defaultApprovalTarget: defaultApprovalTarget,
+    approvalAcknowledgements: approvalAcknowledgements == true,
+    pushSourceName: pushSourceName.trim(),
+    testMode: testMode == true
+}
+return result

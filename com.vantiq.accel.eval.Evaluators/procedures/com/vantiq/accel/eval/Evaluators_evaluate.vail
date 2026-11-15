@@ -1,0 +1,72 @@
+// Runs one evaluator on a value and returns {evaluator, score, threshold, passed, reason, predicted,
+// expectedLabel, positiveLabels, detail, llmCalls, embeddings}. The threshold is expected.threshold
+// (0 to 1; above 1 is read as a percentage), otherwise the configured judgeThreshold or
+// similarityThreshold, otherwise 1.0 for the deterministic evaluators. Shared by the validation
+// procedures and by score().
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.evaluate(evaluator String DESCRIPTION "judge, similarity, regex, schema, contains or label.", value Any DESCRIPTION "The value to score.", expected Object DESCRIPTION "The evaluator settings."): Object
+
+var cfg = Evaluators.settings()
+var exp = expected
+if (exp == null) {
+    exp = {}
+}
+var name = ""
+if (evaluator != null) {
+    name = evaluator.trim().toLowerCase()
+}
+if (!cfg.evaluators.includes(name)) {
+    exception("com.vantiq.accel.eval.evaluator.unknown", "Unknown evaluator {0}. Use judge, similarity, regex, schema, contains or label.", [evaluator])
+}
+var threshold = 1.0
+if (name == "judge") {
+    threshold = cfg.judgeThreshold
+} else if (name == "similarity") {
+    threshold = cfg.similarityThreshold
+}
+if (exp.threshold != null) {
+    threshold = toReal("" + exp.threshold)
+    if (threshold > 1) {
+        threshold = threshold / 100.0
+    }
+}
+
+var text = Evaluators.textOf(value)
+var r = null
+if (name == "judge") {
+    r = Evaluators.judgeScore(text, exp)
+} else if (name == "similarity") {
+    r = Evaluators.similarityScore(text, exp)
+} else if (name == "regex") {
+    r = Evaluators.regexScore(text, exp)
+} else if (name == "contains") {
+    r = Evaluators.containsScore(text, exp)
+} else if (name == "schema") {
+    r = Evaluators.schemaScore(value, exp)
+} else {
+    r = Evaluators.labelScore(value, exp)
+}
+var score = Math.round(r.score * 10000) / 10000.0
+var llmCalls = 0
+if (r.llmCalls != null) {
+    llmCalls = r.llmCalls
+}
+var embeddings = 0
+if (r.embeddings != null) {
+    embeddings = r.embeddings
+}
+var result = {
+    evaluator: name,
+    score: score,
+    threshold: threshold,
+    passed: score >= threshold,
+    reason: r.reason,
+    predicted: r.predicted,
+    expectedLabel: r.expectedLabel,
+    positiveLabels: r.positiveLabels,
+    detail: r.detail,
+    llmCalls: llmCalls,
+    embeddings: embeddings
+}
+return result

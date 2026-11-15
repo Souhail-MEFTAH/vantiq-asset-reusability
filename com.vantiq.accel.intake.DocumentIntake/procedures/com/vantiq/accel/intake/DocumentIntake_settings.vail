@@ -1,0 +1,57 @@
+// Returns the effective Document Intake settings: the assembly configuration where it is set, otherwise
+// the defaults below, with numeric values clamped to safe ranges. Every assembly configuration property
+// is mapped to this procedure, so the other procedures read their settings through it.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.settings(): Object
+
+var defaultInstructions = "Copy names, numbers and identifiers exactly as printed in the document."
+
+var s = {
+    version: "0.2.3",
+    generativeLlm: "com.vantiq.accel.ai.Generative",
+    recordType: "com.vantiq.accel.intake.IntakeRecord",
+    serviceName: "com.vantiq.accel.intake.DocumentIntake",
+    reviewThreshold: ResourceConfig.getOrDefault("reviewThreshold", 0.8),
+    defaultInstructions: ResourceConfig.getOrDefault("defaultInstructions", defaultInstructions),
+    maxDocumentBytes: ResourceConfig.getOrDefault("maxDocumentBytes", 3500000),
+    maxOutputTokens: ResourceConfig.getOrDefault("maxOutputTokens", 2000),
+    reviewUntrustedFiles: ResourceConfig.getOrDefault("reviewUntrustedFiles", true),
+    imageTypes: ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"],
+    fileTypes: ["application/pdf"],
+    textTypes: ["application/json", "application/xml", "application/x-yaml", "application/yaml"]
+}
+
+// Only an explicit false turns the review of untrusted PDFs and images off.
+s.reviewUntrustedFiles = ("" + s.reviewUntrustedFiles).toLowerCase() != "false"
+if (s.reviewThreshold == null) {
+    s.reviewThreshold = 0.8
+}
+if (s.reviewThreshold < 0) {
+    s.reviewThreshold = 0.0
+}
+if (s.reviewThreshold > 1) {
+    s.reviewThreshold = 1.0
+}
+if (s.defaultInstructions == null) {
+    s.defaultInstructions = ""
+}
+if (s.maxDocumentBytes == null) {
+    s.maxDocumentBytes = 3500000
+}
+if (s.maxDocumentBytes < 1000) {
+    s.maxDocumentBytes = 1000
+}
+if (s.maxDocumentBytes > 100000000) {
+    s.maxDocumentBytes = 100000000
+}
+if (s.maxOutputTokens == null) {
+    s.maxOutputTokens = 2000
+}
+if (s.maxOutputTokens < 200) {
+    s.maxOutputTokens = 200
+}
+if (s.maxOutputTokens > 16000) {
+    s.maxOutputTokens = 16000
+}
+return s

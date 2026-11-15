@@ -1,0 +1,55 @@
+// Test material. Creates an approval for a release test in the approval source the asset is configured
+// with: a row in Reliable outbound delivery's Approval type when approvalProcedure is Hub.getApproval,
+// otherwise an id that the stub lookupApproval decodes: stub~<status>~<decidedAt>~<expiresInSeconds>~
+// <ticketKey>~<8 hex>, with the decision time written out so it stays the same on every lookup. Hub
+// rows carry context.itsmReleaseTest so that cleanup can remove them. Every fixture is bound to an RT-
+// key, which ticketKey can never produce, and expires a few minutes out, so a fixture left behind by a
+// crashed run can't authorize a real ticket. Returns the approvalId.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.approval(
+    status String REQUIRED DESCRIPTION "approved, rejected, pending or expired.",
+    decidedSecondsAgo Integer REQUIRED DESCRIPTION "How many seconds ago it was decided.",
+    boundKey String DESCRIPTION "Its context.ticketKey, an RT- key, or null for none.",
+    expiresInSeconds Integer DEFAULT 300 DESCRIPTION "Seconds until it expires; negative for one that already has."
+): String
+
+var procName = ReleaseTests.setting("approvalProcedure", "com.vantiq.accel.notify.Hub.getApproval")
+var decided = now().minusMillis(decidedSecondsAgo * 1000)
+var id = null
+if (procName == "com.vantiq.accel.notify.Hub.getApproval") {
+    id = "itsm-rt-" + uuid()
+    var ctx = {itsmReleaseTest: true}
+    if (boundKey != null) {
+        ctx.ticketKey = boundKey
+    }
+    var row = {
+        approvalId: id,
+        code: "RT" + uuid().substring(0, 8).toUpperCase(),
+        status: status,
+        channel: "email",
+        approver: "release-test@example.invalid",
+        question: "ITSM release test fixture",
+        context: ctx,
+        requestedAt: decided.minusMillis(60000),
+        expiresAt: now().plusMillis(expiresInSeconds * 1000),
+        history: []
+    }
+    if (status != "pending") {
+        row.decidedAt = decided
+        row.decidedBy = "release-test@example.invalid"
+    }
+    if (status == "approved") {
+        row.decision = "approve"
+    } else if (status == "rejected") {
+        row.decision = "reject"
+    }
+    INSERT com.vantiq.accel.notify.Approval(row)
+} else {
+    var bound = ""
+    if (boundKey != null) {
+        bound = boundKey
+    }
+    id = "stub~" + status + "~" + decided + "~" + expiresInSeconds + "~" + bound + "~" + uuid().substring(0, 8)
+}
+return id

@@ -1,0 +1,65 @@
+// Tells the person who replied what happened, when approvalAcknowledgements is on. In Teams and Slack
+// the bot answers in the same conversation for every outcome. By email only a recorded decision is
+// confirmed, so auto-replies and mail loops never get an answer. In test mode the chat answer goes to
+// the mock outbox. Best effort: a failed acknowledgement is logged and doesn't change the approval.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.acknowledge(
+    channel String REQUIRED DESCRIPTION "email, teams or slack.",
+    outcome String REQUIRED DESCRIPTION "recorded, duplicate, late, notApprover, wrongChannel, unparseable or unknownCode.",
+    summary Object DESCRIPTION "The approval summary, when the reply matched an approval.",
+    code String DESCRIPTION "The code the reply carried.",
+    activity Object DESCRIPTION "The inbound chat activity, for a chat reply.",
+    address String DESCRIPTION "The sender's address, for an email reply."
+): Boolean
+
+var current = Hub.settings()
+var sent = false
+if (current.approvalAcknowledgements) {
+    var text = null
+    if (outcome == "recorded") {
+        text = "Recorded: " + summary.decision + " for approval " + summary.code + "."
+    } else if (outcome == "duplicate") {
+        var decider = summary.decidedBy
+        if (summary.decidedByName != null) {
+            decider = summary.decidedByName
+        }
+        text = "Approval " + summary.code + " was already " + summary.status + " by " + decider + "."
+    } else if (outcome == "late") {
+        text = "Approval " + summary.code + " is " + summary.status + " and can no longer be answered."
+    } else if (outcome == "notApprover") {
+        text = "Only the designated approver can answer approval " + summary.code + "."
+    } else if (outcome == "unparseable") {
+        text = "To answer approval " + summary.code + ", reply with " + summary.options.join(" or ") + " and the code " + summary.code + "."
+    } else if (outcome == "unknownCode") {
+        text = "No approval with code " + code + " is waiting for an answer."
+    }
+    try {
+        if (channel == "email") {
+            if (outcome == "recorded") {
+                if (address != null) {
+                    var entry = Hub.findChannel("email")
+                    var confirmation = Hub.dispatch(uuid(), entry, [address], "Recorded: " + summary.decision + " [APR-" + summary.code + "]", text, {approvalId: summary.approvalId, acknowledgement: true})
+                    sent = confirmation.counts.sent > 0
+                }
+            }
+        } else if (text != null) {
+            if (activity != null) {
+                var reply = Object.clone(activity)
+                reply.text = text
+                if (reply.has("value")) {
+                    reply.deleteKey("value")
+                }
+                if (current.testMode) {
+                    HubMock.mockPublish(reply)
+                } else {
+                    PUBLISH reply TO SOURCE "com.vantiq.accel.notify.ChatBotChannel"
+                }
+                sent = true
+            }
+        }
+    } catch (ackError) {
+        log.warn("Hub: acknowledgement for approval reply ({}) failed: {}", [outcome, ackError.message])
+    }
+}
+return sent

@@ -1,0 +1,12 @@
+// Lists the hub's channels (email, teams, slack, sms, chatbot, push) with their status: the source behind each one,
+// the recipient format, whether it is active, configured, ready and in test mode, its non-secret
+// settings, the Secrets it uses, whether it receives approval replies, and anything missing.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.listChannels(): Object Array
+
+var channels = []
+for (entry in Hub.registry()) {
+    channels.push(Hub.inspectChannel(entry))
+}
+return channels

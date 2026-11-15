@@ -1,0 +1,50 @@
+// Sets up the first evaluator set: loads the two PII Redaction and Safety Screen datasets and generates
+// native suites guardrails_builtin_<engine> and guardrails_heldout_<engine> for each engine. Each test
+// calls com.vantiq.accel.guardrails.Guardrails.screenInput (screenOutput for output cases) with that
+// engine and checks the outcome with the label evaluator: blocked counts as block, allowed with
+// personal data as redact, otherwise allow, and a case passes when it is flagged exactly when it should
+// be, as Guardrails.evaluate counted it. Needs PII Redaction and Safety Screen installed. Running the
+// categorize suites costs one LLM call per case; patterns costs none.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.generateGuardrailsSuites(
+    engines String ARRAY DESCRIPTION "Engines to evaluate: categorize, patterns or both. Defaults to both."
+): Object
+
+var cfg = Evaluators.settings()
+var guardrails = SELECT ONE name FROM system.services WHERE name == "com.vantiq.accel.guardrails.Guardrails"
+if (guardrails == null) {
+    exception("com.vantiq.accel.eval.guardrails.missing", "PII Redaction and Safety Screen (com.vantiq.accel.guardrails.Guardrails) is not installed in this namespace.", [])
+}
+var list = engines
+if (list == null) {
+    list = ["categorize", "patterns"]
+} else if (list.size() == 0) {
+    list = ["categorize", "patterns"]
+}
+var datasets = Evaluators.loadGuardrailsDatasets()
+var labelConfig = {
+    labelRules: [{path: "allowed", equals: false, label: "block"}, {path: "categories", contains: "pii", label: "redact"}],
+    defaultLabel: "allow",
+    positiveLabels: ["block", "redact"],
+    match: "positive"
+}
+var suites = []
+for (engine in list) {
+    var e = ("" + engine).trim().toLowerCase()
+    if (!["categorize", "patterns"].includes(e)) {
+        exception("com.vantiq.accel.eval.guardrails.engine", "Unknown engine {0}. Use categorize or patterns.", [engine])
+    }
+    for (set in ["builtin", "heldout"]) {
+        var opts = {
+            fixedArgs: {context: {engine: e}},
+            targetByLabel: {output: "com.vantiq.accel.guardrails.Guardrails.screenOutput"},
+            evaluatorConfig: labelConfig,
+            timeout: cfg.testTimeout
+        }
+        var generated = Evaluators.generateTests("guardrails_" + set + "_" + e, "guardrails." + set, "com.vantiq.accel.guardrails.Guardrails.screenInput", "label", opts)
+        suites.push(generated)
+    }
+}
+var result = {datasets: datasets, suites: suites}
+return result

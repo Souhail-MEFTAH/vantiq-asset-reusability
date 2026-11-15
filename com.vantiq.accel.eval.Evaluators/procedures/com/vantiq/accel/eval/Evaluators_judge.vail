@@ -1,0 +1,15 @@
+// LLM-judge rubric scorer, usable as a native test validation procedure (validation method Validation
+// Procedure With Expected Object). One LLM call through AI Foundation's com.vantiq.accel.ai.Generative
+// grades the value from 1 to 5 against expected.rubric, optionally against expected.reference, and
+// passes when (score - 1) / 4 reaches expected.threshold (default: the judgeThreshold setting, 0.75,
+// that is 4 of 5). During a test run it records the score in com.vantiq.accel.eval.Score and, on a
+// fail, publishes CaseRejected. Costs one LLM call per check.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.judge(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: rubric, reference, question, field (dotted path of the value to grade; inside output for CaseResult events), threshold, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("judge", event, expected)
+return passed

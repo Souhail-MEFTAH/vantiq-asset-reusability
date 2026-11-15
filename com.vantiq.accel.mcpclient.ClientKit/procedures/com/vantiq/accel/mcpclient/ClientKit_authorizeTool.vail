@@ -1,0 +1,13 @@
+// Tool authorizer for GenAI Tool tasks that use registered MCP servers, read-only policy: allows a
+// tool only when an enabled registered server offers it and its allowedTools permits it, and denies
+// tools that change state. Set it as the authorizer of your own Tool tasks. With auditRecords all, it
+// writes an untagged audit record for each decision (a Tool authorizer never receives the A2A ids).
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.authorizeTool(
+    name String REQUIRED DESCRIPTION "Name of the tool the LLM selected.",
+    arguments Object DESCRIPTION "Arguments the LLM selected for the tool."
+): Boolean
+
+var allowed = ClientKit.decideAndAudit(name, arguments, false, false)
+return allowed

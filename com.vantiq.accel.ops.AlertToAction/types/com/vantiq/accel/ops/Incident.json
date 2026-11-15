@@ -1,0 +1,152 @@
+{
+  "name": "com.vantiq.accel.ops.Incident",
+  "role": "standard",
+  "naturalKey": [
+    "incidentId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "incidentId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "assetId",
+        "status"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "approvalId"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-detectedAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "90 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "properties": {
+    "incidentId": {
+      "type": "String",
+      "required": true,
+      "description": "INC- followed by 10 characters."
+    },
+    "assetId": {
+      "type": "String",
+      "required": true
+    },
+    "assetName": {
+      "type": "String"
+    },
+    "assetClass": {
+      "type": "String"
+    },
+    "condition": {
+      "type": "String",
+      "required": true,
+      "description": "temperatureHigh, vibrationHigh, or the condition an outside system reported."
+    },
+    "detectedBy": {
+      "type": "String"
+    },
+    "status": {
+      "type": "String",
+      "required": true,
+      "description": "open (while it is triaged and the approval is asked), awaitingApproval, escalated, approved (while the ticket is raised), ticketRaised, ticketFailed, and the final closed, rejected, expired, failed or withdrawn."
+    },
+    "collaborationId": {
+      "type": "String",
+      "description": "The native collaboration that tracks this incident."
+    },
+    "readings": {
+      "type": "Object"
+    },
+    "limits": {
+      "type": "Object"
+    },
+    "limitsDiffer": {
+      "type": "String",
+      "multi": true,
+      "description": "The limits an alert reported differently from the asset model, whose values were used."
+    },
+    "triage": {
+      "type": "Object",
+      "description": "severity, stopCriterionMet, stopCrossed, stopReasons, diagnosis, recommendedAction, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionFlaggedBy, injectionNote, dataRemoved, fallback, error, passages, passagesError, llmCalls. Model output after validation."
+    },
+    "screening": {
+      "type": "Object",
+      "description": "The screening decisions: categories and personal-data counts for the operator note and the outbound summary. Never the screened text."
+    },
+    "summary": {
+      "type": "String",
+      "description": "The screened text sent to the approver, the ticket and the technicians."
+    },
+    "ticketKey": {
+      "type": "String",
+      "description": "Tickets.ticketKey(source, assetId, condition): the key the approval is bound to."
+    },
+    "approvalId": {
+      "type": "String",
+      "description": "The current approval in Reliable outbound delivery."
+    },
+    "approval": {
+      "type": "Object",
+      "description": "channel, approver, level (1, or 2 after escalation), code, status, decision, decidedBy, comment, decidedAt."
+    },
+    "ticket": {
+      "type": "Object",
+      "description": "key, target, ticketId, number, url, status, created."
+    },
+    "notification": {
+      "type": "Object",
+      "description": "The message to the technicians when the ticket was raised: channel, recipient count, status and notificationId."
+    },
+    "repeatAlerts": {
+      "type": "Object",
+      "description": "Alarms that joined this open incident: conditions, stopCrossed (stop criteria newly met), lastAt and notification."
+    },
+    "demo": {
+      "type": "Boolean",
+      "description": "True when the incident ran in demo mode."
+    },
+    "detectedAt": {
+      "type": "DateTime"
+    },
+    "closedAt": {
+      "type": "DateTime"
+    },
+    "closeReason": {
+      "type": "String"
+    },
+    "error": {
+      "type": "Object",
+      "description": "The last failure: stage, code and message."
+    },
+    "history": {
+      "type": "Object",
+      "multi": true,
+      "description": "One entry per step: at, step, status and a short detail without free text."
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    }
+  },
+  "ars_relationships": []
+}

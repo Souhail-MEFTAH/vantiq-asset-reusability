@@ -1,0 +1,227 @@
+{
+  "name": "com.vantiq.accel.itsm.Tickets",
+  "description": "Governed ITSM ticket actions: opens and tracks tickets in ServiceNow, Jira Service Management, a mock or a custom adapter from Vantiq alerts, with no LLM in the write path and only after a server-verified, single-use approval bound to the ticket key. Repeated and concurrent raises with one key never open a second ticket. The ticket id and URL come back to the caller, and status changes come back as the TicketChanged event.",
+  "globalType": "com.vantiq.accel.itsm.TicketsState",
+  "scheduledProcedures": {
+    "scheduledSync": {
+      "interval": 60000
+    }
+  },
+  "eventTypes": {
+    "TicketRaised": {
+      "description": "Published when a ticket is recorded for a key, by the raise that created it or found it in the target. Payload: {key, target, ticketId, number, url, context}, where context is the caller's own context from the raise request. Subscribe on /services/com.vantiq.accel.itsm.Tickets/TicketRaised.",
+      "direction": "OUTBOUND",
+      "isReliable": false
+    },
+    "TicketChanged": {
+      "description": "Published when a ticket's status moves, as seen by the scheduled sync, syncNow, getTicket(key, true) or MockItsm.setStatus. Payload: {key, target, ticketId, number, status (open, resolved or closed), previousStatus, closed (true once the ticket is closed and its key free), context}. Subscribe on /services/com.vantiq.accel.itsm.Tickets/TicketChanged.",
+      "direction": "OUTBOUND",
+      "isReliable": false
+    }
+  },
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "interface": [
+    {
+      "name": "addNote",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The ticket key."
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The note, at most 4000 characters."
+        },
+        {
+          "name": "internal",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": true,
+          "description": "true (the default) for a note only the support team sees; false for one the requester sees too."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Adds a note to the ticket for a key: in ServiceNow a work note (internal) or a comment, in Jira an\n internal or public comment, in the mock a note. Notes need no approval: the ticket they go on was\n approved. Returns {key, target, ticketId, number, internal, noteId, addedAt}; noteId is null where the\n target doesn't return one (ServiceNow). Throws com.vantiq.accel.itsm.invalidRequest for a blank or\n unknown key, a ticket still being created, or a blank text or one over 4000 characters, and\n targetError when the target refuses the note.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "getTicket",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The ticket key, from ticketKey or the raise result."
+        },
+        {
+          "name": "refresh",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": false,
+          "description": "true reads the ticket from its target before returning it."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Returns the ticket for a key: the one that holds the key now, or else the most recent one that had it.\n Returns null when no ticket was ever raised with the key. With refresh true, the ticket is read from\n its target first, and TicketChanged is published if its status moved; if the target can't be read,\n the stored ticket comes back with the reason in syncError. Refreshing writes the stored ticket, so it\n needs a developer profile. The view is {key, target, ticketId, number, url, status (creating, open,\n resolved or closed), targetStatus, closed, title, severity, category, context, approvalId, approvedBy,\n raisedBy, createdAt, updatedAt, closedAt, lastSyncedAt, syncError}. Throws\n com.vantiq.accel.itsm.invalidRequest for a blank key.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "healthCheck",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Checks the ticket actions and reports whether raise can work. healthy is true when the target is\n supported and complete, the approval procedure exists (when requireApproval is on), and the ticket\n store can be read. For servicenow and jira it checks the source's URL, user, Secrets and activation,\n then sends one read request (a one-record table read, or the Jira project) to prove the connection.\n With testMode on, that request goes to the built-in emulator, and missing connection settings are\n warnings, because nothing is sent. For mock and custom it checks that the adapter service has public\n create, findByKey, get and addNote procedures. Also reports ticket counts by status, raises stopped\n half-way, sync errors, tickets raised under another configuration (detached) and the latest sync.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "listTickets",
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "creating, open, resolved or closed. Empty lists every status."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "How many to return, 1 to 500. Defaults to 50."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      },
+      "description": "Lists tickets, newest first, as getTicket shows them. Filter by status (creating, open, resolved or\n closed), or leave it empty for all. limit defaults to 50, at most 500. Throws\n com.vantiq.accel.itsm.invalidRequest for an unknown status.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "raise",
+      "parameters": [
+        {
+          "name": "request",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "{key?, source?, assetId?, condition?, title, description?, severity? (1 highest to 5, default 3), category?, assignmentGroup?, fields? (target fields named in allowedFields), context? (your ids, such as collaborationId, contextId and taskId, echoed on events)}. Without key, the key is ticketKey(source, assetId, condition)."
+        },
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "The approval for this ticket, whose context.ticketKey is the request's key. Needed unless an open ticket already has the key, or requireApproval is false."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Opens a ticket in the configured ITSM system (mock, ServiceNow, Jira or a custom adapter) for an alert,\n without any LLM in the path, and only with a verified approval. When an open ticket already carries\n the request's key, it is returned with created false and nothing is written, whoever asks and however\n often: repeats and concurrent calls never open a second ticket. Otherwise the approval must be\n approved, recent (approvalMaxAgeSeconds), bound to this key through context.ticketKey and unused;\n it is then used up. Returns {key, target, ticketId, number, url, status, created}. status is creating\n when another call is opening the same ticket at this moment; its ids arrive with the TicketRaised event.\n Throws com.vantiq.accel.itsm.approvalRequired, approvalInvalid, invalidRequest or targetError (its\n message starts with [retryable] or [not retryable]). tryRaise returns these as values instead.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "syncNow",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Reads open and resolved tickets from their target and publishes TicketChanged for each status that\n moved, so alerts can close with their tickets. Only tickets that belong to the configuration (its\n targetRef, not retired) are read, up to 100 per run, least recently synced first, so a long list is\n covered over several runs.\n Three retryable failures in a row mean the target is down: the run stops there rather than waiting\n out every timeout. It also finishes raises that stopped half-way (a claim left in creating for longer\n than claimTimeoutSeconds): the ticket is recorded if the target has it, and the claim is released if\n not. Returns {checked, changed, failed, skipped, recovered, halted, errors (up to 5 messages),\n syncedAt}. The scheduled sync calls it every syncIntervalSeconds.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "ticketKey",
+      "parameters": [
+        {
+          "name": "source",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Where the alert comes from, for example vibration-monitor. Optional."
+        },
+        {
+          "name": "assetId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "The asset, equipment or service the alert is about, for example PUMP-101."
+        },
+        {
+          "name": "condition",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "What was detected, for example HIGH_VIBRATION. Add a date or a shift to it for one ticket per day or shift."
+        }
+      ],
+      "returnType": {
+        "type": "String",
+        "multi": false
+      },
+      "description": "Returns the idempotency key for an alert: the same source, asset and condition always give the same\n key, whatever their case or spacing, so every repeat of a problem finds the ticket the first one\n opened. The key is VQ followed by 18 letters and digits (20 characters), which fits a ServiceNow\n correlation_id, a Jira label and SAP's 20-character external reference. Compute it before asking for\n approval, and put it in the approval's context as ticketKey. Throws\n com.vantiq.accel.itsm.invalidRequest when assetId or condition is blank.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "tryRaise",
+      "parameters": [
+        {
+          "name": "request",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The same request as raise: {key?, source?, assetId?, condition?, title, description?, severity?, category?, assignmentGroup?, fields?, context?}."
+        },
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "The approval for this ticket, as for raise."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Does exactly what raise does, but returns a refusal or a target failure instead of throwing it:\n {ok: true, ticket} or {ok: false, error: {code, name, message, retryable, httpStatus}}, where code is\n the full error code (com.vantiq.accel.itsm.approvalRequired) and name its last part (approvalRequired).\n Use it where an exception would stop the flow: a VEH Procedure task, or a GenAI tool, whose exception\n aborts the whole flow instead of reaching the model.",
+      "stateAccess": "stateless"
+    }
+  ],
+  "ars_relationships": []
+}

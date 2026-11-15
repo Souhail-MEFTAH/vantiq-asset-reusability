@@ -1,0 +1,150 @@
+{
+  "name": "com.vantiq.accel.mcp.ServerKit",
+  "description": "MCP short-name shim: turns any Vantiq service into a Vantiq-hosted MCP server that Claude, GitHub Copilot and Cursor can call. Creates, describes, lists and removes system.mcpservers definitions in the current namespace.",
+  "interface": [
+    {
+      "name": "exposeService",
+      "description": "Exposes a Vantiq service as a Vantiq-hosted MCP server, so MCP clients such as Claude, GitHub Copilot and Cursor can call its public procedures as tools. Creates or updates the MCP server and returns the endpoint URL, the tool names and any warnings. Run it again after changing the service's interface.",
+      "parameters": [
+        {
+          "name": "serviceName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Fully qualified name of the service to expose, for example com.acme.Orders."
+        },
+        {
+          "name": "serverName",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Resource id of the MCP server to create. Defaults to the service name followed by Mcp, for example com.acme.OrdersMcp."
+        },
+        {
+          "name": "displayName",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Name MCP clients show for the server. Defaults to the service's simple name followed by (Vantiq)."
+        },
+        {
+          "name": "procedures",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Subset of the service's public procedures to expose. Defaults to all of them."
+        },
+        {
+          "name": "toolNaming",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "short names each tool after its procedure (getOrder). qualified uses the platform names (com_acme_Orders_getOrder) and picks up interface changes automatically. Defaults to the kit's defaultToolNaming setting."
+        },
+        {
+          "name": "toolPrefix",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional prefix added to short tool names, for example orders_."
+        },
+        {
+          "name": "instructionsDocument",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Name of a document returned to clients as the server instructions."
+        },
+        {
+          "name": "resourceDocuments",
+          "type": "Object",
+          "multi": true,
+          "required": false,
+          "description": "Documents to expose as MCP resources. Each entry is {document, name, title, description}; only document is required."
+        },
+        {
+          "name": "prompts",
+          "type": "Object",
+          "multi": true,
+          "required": false,
+          "description": "Prompt templates to expose. Each entry is {document, name, description, arguments}. Arguments are names or {name, description, required} objects matching the template's ${...} placeholders. Template documents need flat names without /."
+        },
+        {
+          "name": "version",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Version string reported to clients. Defaults to 1.0.0."
+        },
+        {
+          "name": "annotations",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "MCP tool annotations by procedure name, for example {getOrder: {readOnlyHint: true}, cancelOrder: {destructiveHint: true}}. Keys: title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint. Short tool names only."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "describeServer",
+      "description": "Describes an MCP server in this namespace: endpoint URL, tool names, resources, prompts, and any issues such as missing services or documents, procedures removed from the interface, or new procedures not yet exposed.",
+      "parameters": [
+        {
+          "name": "serverName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Resource id of the MCP server, for example com.acme.OrdersMcp."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listServers",
+      "description": "Lists the MCP servers in this namespace that were created by this kit, with the service each one exposes and its endpoint URL.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "removeServer",
+      "description": "Deletes an MCP server created by this kit. Servers created any other way are left alone.",
+      "parameters": [
+        {
+          "name": "serverName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Resource id of the MCP server to delete."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks every MCP server created by the kit in this namespace and reports healthy: true when none has issues. Also reports the kit version and its configuration.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "ars_relationships": []
+}

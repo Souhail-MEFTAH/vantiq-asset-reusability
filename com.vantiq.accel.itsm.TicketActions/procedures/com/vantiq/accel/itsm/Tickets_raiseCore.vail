@@ -1,0 +1,200 @@
+// The raise pipeline that raise and tryRaise share. In order:
+// 1. Validate the request and derive its key, and refuse a target that can't be reached at all (so a
+//    misspelt target never retires valid tickets).
+// 2. Return the ticket that already holds the key: nothing is written, so no approval is needed. A
+//    ticket raised under another configuration lets go of the key first (retire), and a claim older than
+//    claimTimeoutSeconds is taken over in step 4.
+// 3. Verify the approval.
+// 4. Claim the key, and record the approval's use under its id and its fingerprint.
+// 5. Look the key up in the target. If there is nothing, check the claim is still this raise's, then
+//    create the ticket.
+// 6. Record the ticket and publish TicketRaised.
+// The approval stays used whenever a ticket is recorded, created or found: a ticket found in the target
+// may be one an earlier attempt created before its response was lost. A create that fails in a way that
+// may still have reached the target (retryable) keeps the approval reserved for a retry of the same key;
+// any other failure releases the claim and this raise's approval, so the same call can be retried. Every
+// outcome except an invalid request is audited. Returns {ticket, failure}: ticket is {key, target,
+// ticketId, number, url, status, created}; failure is {code, message, retryable, httpStatus}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.raiseCore(
+    request Any DESCRIPTION "The raise request.",
+    approvalId String DESCRIPTION "The approval to verify."
+): Object
+
+var cfg = Tickets.settings()
+var normalized = Tickets.normalizeRequest(request, cfg)
+var req = normalized.request
+var outcome = {ticket: null, failure: null}
+var decision = null
+var row = null
+var approval = null
+var presentedId = null
+var created = false
+var orphan = null
+var held = null
+if (normalized.error != null) {
+    outcome.failure = {code: "invalidRequest", message: "raise failed: " + normalized.error, retryable: false}
+} else if (!cfg.resolved) {
+    var unreachable = Tickets.callAdapter(cfg, "probe", {})
+    outcome.failure = unreachable.failure
+    decision = "failed"
+} else {
+    var wantedKey = req.key
+    held = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE openKey == wantedKey
+    if (held != null) {
+        if (!Tickets.belongs(held, cfg)) {
+            if (!Tickets.retire(held, cfg)) {
+                outcome.failure = {code: "targetError", message: "The key " + req.key + " is held by a ticket of another configuration that changed while it was being retired. Retry the same call.", retryable: true}
+                decision = "failed"
+            }
+            held = null
+        }
+    }
+}
+if (outcome.failure == null && normalized.error == null) {
+    if (held != null && !(held.status == "creating" && held.updatedAt < cfg.staleBefore)) {
+        row = held
+        decision = "existing"
+    } else {
+        if (cfg.requireApproval) {
+            var check = Tickets.verifyApproval(approvalId, req.key, cfg)
+            approval = check.approval
+            presentedId = check.presentedId
+            outcome.failure = check.failure
+        }
+        var useIds = []
+        if (approval != null) {
+            useIds = approval.useIds
+        }
+        if (outcome.failure != null) {
+            decision = "denied"
+        } else {
+            var claimed = Tickets.claim(req, approval, cfg)
+            row = claimed.row
+            if (row == null || !Tickets.belongs(row, cfg)) {
+                // Gone too fast to read, or a ticket of another configuration took the key back meanwhile.
+                row = null
+                outcome.failure = {code: "targetError", message: "The key " + req.key + " changed hands while it was being claimed. Retry the same call.", retryable: true}
+                decision = "failed"
+            } else if (!claimed.won) {
+                decision = "existing"
+            } else if (!Tickets.useApproval(approval, req.key, row)) {
+                Tickets.release(row, [], false)
+                row = null
+                outcome.failure = {code: "approvalInvalid", message: "Approval " + approval.approvalId + " can't be used: another raise used it a moment ago.", retryable: false}
+                decision = "denied"
+            } else {
+                var createTried = false
+                var found = Tickets.callAdapter(cfg, "findByKey", {key: req.key})
+                var remote = found.value
+                outcome.failure = found.failure
+                if (outcome.failure == null && remote == null) {
+                    // A raise that ran past claimTimeoutSeconds may have lost its claim: creating now
+                    // would give the key a second ticket.
+                    var claimRef = row.ticketRef
+                    var current = SELECT ONE ars_version FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == claimRef
+                    if (current == null || current.ars_version != row.ars_version) {
+                        outcome.failure = {
+                            code: "targetError",
+                            message: "Another raise took key " + req.key + " over while this one looked it up (claimTimeoutSeconds is " + cfg.claimTimeoutSeconds + "); nothing was created. Retry to get its ticket.",
+                            retryable: true
+                        }
+                    } else {
+                        var ticket = {
+                            key: req.key,
+                            title: req.title,
+                            description: req.description,
+                            severity: req.severity,
+                            category: req.category,
+                            assignmentGroup: req.assignmentGroup,
+                            fields: req.fields
+                        }
+                        createTried = true
+                        var made = Tickets.callAdapter(cfg, "create", {ticket: ticket})
+                        remote = made.value
+                        outcome.failure = made.failure
+                        created = made.failure == null
+                    }
+                }
+                if (outcome.failure != null) {
+                    if (createTried && outcome.failure.retryable && useIds.size() > 0) {
+                        // The create may have reached the target: the approval stays reserved for a retry
+                        // of this key, which will find that ticket or create it.
+                        Tickets.release(row, [], false)
+                        var reservedIds = useIds
+                        UPDATE com.vantiq.accel.itsm.ApprovalUse(outcome: "unknown", ticketRef: null) WHERE approvalId in reservedIds
+                    } else {
+                        Tickets.release(row, useIds, false)
+                    }
+                    row = null
+                    decision = "failed"
+                } else {
+                    // After a takeover, the claim still names the stopped raise's approval; it becomes this
+                    // raise's only once this raise has created the ticket.
+                    var extra = null
+                    if (created && approval != null) {
+                        extra = {approvalId: approval.approvalId, approvedBy: approval.decidedBy}
+                    }
+                    var recorded = Tickets.applyRemote(row, remote, "raise", extra)
+                    if (recorded.won) {
+                        row = recorded.row
+                        decision = "existing"
+                        if (created) {
+                            decision = "created"
+                        }
+                    } else if (created) {
+                        // The claim was taken over while the create ran, so the target may now hold two
+                        // tickets for the key, and this one is tracked by nobody.
+                        orphan = remote
+                        row = null
+                        created = false
+                        log.warn("Tickets: ticket {} was created in {} after another raise took key {} over; it isn't tracked.", [remote.number, cfg.target, req.key])
+                        outcome.failure = {
+                            code: "targetError",
+                            message: "Ticket " + remote.number + " was created in " + cfg.target + ", but another raise took key " + req.key + " over while the create ran (claimTimeoutSeconds is " + cfg.claimTimeoutSeconds + "). The target may hold two tickets for this key: close " + remote.number + " if so, and raise claimTimeoutSeconds above the adapter's slowest create.",
+                            retryable: false
+                        }
+                        decision = "duplicate"
+                    } else {
+                        // Someone else recorded the same ticket first; return what holds the key now.
+                        var heldKey = req.key
+                        row = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE openKey == heldKey
+                        decision = "existing"
+                    }
+                }
+            }
+        }
+    }
+}
+if (row != null) {
+    outcome.ticket = {key: row.key, target: row.target, ticketId: row.ticketId, number: row.number, url: row.url, status: row.status, created: created}
+}
+if (decision != null) {
+    var fieldNames = []
+    for (name in req.fields.keySet()) {
+        fieldNames.push(name)
+    }
+    var detail = {key: req.key, target: cfg.target, emulated: cfg.emulating, created: created, severity: req.severity, fieldNames: fieldNames, approvalRequired: cfg.requireApproval}
+    if (row != null) {
+        detail.ticketId = row.ticketId
+        detail.number = row.number
+    }
+    if (orphan != null) {
+        detail.ticketId = orphan.ticketId
+        detail.number = orphan.number
+    }
+    if (approval != null) {
+        detail.approvalId = approval.approvalId
+        detail.approvedBy = approval.decidedBy
+    } else if (presentedId != null) {
+        detail.approvalId = presentedId
+    }
+    if (outcome.failure != null) {
+        detail.errorCode = outcome.failure.code
+        detail.retryable = outcome.failure.retryable
+        detail.httpStatus = outcome.failure.httpStatus
+    }
+    Tickets.writeAudit(cfg, "raise", decision, detail, req.context)
+}
+return outcome

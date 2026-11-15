@@ -1,0 +1,72 @@
+// Scores a text for required and forbidden phrases. expected: contains (String or array) that must
+// appear, excludes (String or array) that must not appear, caseSensitive (default false). The score is
+// the share of conditions met.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.containsScore(text String DESCRIPTION "The text to check.", expected Object DESCRIPTION "The phrase settings."): Object
+
+var mustHave = []
+if (expected["contains"] != null) {
+    if (typeOf(expected["contains"]) == "List") {
+        for (c in expected["contains"]) {
+            mustHave.push("" + c)
+        }
+    } else {
+        mustHave.push("" + expected["contains"])
+    }
+}
+var mustNot = []
+if (expected["excludes"] != null) {
+    if (typeOf(expected["excludes"]) == "List") {
+        for (c in expected["excludes"]) {
+            mustNot.push("" + c)
+        }
+    } else {
+        mustNot.push("" + expected["excludes"])
+    }
+}
+var caseSensitive = expected.caseSensitive == true
+var hay = text
+if (!caseSensitive) {
+    hay = text.toLowerCase()
+}
+var missing = []
+var forbidden = []
+var ok = 0
+for (c in mustHave) {
+    var needle = c
+    if (!caseSensitive) {
+        needle = c.toLowerCase()
+    }
+    if (hay.includes(needle)) {
+        ok = ok + 1
+    } else {
+        missing.push(c)
+    }
+}
+for (c in mustNot) {
+    var needle = c
+    if (!caseSensitive) {
+        needle = c.toLowerCase()
+    }
+    if (hay.includes(needle)) {
+        forbidden.push(c)
+    } else {
+        ok = ok + 1
+    }
+}
+var total = mustHave.size() + mustNot.size()
+var score = 0.0
+var reason = "No phrase given: set expected.contains or expected.excludes."
+if (total > 0) {
+    score = ok * 1.0 / total
+    reason = ok + " of " + total + " conditions met."
+    if (missing.size() > 0) {
+        reason = reason + " Missing: " + missing.join(", ") + "."
+    }
+    if (forbidden.size() > 0) {
+        reason = reason + " Present but excluded: " + forbidden.join(", ") + "."
+    }
+}
+var result = {score: score, reason: reason, detail: {missing: missing, excludedFound: forbidden, caseSensitive: caseSensitive}}
+return result

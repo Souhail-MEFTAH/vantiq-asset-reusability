@@ -1,0 +1,165 @@
+{
+  "name": "com.vantiq.accel.itsm.MockItsm",
+  "description": "A local stand-in for an ITSM system, for demos and tests. As the mock target it keeps tickets in com.vantiq.accel.itsm.MockTicket and implements the adapter contract (create, findByKey, get, addNote) that custom adapters follow. setStatus changes a ticket's status the way someone working it would. With testMode, emulate answers the ServiceNow and Jira requests the asset would send, and logs them in com.vantiq.accel.itsm.MockRequest.",
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "interface": [
+    {
+      "name": "addNote",
+      "parameters": [
+        {
+          "name": "ticketId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The ticketId create returned."
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The note."
+        },
+        {
+          "name": "internal",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": true,
+          "description": "true for an internal note."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "The mock target's note (adapter contract): appends {at, text, internal} to the mock ticket and\n returns {noteId}, or {error: {message, retryable}} when the ticket doesn't exist.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "create",
+      "parameters": [
+        {
+          "name": "ticket",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "{key, title, description, severity, category, assignmentGroup, fields}, as Tickets passes it."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "The mock target's create, and the reference implementation of the adapter contract: stores the ticket\n as a com.vantiq.accel.itsm.MockTicket row with status new and returns {ticketId, number, url, status,\n targetStatus}. A title containing [mock:itsm-fail-transient] or [mock:itsm-fail-permanent] returns a\n retryable or a permanent failure instead, as {error: {message, retryable}}, so a demo or a test can\n show targetError without an outside system. The markers are ITSM-only: Reliable outbound delivery's\n mock fails on [mock:fail-transient], and a title that also goes out in a notification mustn't fail both.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "emulate",
+      "parameters": [
+        {
+          "name": "target",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "servicenow or jira."
+        },
+        {
+          "name": "request",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "{method, path, query, body}: the REMOTE request document Tickets would send."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "The testMode emulator. It answers a ServiceNow Table API or Jira REST v3 request document the way that\n system would, from com.vantiq.accel.itsm.MockTicket rows, and logs every request in\n com.vantiq.accel.itsm.MockRequest. It checks what this asset always sends (the request line, the\n title, the field that carries the key) and answers {status, body} in the system's own response and\n error shapes, without throwing. It is stricter than the real systems in places, so a mapping mistake\n shows up here as a 400.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "findByKey",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The ticket key."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "The mock target's lookup (adapter contract): returns the newest mock ticket that carries the key and\n isn't closed or cancelled, or null.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "get",
+      "parameters": [
+        {
+          "name": "ticketId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The ticketId create returned."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "The mock target's read (adapter contract): returns the mock ticket with this id, or null when it no\n longer exists.",
+      "stateAccess": "stateless"
+    },
+    {
+      "name": "setStatus",
+      "parameters": [
+        {
+          "name": "ticket",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The mock ticket's ticketId or number, for example MOCK-1A2B3C4D or INC0012345."
+        },
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "new, inProgress, onHold, resolved, closed or cancelled."
+        },
+        {
+          "name": "notify",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": true,
+          "description": "true refreshes the asset's ticket now; false leaves it to the next sync."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      },
+      "description": "Changes a mock or emulated ticket's status, as someone working the ticket would: new, inProgress,\n onHold, resolved, closed or cancelled. ticket is its ticketId or number. With notify true (the\n default), the asset's own record of the ticket is refreshed at once, which publishes TicketChanged when\n its status moved; with false, the change waits for the next sync, as a change in a real ITSM system\n would. Returns {ticketId, number, system, status, previousStatus, ticket}, where ticket is the\n refreshed Tickets view or null. Throws com.vantiq.accel.itsm.invalidRequest for an unknown ticket or\n status.",
+      "stateAccess": "stateless"
+    }
+  ],
+  "ars_relationships": []
+}

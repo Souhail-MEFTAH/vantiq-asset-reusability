@@ -1,0 +1,30 @@
+// The view of a ticket that getTicket and listTickets return.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.view(
+    row Object REQUIRED DESCRIPTION "A ticket row."
+): Object
+
+var shown = {
+    key: row.key,
+    target: row.target,
+    ticketId: row.ticketId,
+    number: row.number,
+    url: row.url,
+    status: row.status,
+    targetStatus: row.targetStatus,
+    closed: row.status == "closed",
+    title: row.title,
+    severity: row.severity,
+    category: row.category,
+    context: row.context,
+    approvalId: row.approvalId,
+    approvedBy: row.approvedBy,
+    raisedBy: row.raisedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    closedAt: row.closedAt,
+    lastSyncedAt: row.lastSyncedAt,
+    syncError: row.syncError
+}
+return shown

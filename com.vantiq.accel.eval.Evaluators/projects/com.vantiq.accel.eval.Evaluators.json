@@ -1,0 +1,226 @@
+{
+  "name": "com.vantiq.accel.eval.Evaluators",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**AI evaluators for Vantiq Tests**: AI scoring on top of Vantiq's native Testing framework, which reports pass or fail only. The interface service `com.vantiq.accel.eval.Evaluators` provides validation procedures for native tests (`judge`: LLM rubric scorer; `similarity`: embedding similarity; `regex`; `schema`: Vantiq Type or JSON Schema; `contains`: required and excluded phrases; `label`: classification), each with a threshold and each recording its numeric score per test run; golden datasets (`loadDataset`, `listDatasets`, `listCases`); a generator that turns a dataset, a target procedure and an evaluator into native tests and a suite (`generateTests`, `runSuite`); scorecards with pass rate, mean score, precision, recall and false positives (`scorecard`) and regression baselines (`setBaseline`, `compareToBaseline`); and `healthCheck()`. The first evaluator set reproduces PII Redaction and Safety Screen's evaluation as native suites (`generateGuardrailsSuites`). Uses the AI Foundation LLMs, declared as a dependent assembly. Optional settings: `judgeThreshold`, `similarityThreshold`, `testTimeout`. See `com/vantiq/accel/eval/Evaluators/README.md`. Version 0.1.1.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.eval.Evaluators"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.judge"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.similarity"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.regex"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.schema"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.contains"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.label"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.score"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.runCase"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.loadDataset"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.listDatasets"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.listCases"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.deleteDataset"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.loadGuardrailsDatasets"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.generateTests"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.generateGuardrailsSuites"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.deleteTests"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.runSuite"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.scorecard"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.setBaseline"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.compareToBaseline"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.check"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.evaluate"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.judgeScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.similarityScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.regexScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.schemaScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.containsScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.labelScore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.addReference"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.currentRun"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.suiteName"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.pick"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.textOf"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.safeName"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.refKey"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.eval.Evaluators.guardrailsCases"
+    },
+    {
+      "resourceReference": "/system.genaiflows/com.vantiq.accel.eval.Evaluators:judgeFlow"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Case"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Score"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Baseline"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.JudgeVerdict"
+    },
+    {
+      "resourceReference": "/system.semanticindexes/com.vantiq.accel.eval.References"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/eval/Evaluators/README.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.eval.Evaluators",
+      "description": "Interface: evaluators for native tests (judge, similarity, regex, schema, contains, label), datasets, test generation, scorecards, baselines and healthCheck."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Case",
+      "description": "Golden dataset cases: {dataset, caseId, input, expected, labels}."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Score",
+      "description": "The numeric score each evaluator recorded per native test run."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.eval.Baseline",
+      "description": "Saved scorecards for regression comparison."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/eval/Evaluators/README.md",
+      "description": "What AI evaluators for Vantiq Tests adds to native Tests, how to set it up, the evaluators, datasets, scorecards, costs and limits."
+    }
+  ],
+  "configurationProperties": {
+    "judgeThreshold": {
+      "type": "Real",
+      "required": false,
+      "default": 0.75,
+      "description": "Default pass threshold of the judge evaluator, from 0 to 1, where the judge's 1 to 5 score maps to (score - 1) / 4: 0.75 asks for 4 of 5. A test's expected.threshold overrides it."
+    },
+    "similarityThreshold": {
+      "type": "Real",
+      "required": false,
+      "default": 0.75,
+      "description": "Default pass threshold of the similarity evaluator: the cosine similarity, from 0 to 1, an output needs to its reference. Correct paraphrases scored 0.78 to 0.98 and unrelated texts below 0.35 with text-embedding-3-small; an answer reusing the reference's words with a wrong fact can score as high, so check facts with judge or contains. A test's expected.threshold overrides it."
+    },
+    "testTimeout": {
+      "type": "String",
+      "required": false,
+      "default": "30 seconds",
+      "description": "Timeout of generated native tests, for example 30 seconds or 2 minutes. A passing case ends as soon as it is validated; a failing case waits for the whole timeout, so keep it just above the slowest target call."
+    }
+  },
+  "configurationMappings": {
+    "judgeThreshold": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.eval.Evaluators.settings",
+        "property": "judgeThreshold"
+      }
+    ],
+    "similarityThreshold": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.eval.Evaluators.settings",
+        "property": "similarityThreshold"
+      }
+    ],
+    "testTimeout": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.eval.Evaluators.settings",
+        "property": "testTimeout"
+      }
+    ]
+  },
+  "dependentAssemblies": [
+    {
+      "name": "com.vantiq.accel.ai.Foundation",
+      "catalog": "AssetReusability_Catalog"
+    }
+  ],
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.1",
+    "tags": "#accelerator\n#ai\n#evaluation\n#testing\n#llm-judge\n#golden-dataset\n#regression"
+  },
+  "ars_relationships": []
+}

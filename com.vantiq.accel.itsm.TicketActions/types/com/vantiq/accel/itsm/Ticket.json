@@ -1,0 +1,151 @@
+{
+  "name": "com.vantiq.accel.itsm.Ticket",
+  "role": "standard",
+  "properties": {
+    "ticketRef": {
+      "type": "String",
+      "required": true,
+      "description": "This record's own id, a uuid."
+    },
+    "key": {
+      "type": "String",
+      "required": true,
+      "description": "The idempotency key the ticket was raised with."
+    },
+    "openKey": {
+      "type": "String",
+      "required": true,
+      "description": "Equals key while the ticket is creating, open or resolved, so a unique index allows one such ticket per key. Set to key/ticketRef once the ticket closes, or when a raise under another configuration retires it, which frees the key."
+    },
+    "target": {
+      "type": "String",
+      "description": "mock, servicenow, jira or custom."
+    },
+    "emulated": {
+      "type": "Boolean",
+      "required": true,
+      "description": "True when the ticket was raised in testMode, on the emulator. Shown for people; targetRef decides."
+    },
+    "targetRef": {
+      "type": "String",
+      "required": true,
+      "description": "The configuration the ticket was raised under: target, testMode, the instance, site or adapter service, and the table or project. Only tickets whose targetRef matches the configured one hold their keys, are synced and take notes."
+    },
+    "ticketId": {
+      "type": "String",
+      "description": "The target's internal id: a ServiceNow sys_id, a Jira issue id, a mock or adapter id."
+    },
+    "number": {
+      "type": "String",
+      "description": "The number people use: INC0010001, OPS-42, MOCK-1A2B3C4D."
+    },
+    "url": {
+      "type": "String"
+    },
+    "status": {
+      "type": "String",
+      "required": true,
+      "description": "creating, open, resolved or closed."
+    },
+    "targetStatus": {
+      "type": "String",
+      "description": "The status as the target reports it, for example a ServiceNow state code or a Jira status name."
+    },
+    "title": {
+      "type": "String"
+    },
+    "severity": {
+      "type": "Integer"
+    },
+    "category": {
+      "type": "String"
+    },
+    "context": {
+      "type": "Object",
+      "description": "The caller's context, echoed on TicketRaised and TicketChanged."
+    },
+    "approvalId": {
+      "type": "String"
+    },
+    "approvedBy": {
+      "type": "String"
+    },
+    "raisedBy": {
+      "type": "String"
+    },
+    "createdAt": {
+      "type": "DateTime"
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    },
+    "closedAt": {
+      "type": "DateTime"
+    },
+    "retiredAt": {
+      "type": "DateTime",
+      "description": "When a raise under another configuration freed this ticket's key. A retired ticket isn't synced again."
+    },
+    "lastSyncedAt": {
+      "type": "DateTime"
+    },
+    "syncError": {
+      "type": "String"
+    },
+    "history": {
+      "type": "Object",
+      "multi": true,
+      "description": "Status changes: {at, from, to, via}."
+    }
+  },
+  "naturalKey": [
+    "ticketRef"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "ticketRef"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "openKey"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "key"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "status",
+        "lastSyncedAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-createdAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "365 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

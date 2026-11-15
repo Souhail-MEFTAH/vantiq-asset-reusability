@@ -1,0 +1,50 @@
+// Release test: the claim decides between raises deterministically.
+// - While another raise holds the key (a fresh creating claim), a raise returns that claim with created
+//   false and leaves its approval unused.
+// - A claim older than claimTimeoutSeconds is taken over: the ticket opens on the same row, recorded with
+//   the approval of the raise that created it.
+// - A claim whose raise stopped half-way after using approval X, taken over by a raise with approval Y
+//   whose create is refused, is released with Y freed and X still used, because the stopped raise may
+//   have created a ticket with X.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.claimedKey(): Object
+
+var failures = []
+var claimTimeout = ReleaseTests.setting("claimTimeoutSeconds", 300)
+var key = ReleaseTests.newKey("claimed")
+var req = ReleaseTests.request(key, "Release test: claimed key")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var claimRef = ReleaseTests.insertClaim(key, 0, null)
+var waiting = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, waiting.ok && waiting.ticket.created == false && waiting.ticket.status == "creating" && waiting.ticket.ticketId == null,
+    "A held key should return the claim with created false: " + stringify(waiting))
+var usedId = approvalId
+var use = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == usedId
+ReleaseTests.expect(failures, use == null, "A raise that found the key held used up its approval.")
+var staleAt = now().minusMillis((claimTimeout + 60) * 1000)
+UPDATE com.vantiq.accel.itsm.Ticket(updatedAt: staleAt) WHERE ticketRef == claimRef
+var takeover = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, takeover.ok && takeover.ticket.created == true && takeover.ticket.status == "open",
+    "A stale claim should be taken over and the ticket opened: " + stringify(takeover))
+var wantedKey = key
+var rows = SELECT ticketRef, approvalId FROM com.vantiq.accel.itsm.Ticket WHERE key == wantedKey
+ReleaseTests.expect(failures, rows.size() == 1 && rows[0].ticketRef == claimRef && rows[0].approvalId == approvalId,
+    "The takeover should reuse the claim row and record its own approval: " + stringify(rows))
+
+var stoppedKey = ReleaseTests.newKey("stopped")
+var stoppedUse = "RT-USE-" + uuid()
+var stoppedRef = ReleaseTests.insertClaim(stoppedKey, claimTimeout + 60, stoppedUse)
+var retryApproval = ReleaseTests.approval("approved", 60, stoppedKey)
+var failing = ReleaseTests.request(stoppedKey, "Release test [mock:itsm-fail-permanent] after a takeover")
+var failed = com.vantiq.accel.itsm.Tickets.tryRaise(failing, retryApproval)
+ReleaseTests.expect(failures, !failed.ok && failed.error.name == "targetError", "The create should fail: " + stringify(failed))
+var stoppedRow = SELECT ONE ticketRef FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == stoppedRef
+var keptUse = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == stoppedUse
+var retryId = retryApproval
+var freedUse = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == retryId
+ReleaseTests.expect(failures, stoppedRow == null, "The failed takeover should release the claim.")
+ReleaseTests.expect(failures, keptUse != null, "The release freed the stopped raise's approval, which may have created a ticket.")
+ReleaseTests.expect(failures, freedUse == null, "The release kept the failed raise's own approval used.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

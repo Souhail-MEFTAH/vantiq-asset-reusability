@@ -1,0 +1,27 @@
+{
+  "name": "com.vantiq.accel.itsm.TicketsAssembly",
+  "description": "Install support for the ITSM ticket actions: the assembly's customGenerationProcedure, which turns the target settings and Secret names into the ServiceNow and Jira source configurations. Consumers don't call it.",
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "interface": [
+    {
+      "name": "generateResourceConfigs",
+      "parameters": [
+        {
+          "name": "assemblyName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "Name of the assembly being configured: com.vantiq.accel.itsm.TicketActions."
+        }
+      ],
+      "returnType": null,
+      "description": "Configuration generator for the assembly (its customGenerationProcedure). It runs when the asset is\n installed or reconfigured. A source credential must be written as /system.secrets/<name> or\n @secrets(<name>), but a Secret-typed configuration property only supplies the bare Secret name, so\n this procedure builds the ServiceNow, ServiceNow OAuth and Jira source configurations from the\n settings and Secret names, with each site URL ending in /. A source is active only when it serves the\n configured target and testMode is off, so nothing can be sent before then. It then generates the\n resource configurations as the platform's AssemblyGeneration.generateAssemblyResourceConfigs does.",
+      "stateAccess": "stateless"
+    }
+  ],
+  "ars_relationships": []
+}

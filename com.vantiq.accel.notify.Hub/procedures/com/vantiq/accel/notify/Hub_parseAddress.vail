@@ -1,0 +1,137 @@
+// Reads one email address the way people and mail servers write it: jane@example.com, <jane@example.com>,
+// Jane Doe <jane@example.com> or "Doe, Jane" <jane@example.com>, with surrounding whitespace and in any
+// case. Returns {address, name, written}: address is the bare address in lower case, name is the display
+// name without its quotes (null when there is none), and written is the trimmed input. An entry with no
+// address, angle brackets around something that isn't an address, or more than one address returns
+// {error, written} instead. Commas, semicolons, @ and angle brackets inside double quotes belong to the
+// display name. The scan uses indexOf and substring only: the String method match() breaks the generated
+// service code on 1.45 (B20).
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.parseAddress(
+    text String DESCRIPTION "One email address, with or without a display name."
+): Object
+
+var written = ""
+if (text != null) {
+    written = text.trim()
+}
+var result = {written: written, address: null, name: null}
+// Positions of the angle brackets, separators and @ signs outside double quotes.
+var inQuotes = false
+var escaped = false
+var opens = []
+var closes = []
+var ats = []
+var separators = 0
+for (i in range(0, written.length(), 1)) {
+    var ch = written.substring(i, i + 1)
+    if (escaped) {
+        escaped = false
+    } else if (inQuotes) {
+        if (ch == "\\") {
+            escaped = true
+        } else if (ch == "\"") {
+            inQuotes = false
+        }
+    } else if (ch == "\"") {
+        inQuotes = true
+    } else if (ch == "<") {
+        opens.push(i)
+    } else if (ch == ">") {
+        closes.push(i)
+    } else if (ch == "@") {
+        ats.push(i)
+    } else if (ch == "," || ch == ";") {
+        separators = separators + 1
+    }
+}
+var several = "'" + written + "' holds more than one address. Pass each address as its own entry."
+var problem = null
+var candidate = written
+var bracketed = false
+if (written == "") {
+    problem = "An email address is empty."
+} else if (inQuotes) {
+    problem = "'" + written + "' has a display name with no closing quote."
+} else if (separators > 0) {
+    problem = several + " Put a display name that contains a comma or semicolon in double quotes."
+} else if (opens.size() > 1 || closes.size() > 1) {
+    problem = several
+} else if (opens.size() != closes.size()) {
+    problem = "'" + written + "' has an unmatched angle bracket."
+} else if (opens.size() == 1) {
+    var open = opens[0]
+    var close = closes[0]
+    if (close < open) {
+        problem = "'" + written + "' has an unmatched angle bracket."
+    } else if (written.substring(close + 1).trim() != "") {
+        problem = "'" + written + "' has text after the address in angle brackets."
+    } else {
+        bracketed = true
+        candidate = written.substring(open + 1, close).trim()
+        var label = written.substring(0, open).trim()
+        if (label.length() >= 2 && label.startsWith("\"") && label.endsWith("\"")) {
+            var plain = ""
+            var skip = false
+            for (j in range(1, label.length() - 1, 1)) {
+                var c = label.substring(j, j + 1)
+                if (!skip && c == "\\") {
+                    skip = true
+                } else {
+                    plain = plain + c
+                    skip = false
+                }
+            }
+            label = plain.trim()
+        }
+        if (label != "") {
+            result.name = label
+        }
+        // An unquoted @ before the brackets is a second address, unless it repeats this one.
+        if (ats.size() > 0) {
+            if (ats[0] < open) {
+                if (label.toLowerCase() != candidate.toLowerCase()) {
+                    problem = several
+                }
+            }
+        }
+    }
+} else if (ats.size() > 1) {
+    if (written.indexOf(" ") >= 0 || written.indexOf("\t") >= 0) {
+        problem = several
+    }
+}
+if (problem == null) {
+    var at = candidate.indexOf("@")
+    if (at < 0) {
+        if (bracketed) {
+            problem = "'" + written + "' has no email address inside its angle brackets."
+        } else {
+            problem = "'" + written + "' is not an email address."
+        }
+    } else {
+        var domain = candidate.substring(at + 1)
+        var dot = domain.lastIndexOf(".")
+        var valid = at > 0 && candidate.lastIndexOf("@") == at && dot > 0 && dot < domain.length() - 1
+        for (bad in [" ", "\t", "<", ">", "\"", "(", ")", "[", "]", ":", ",", ";", "\\"]) {
+            if (candidate.indexOf(bad) >= 0) {
+                valid = false
+            }
+        }
+        if (!valid) {
+            if (bracketed) {
+                problem = "'" + written + "' has no valid email address inside its angle brackets."
+            } else {
+                problem = "'" + written + "' is not an email address."
+            }
+        } else {
+            result.address = candidate.toLowerCase()
+        }
+    }
+}
+if (problem != null) {
+    result.name = null
+    result.error = problem
+}
+return result

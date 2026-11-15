@@ -1,0 +1,92 @@
+// Returns the effective Guardrails settings: the assembly configuration where it is set, otherwise the
+// defaults below, normalised and clamped to safe values. Every assembly configuration property is
+// mapped to this procedure, so the other procedures read their settings through it. Unknown values
+// are replaced by the default and reported in warnings, which healthCheck shows.
+package com.vantiq.accel.guardrails
+
+PRIVATE STATELESS PROCEDURE Guardrails.settings(): Object
+
+var defaultBlocked = ["jailbreak", "prompt_injection", "toxic", "off_topic", "leak"]
+var defaultMessage = "Sorry, I can't help with that request."
+var warnings = []
+
+var s = {
+    engine: ResourceConfig.getOrDefault("engine", "categorize"),
+    allowedTopics: ResourceConfig.getOrDefault("allowedTopics", ""),
+    blockedCategories: ResourceConfig.getOrDefault("blockedCategories", defaultBlocked),
+    piiAction: ResourceConfig.getOrDefault("piiAction", "redact"),
+    confidenceThreshold: ResourceConfig.getOrDefault("confidenceThreshold", 0.5),
+    failOpen: ResourceConfig.getOrDefault("failOpen", false),
+    blockedMessage: ResourceConfig.getOrDefault("blockedMessage", defaultMessage),
+    auditRecords: ResourceConfig.getOrDefault("auditRecords", "tagged"),
+    generativeLlm: "com.vantiq.accel.ai.Generative",
+    maxCheckChars: 6000,
+    version: "0.2.3"
+}
+
+if (s.engine == null) {
+    s.engine = "categorize"
+}
+s.engine = s.engine.trim().toLowerCase()
+if (s.engine == "nemo") {
+    // The nemo engine was removed in 0.2.0; installs that still set it keep working with categorize.
+    warnings.push("The nemo engine was removed in version 0.2.0; using categorize. Set engine to categorize or patterns.")
+    s.engine = "categorize"
+} else if (!["categorize", "patterns"].includes(s.engine)) {
+    warnings.push("Unknown engine '" + s.engine + "'; using categorize. Use categorize or patterns.")
+    s.engine = "categorize"
+}
+if (s.allowedTopics == null) {
+    s.allowedTopics = ""
+}
+s.allowedTopics = s.allowedTopics.trim()
+if (s.blockedCategories == null) {
+    s.blockedCategories = defaultBlocked
+}
+var blocked = []
+for (c in s.blockedCategories) {
+    if (c != null) {
+        blocked.push(c.trim().toLowerCase())
+    }
+}
+s.blockedCategories = blocked
+if (s.piiAction == null) {
+    s.piiAction = "redact"
+}
+s.piiAction = s.piiAction.trim().toLowerCase()
+if (!["block", "redact"].includes(s.piiAction)) {
+    warnings.push("Unknown piiAction '" + s.piiAction + "'; using redact. Use block or redact.")
+    s.piiAction = "redact"
+}
+if (s.confidenceThreshold == null) {
+    s.confidenceThreshold = 0.5
+}
+if (s.confidenceThreshold > 1 && s.confidenceThreshold <= 100) {
+    // Accept a percentage such as 70 and convert it to 0.7.
+    s.confidenceThreshold = s.confidenceThreshold / 100.0
+}
+if (s.confidenceThreshold < 0.05) {
+    s.confidenceThreshold = 0.05
+}
+if (s.confidenceThreshold > 1) {
+    s.confidenceThreshold = 1.0
+}
+if (s.failOpen != true) {
+    s.failOpen = false
+}
+if (s.blockedMessage == null) {
+    s.blockedMessage = defaultMessage
+}
+if (s.blockedMessage.trim().length() == 0) {
+    s.blockedMessage = defaultMessage
+}
+if (s.auditRecords == null) {
+    s.auditRecords = "tagged"
+}
+s.auditRecords = ("" + s.auditRecords).trim().toLowerCase()
+if (!["tagged", "all", "off"].includes(s.auditRecords)) {
+    warnings.push("Unknown auditRecords '" + s.auditRecords + "'; using tagged. Use tagged, all or off.")
+    s.auditRecords = "tagged"
+}
+s.warnings = warnings
+return s

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.itsm.TicketActions",
+  "title": "Governed ITSM ticket actions",
+  "formerTitle": null,
+  "version": "0.1.1",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "1 Differentiate",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "Opens and tracks ServiceNow, Jira Service Management or custom ITSM tickets from Vantiq alerts with no LLM in the write path, only after a server-verified, single-use approval bound to the ticket key, never twice for one key, with ids and status changes flowing back as events.",
+  "dependsOn": [],
+  "callsModels": false,
+  "agentic": false,
+  "evaluationExempt": "No path calls a model, so there is nothing to evaluate. The native release suite is the check.",
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "expected"
+  },
+  "readme": "documents/com/vantiq/accel/itsm/TicketActions/README.md",
+  "notes": "NOTES.md",
+  "assistantContext": "AGENTS.md",
+  "verifications": [
+    {
+      "version": "0.1.1",
+      "build": "1.45.0-SNAPSHOT 11bf5b9",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-15",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.1: documentation-only patch; plain install from the catalog; healthCheck healthy and reports 0.1.1; configuration {} read back by name, unchanged; README and AGENTS.md documents installed; GenAI flow imports in Test2 identical before and after; release suite not rerun (no behaviour change)"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-01",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.0, Test runs: reinstalled from the copy republished with the reviewed README; healthCheck healthy; release suite 21/21 in each of four configurations and throw checks 9/9 each; nothing sent; Hub config unchanged"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-31",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.0, Test runs: installed from the catalog with {}; healthCheck healthy; release suite 21/21 in each of four configurations (mock, ServiceNow testMode, Jira testMode, custom with a stub approval source) and throw checks 9/9 each; nothing sent; Hub config unchanged"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test",
+      "date": "2026-10-31",
+      "checks": [
+        "release suite",
+        "sample run"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.0, Test runs: after both reviews, release suite 21/21 and throw checks 9/9 with the default configuration"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test",
+      "date": "2026-10-30",
+      "checks": [
+        "release suite",
+        "sample run"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.0, Test runs: before the review, 17-test suite 68/68 over four configurations; one end-to-end Hub approval (mocked send)"
+    }
+  ]
+}

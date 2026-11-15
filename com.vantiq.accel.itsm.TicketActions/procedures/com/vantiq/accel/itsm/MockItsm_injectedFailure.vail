@@ -1,0 +1,17 @@
+// The failure a demo asked for in a ticket title: [mock:itsm-fail-transient] gives {message, retryable:
+// true}, [mock:itsm-fail-permanent] gives {message, retryable: false}, anything else null.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.injectedFailure(
+    title String DESCRIPTION "The ticket title."
+): Object
+
+var failure = null
+if (title != null) {
+    if (title.includes("[mock:itsm-fail-transient]")) {
+        failure = {message: "The mock ITSM system is temporarily unavailable ([mock:itsm-fail-transient]).", retryable: true}
+    } else if (title.includes("[mock:itsm-fail-permanent]")) {
+        failure = {message: "The mock ITSM system rejected the ticket ([mock:itsm-fail-permanent]).", retryable: false}
+    }
+}
+return failure

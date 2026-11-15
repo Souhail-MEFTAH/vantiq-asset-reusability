@@ -1,0 +1,45 @@
+// Retrieves the knowledge base passages most similar to the query, as {content, metadata, score}
+// objects. With rerank, it fetches three times as many candidates and lets the generative LLM reorder
+// them through the retrieveReranked GenAI procedure (one extra LLM call; score is then null).
+package com.vantiq.accel.rag
+
+PRIVATE STATELESS PROCEDURE DocumentQA.retrieve(
+    query String REQUIRED DESCRIPTION "The search query.",
+    limit Integer REQUIRED DESCRIPTION "Maximum number of passages to return.",
+    minSimilarity Real DESCRIPTION "Similarity floor from 0 to 1. Passages scoring below it are dropped.",
+    rerank Boolean DESCRIPTION "true to rerank the candidates with the generative LLM."
+): Object ARRAY
+
+var cfg = DocumentQA.settings()
+var chunks = []
+
+if (rerank == true) {
+    var docs = DocumentQA.retrieveReranked(input: query, config: {limit: limit * 3, minSimilarity: minSimilarity})
+    if (docs != null) {
+        for (d in docs) {
+            if (chunks.size() < limit) {
+                var text = d.page_content
+                if (text == null) {
+                    text = d.content
+                }
+                chunks.push({content: text, metadata: d.metadata, score: null})
+            }
+        }
+    }
+} else {
+    var hits = io.vantiq.ai.SemanticSearch.similaritySearch(indexName: cfg.indexName, query: query, minSimilarity: minSimilarity, limit: limit)
+    if (hits != null) {
+        for (h in hits) {
+            var md = h.metadata
+            if (typeOf(md) == "List") {
+                if (md.size() > 0) {
+                    md = md[0]
+                } else {
+                    md = {}
+                }
+            }
+            chunks.push({content: h.content, metadata: md, score: h.score})
+        }
+    }
+}
+return chunks

@@ -1,0 +1,43 @@
+// Release test: malformed requests are refused with invalidRequest, a message naming the problem, and
+// nothing written: a missing or long title, a bad severity, an unknown property, a field outside
+// allowedFields or one the adapter sets itself, a bad key, no key source, and an oversized context.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.invalidRequests(): Object
+
+var failures = []
+var target = ReleaseTests.setting("target", "mock")
+var key = ReleaseTests.newKey("invalid")
+var longTitle = ""
+for (i in range(0, 161, 1)) {
+    longTitle = longTitle + "x"
+}
+var bulky = ""
+for (i in range(0, 2100, 1)) {
+    bulky = bulky + "y"
+}
+var cases = [
+    [{key: key, severity: 2}, "title is required"],
+    [{key: key, title: longTitle}, "title is 161 characters"],
+    [{key: key, title: "t", severity: 0}, "severity must be"],
+    [{key: key, title: "t", severity: "2"}, "severity must be"],
+    [{key: key, title: "t", priority: 1}, "Unknown request properties: priority"],
+    [{key: key, title: "t", fields: {not_allowed: 1}}, "fields.not_allowed isn't in the allowedFields setting"],
+    [{key: "bad key!", title: "t"}, "key must be"],
+    [{title: "t"}, "assetId and condition are required"],
+    [{key: key, title: "t", context: {blob: bulky}}, "context is larger than 2000 characters"]
+]
+if (target == "servicenow") {
+    cases.push([{key: key, title: "t", fields: {correlation_id: "x"}}, "fields.correlation_id is set by this asset"])
+} else if (target == "jira") {
+    cases.push([{key: key, title: "t", fields: {labels: ["x"]}}, "fields.labels is set by this asset"])
+}
+for (item in cases) {
+    var outcome = com.vantiq.accel.itsm.Tickets.tryRaise(item[0], null)
+    ReleaseTests.expect(failures, !outcome.ok && outcome.error.name == "invalidRequest" && outcome.error.message.includes(item[1]),
+        "Expected invalidRequest with " + item[1] + ": " + stringify(outcome.error))
+}
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "An invalid request left a ticket.")
+var result = {passed: failures.size() == 0, failures: failures, cases: cases.size()}
+return result

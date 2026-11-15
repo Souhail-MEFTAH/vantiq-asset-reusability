@@ -1,0 +1,26 @@
+// Mock query handler for the hub's REST channel sources (Teams and Slack). While a channel
+// is in test mode (Hub.setTestMode), every SELECT against its source lands here instead of reaching the
+// provider. The request is recorded in com.vantiq.accel.notify.MockOutbox and a provider-shaped success
+// response is returned. The same [mock:...] markers as mockPublish simulate HTTP 503 and HTTP 400 failures.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE HubMock.mockQuery(
+    queryDesc Object REQUIRED DESCRIPTION "The query request the platform passes to a mock query procedure: the WITH-clause options as top-level keys."
+): Object
+
+var outcome = HubMock.capture("query", queryDesc)
+var response = null
+if (outcome == "transient") {
+    exception("com.vantiq.accel.notify.mock.httpError", "Simulated HTTP 503 Service Unavailable (mock).", ["mock", "Service Unavailable", "simulated", 503])
+} else if (outcome == "permanent") {
+    exception("com.vantiq.accel.notify.mock.httpError", "Simulated HTTP 400 Bad Request (mock).", ["mock", "Bad Request", "simulated", 400])
+} else if (queryDesc.path == "chat.postMessage") {
+    var channelId = null
+    if (queryDesc.body != null) {
+        channelId = queryDesc.body.channel
+    }
+    response = {status: 200, headers: {}, body: {ok: true, channel: channelId, ts: "mock-" + getTime(now()), mock: true}}
+} else {
+    response = {status: 202, headers: {}, body: "", mock: true}
+}
+return response

@@ -1,0 +1,27 @@
+// Makes sure the service that hosts the generated GenAI procedures exists and belongs to the kit,
+// creating it on first use. Raises an error, without touching it, when a service of that name exists
+// that the kit didn't create. Returns the service name.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.hostService(): String
+
+var cfg = ClientKit.settings()
+var host = cfg.hostService
+var svc = SELECT ONE name, description, ars_properties FROM system.services WHERE name == host
+if (svc == null) {
+    UPSERT system.services({
+        name: host,
+        description: cfg.generatedMarker + ". Hosts the GenAI procedures generated from the MCP server registry, one set per server: <alias>_ask, <alias>_askWrites, <alias>_listTools, <alias>_listResources, <alias>_listPrompts, <alias>_readResource and <alias>_renderPrompt. Do not edit; register servers with ClientKit.registerServer and rebuild with ClientKit.regenerate.",
+        interface: [],
+        active: true,
+        replicationFactor: 1,
+        isAgent: false,
+        ars_properties: {accelKit: cfg.kit, kitVersion: cfg.version}
+    })
+} else {
+    var owned = ClientKit.isOwned(svc, cfg)
+    if (!owned) {
+        exception("com.vantiq.accel.mcpclient.generated.foreign", "The service " + host + " exists but was not created by the MCP tool policy kit, so the kit will not write into it. Rename or remove it, then run ClientKit.regenerate.", [host])
+    }
+}
+return host

@@ -1,0 +1,43 @@
+// Waits for an approval's decision and returns its summary. Returns at once when the approval is already
+// decided, expired, cancelled or undeliverable. Otherwise it blocks the caller, through the platform's
+// io.vantiq.Callback service, until the approver answers, the approval expires, or timeoutSeconds pass;
+// in the last case the result is still pending and has waitTimedOut: true. Waits are capped at
+// approvalMaxWaitSeconds, because a blocked caller holds a thread. For long approvals, listen to the
+// ApprovalDecided event instead.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.awaitApproval(
+    approvalId String REQUIRED DESCRIPTION "The approvalId or code from requestApproval.",
+    timeoutSeconds Integer DESCRIPTION "Longest wait in seconds. Defaults to and is capped at approvalMaxWaitSeconds."
+): Object
+
+var current = Hub.settings()
+var approval = Hub.findApproval(approvalId)
+var result = null
+if (approval == null) {
+    exception("com.vantiq.accel.notify.approvalNotFound", "No approval with id or code " + approvalId + ". Approvals are kept for 90 days.", [approvalId])
+} else if (approval.status != "pending") {
+    result = Hub.approvalSummary(approval)
+} else {
+    var waitSeconds = current.approvalMaxWaitSeconds
+    if (timeoutSeconds != null) {
+        waitSeconds = Math.min(Math.max(timeoutSeconds, 1), current.approvalMaxWaitSeconds)
+    }
+    var waitMs = waitSeconds * 1000
+    var untilExpiry = getTime(approval.expiresAt) - getTime(now()) + 5000
+    if (untilExpiry < waitMs) {
+        waitMs = Math.max(untilExpiry, 1000)
+    }
+    io.vantiq.Callback.register("accel-notify-approvals")
+    try {
+        result = io.vantiq.Callback.invoke("accel-notify-approvals", {approvalId: approval.approvalId}, waitMs)
+    } catch (waitError) {
+        var id = approval.approvalId
+        var latest = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == id
+        result = Hub.approvalSummary(latest)
+        if (latest.status == "pending") {
+            result.waitTimedOut = true
+        }
+    }
+}
+return result

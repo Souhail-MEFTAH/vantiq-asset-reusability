@@ -1,0 +1,188 @@
+// Sends one delivery through its channel's source and returns the provider's response. Email sends one
+// message to all recipients; Teams posts an Adaptive Card to the webhook; Slack calls chat.postMessage
+// for the single recipient; SMS sends a text to the single recipient; chatbot posts a text message to one
+// service:channel pair through Azure Bot Service; push calls Notification.sendPayload for the users and
+// sendPayloadToGroups for the groups. Optional extras come from the delivery's data: html, attachments
+// and from for email, blocks and threadTs for Slack, card (an Adaptive Card) for Teams, payload (extra
+// fields for the mobile app) for push. In a dry run (the testMode setting) no source is called: the
+// request the source would have received goes to the HubMock handlers, which record it in MockOutbox.
+// Throws when the provider rejects the message.
+package com.vantiq.accel.notify
+import service Notification
+
+PRIVATE STATELESS PROCEDURE Hub.send(
+    delivery Object REQUIRED DESCRIPTION "A delivery log record to send.",
+    dryRun Boolean DESCRIPTION "true to hand the request to the mock handlers instead of the source."
+): Object
+
+var srcName = delivery.sourceName
+var extras = {}
+if (delivery.data != null) {
+    extras = delivery.data
+}
+var hasSubject = false
+if (delivery.subject != null) {
+    if (delivery.subject.trim() != "") {
+        hasSubject = true
+    }
+}
+var response = null
+if (delivery.channel == "email") {
+    var mail = {text: delivery.message}
+    if (extras.html != null) {
+        mail.html = extras.html
+    }
+    if (extras.attachments != null) {
+        mail.attachments = extras.attachments
+    }
+    var envelope = {to: delivery.recipients}
+    if (hasSubject) {
+        envelope.subject = delivery.subject
+    }
+    if (extras.from != null) {
+        // Sent as the bare address: whether the EMAIL source handles a display name isn't verified yet.
+        var sender = Hub.parseAddress("" + extras.from)
+        envelope.from = extras.from
+        if (sender.address != null) {
+            envelope.from = sender.address
+        }
+    }
+    if (dryRun) {
+        var mailRequest = Object.clone(mail)
+        for (field in envelope) {
+            mailRequest[field.key] = field.value
+        }
+        HubMock.mockPublish(mailRequest)
+    } else {
+        PUBLISH mail TO SOURCE @srcName USING envelope
+    }
+    response = {accepted: true, recipients: delivery.recipients.size()}
+} else if (delivery.channel == "sms") {
+    var text = delivery.message
+    if (hasSubject) {
+        text = delivery.subject + ": " + delivery.message
+    }
+    if (dryRun) {
+        HubMock.mockPublish({body: text, to: delivery.recipients[0]})
+    } else {
+        PUBLISH {body: text} TO SOURCE @srcName USING {to: delivery.recipients[0]}
+    }
+    response = {accepted: true}
+} else if (delivery.channel == "slack") {
+    var slackText = delivery.message
+    if (hasSubject) {
+        slackText = "*" + delivery.subject + "*\n" + delivery.message
+    }
+    var post = {channel: delivery.recipients[0], text: slackText}
+    if (extras.blocks != null) {
+        post.blocks = extras.blocks
+    }
+    if (extras.threadTs != null) {
+        post.thread_ts = extras.threadTs
+    }
+    var slackReply = null
+    if (dryRun) {
+        slackReply = HubMock.mockQuery({method: "POST", path: "chat.postMessage", body: post, asFullResponse: true})
+    } else {
+        slackReply = SELECT ONE FROM SOURCE @srcName WITH method = "POST", path = "chat.postMessage", body = post, asFullResponse = true
+    }
+    var slackBody = {}
+    if (slackReply != null) {
+        if (slackReply.body != null) {
+            slackBody = slackReply.body
+        }
+    }
+    // Slack reports most errors as HTTP 200 with ok: false.
+    if (slackBody.ok != true) {
+        var slackError = "unknown_error"
+        if (slackBody.error != null) {
+            slackError = slackBody.error
+        }
+        exception("com.vantiq.accel.notify.providerRejected", "Slack rejected the message: " + slackError + ".", [slackError])
+    }
+    response = {status: slackReply.status, channel: slackBody.channel, ts: slackBody.ts}
+} else if (delivery.channel == "teams") {
+    var card = extras.card
+    if (card == null) {
+        var blocks = []
+        if (hasSubject) {
+            blocks.push({type: "TextBlock", text: delivery.subject, weight: "Bolder", size: "Medium", wrap: true})
+        }
+        blocks.push({type: "TextBlock", text: delivery.message, wrap: true})
+        card = {type: "AdaptiveCard", version: "1.4", body: blocks}
+        card["$schema"] = "http://adaptivecards.io/schemas/adaptive-card.json"
+    }
+    var teamsMessage = {type: "message", attachments: [{contentType: "application/vnd.microsoft.card.adaptive", content: card}]}
+    var teamsReply = null
+    if (dryRun) {
+        teamsReply = HubMock.mockQuery({method: "POST", body: teamsMessage, asFullResponse: true})
+    } else {
+        teamsReply = SELECT ONE FROM SOURCE @srcName WITH method = "POST", body = teamsMessage, asFullResponse = true
+    }
+    var teamsStatus = null
+    if (teamsReply != null) {
+        teamsStatus = teamsReply.status
+    }
+    response = {status: teamsStatus}
+} else if (delivery.channel == "chatbot") {
+    var pair = delivery.recipients[0]
+    var separator = pair.indexOf(":")
+    var botText = delivery.message
+    if (hasSubject) {
+        botText = delivery.subject + "\n" + delivery.message
+    }
+    var botMessage = {text: botText, service: pair.substring(0, separator), channel: pair.substring(separator + 1)}
+    if (dryRun) {
+        HubMock.mockPublish(botMessage)
+    } else {
+        PUBLISH botMessage TO SOURCE @srcName
+    }
+    response = {accepted: true}
+} else if (delivery.channel == "push") {
+    var users = []
+    var groups = []
+    for (recipient in delivery.recipients) {
+        if (recipient.startsWith("group:")) {
+            groups.push(recipient.substring(6))
+        } else {
+            users.push(recipient)
+        }
+    }
+    var title = "Notification"
+    if (hasSubject) {
+        title = delivery.subject
+    }
+    var payload = {name: "com.vantiq.accel.notify", notificationId: delivery.notificationId}
+    if (extras.payload != null) {
+        for (field in extras.payload) {
+            payload[field.key] = field.value
+        }
+    }
+    var pushMocked = dryRun
+    if (!pushMocked) {
+        var pushSource = SELECT ONE FROM system.sources WITH configure = true WHERE name == srcName
+        if (pushSource != null) {
+            pushMocked = pushSource.mockMode == true
+        }
+    }
+    var payloadIds = []
+    if (pushMocked) {
+        // Notification.sendPayload stores the message for the recipients' mobile apps even when the push
+        // itself is mocked, so test mode never calls it.
+        var capture = HubMock.mockPush({pushSourceName: srcName, users: users, groups: groups, title: title, body: delivery.message, payload: payload})
+        response = {accepted: true, mock: capture.mock}
+    } else {
+        if (users.size() > 0) {
+            var userMessage = Notification.sendPayload(srcName, null, title, delivery.message, payload, users)
+            payloadIds.push(userMessage._id)
+        }
+        if (groups.size() > 0) {
+            var groupMessage = Notification.sendPayloadToGroups(srcName, null, title, delivery.message, payload, groups)
+            payloadIds.push(groupMessage._id)
+        }
+        response = {accepted: true, payloadIds: payloadIds}
+    }
+} else {
+    exception("com.vantiq.accel.notify.unknownChannel", "The hub has no channel named " + delivery.channel + ".", [delivery.channel])
+}
+return response

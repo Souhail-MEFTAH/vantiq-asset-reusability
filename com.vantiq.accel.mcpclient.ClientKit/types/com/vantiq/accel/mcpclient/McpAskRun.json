@@ -1,0 +1,41 @@
+{
+  "name": "com.vantiq.accel.mcpclient.McpAskRun",
+  "role": "standard",
+  "properties": {
+    "runId": {
+      "type": "String",
+      "required": true
+    },
+    "alias": {
+      "type": "String"
+    },
+    "writes": {
+      "type": "Boolean"
+    },
+    "contextId": {
+      "type": "String"
+    },
+    "taskId": {
+      "type": "String"
+    },
+    "startedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "runId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "runId"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

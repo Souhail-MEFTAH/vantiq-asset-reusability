@@ -1,0 +1,203 @@
+// Checks the ticket actions and reports whether raise can work. healthy is true when the target is
+// supported and complete, the approval procedure exists (when requireApproval is on), and the ticket
+// store can be read. For servicenow and jira it checks the source's URL, user, Secrets and activation,
+// then sends one read request (a one-record table read, or the Jira project) to prove the connection.
+// With testMode on, that request goes to the built-in emulator, and missing connection settings are
+// warnings, because nothing is sent. For mock and custom it checks that the adapter service has public
+// create, findByKey, get and addNote procedures. Also reports ticket counts by status, raises stopped
+// half-way, sync errors, tickets raised under another configuration (detached) and the latest sync.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.healthCheck(): Object
+
+var cfg = Tickets.settings()
+var issues = []
+var warnings = []
+var connectionProblems = []
+var adapter = {target: cfg.target, testMode: cfg.testMode, targetRef: cfg.targetRef}
+if (!["mock", "servicenow", "jira", "custom"].includes(cfg.target)) {
+    issues.push("target " + cfg.target + " isn't one of mock, servicenow, jira or custom.")
+} else if (cfg.target == "custom" && cfg.adapterService == null) {
+    issues.push("target custom needs the customAdapterService setting.")
+}
+if (cfg.adapterService != null) {
+    var adapterName = cfg.adapterService
+    adapter.service = adapterName
+    var procs = SELECT name, isPrivate FROM system.procedures WHERE serviceName == adapterName
+    var publicNames = []
+    for (proc in procs) {
+        if (proc.isPrivate != true) {
+            publicNames.push(proc.name)
+        }
+    }
+    var missing = []
+    for (op in ["create", "findByKey", "get", "addNote"]) {
+        if (!publicNames.includes(op)) {
+            missing.push(op)
+        }
+    }
+    if (missing.size() > 0) {
+        issues.push("Adapter service " + adapterName + " has no public " + missing.join(", ") + " procedure. See the README, Custom adapters.")
+    }
+}
+if (cfg.sourceName != null) {
+    var sourceName = cfg.sourceName
+    adapter.source = sourceName
+    var src = SELECT ONE FROM system.sources WITH configure = true WHERE name == sourceName
+    if (src == null) {
+        issues.push("Source " + sourceName + " is missing. Reinstall the asset.")
+    } else {
+        var sc = {}
+        if (src.config != null) {
+            sc = src.config
+        }
+        adapter.siteUrl = sc.uri
+        adapter.active = src.active == true
+        adapter.user = sc.username
+        adapter.auth = "basic"
+        var credentials = [sc.password]
+        if (sc.oauthSourceName != null) {
+            adapter.auth = "oauth"
+            credentials = [sc.oauthClientSecret]
+        }
+        var siteSetting = "jiraSiteUrl"
+        if (cfg.target == "servicenow") {
+            siteSetting = "serviceNowInstanceUrl"
+        }
+        if (sc.uri == null || sc.uri.includes("notconfigured.invalid")) {
+            connectionProblems.push(siteSetting + " isn't set.")
+        }
+        if (adapter.auth == "basic" && (sc.username == null || sc.username == "notconfigured")) {
+            connectionProblems.push("The " + cfg.target + " user isn't set (serviceNowUser or jiraUser).")
+        }
+        if (adapter.auth == "oauth" && (sc.oauthClientId == null || sc.oauthClientId == "notconfigured")) {
+            connectionProblems.push("serviceNowClientId isn't set.")
+        }
+        // Credentials are written as /system.secrets/<name> or @secrets(<name>); only the name is read here.
+        // Not named secrets: a SELECT from system.secrets also binds a variable of that name.
+        var secretChecks = []
+        for (ref in credentials) {
+            var secretName = null
+            if (ref != null) {
+                if (ref.startsWith("/system.secrets/")) {
+                    secretName = ref.substring(16)
+                } else if (ref.startsWith("@secrets(") && ref.endsWith(")")) {
+                    secretName = ref.substring(9, ref.length() - 1)
+                }
+            }
+            if (secretName == null) {
+                connectionProblems.push("The " + cfg.target + " credential isn't a Secret reference.")
+            } else {
+                var stored = SELECT ONE name FROM system.secrets WHERE name == secretName
+                secretChecks.push({name: secretName, exists: stored != null})
+                if (stored == null) {
+                    connectionProblems.push("The Secret " + secretName + " doesn't exist. Create it in the IDE (Administer > Secrets).")
+                }
+            }
+        }
+        adapter.secrets = secretChecks
+        if (!adapter.active && !cfg.testMode) {
+            connectionProblems.push("Source " + sourceName + " isn't active. Reinstall with this target.")
+        }
+    }
+    if (cfg.target == "jira" && cfg.jiraProjectKey == "") {
+        issues.push("jiraProjectKey isn't set.")
+    }
+    for (problem in connectionProblems) {
+        if (cfg.testMode) {
+            warnings.push(problem + " That only matters once testMode is off.")
+        } else {
+            issues.push(problem)
+        }
+    }
+    // One read request proves the connection, the credentials and the table or project. It is only sent
+    // when the settings are complete, or to the emulator in testMode.
+    if (issues.size() == 0) {
+        var probe = Tickets.callAdapter(cfg, "probe", {})
+        adapter.probe = {ok: probe.failure == null}
+        if (probe.failure != null) {
+            adapter.probe.error = probe.failure.message
+            issues.push("The check request failed: " + probe.failure.message)
+        }
+    }
+}
+if (cfg.requireApproval) {
+    var procName = cfg.approvalProcedure
+    var found = null
+    var dot = procName.lastIndexOf(".")
+    if (dot > 0) {
+        var ownerService = procName.substring(0, dot)
+        var shortName = procName.substring(dot + 1)
+        found = SELECT ONE name, isPrivate FROM system.procedures WHERE serviceName == ownerService AND name == shortName
+    }
+    if (found == null || found.isPrivate == true) {
+        issues.push("approvalProcedure " + procName + " wasn't found as a public procedure. Install Reliable outbound delivery (com.vantiq.accel.notify.Hub), set approvalProcedure to your own approval lookup, or install with requireApproval false.")
+    }
+} else {
+    warnings.push("requireApproval is false: raise opens tickets without any approval.")
+}
+var tickets = {creating: 0, open: 0, resolved: 0, closed: 0, staleCreating: 0, syncErrors: 0, detached: 0, lastSyncedAt: null}
+try {
+    var byStatus = SELECT status, n = count() FROM com.vantiq.accel.itsm.Ticket GROUP BY status
+    for (bucket in byStatus) {
+        if (tickets[bucket.status] != null) {
+            tickets[bucket.status] = bucket.n
+        }
+    }
+    var staleBefore = cfg.staleBefore
+    var staleRows = SELECT n = count() FROM com.vantiq.accel.itsm.Ticket WHERE status == "creating" AND updatedAt < staleBefore
+    if (staleRows.size() > 0) {
+        tickets.staleCreating = staleRows[0].n
+    }
+    var errorRows = SELECT n = count() FROM com.vantiq.accel.itsm.Ticket WHERE status in ["open", "resolved"] AND syncError != null
+    if (errorRows.size() > 0) {
+        tickets.syncErrors = errorRows[0].n
+    }
+    var wantedRef = cfg.targetRef
+    var detachedRows = SELECT n = count() FROM com.vantiq.accel.itsm.Ticket WHERE status in ["open", "resolved"] AND retiredAt == null AND targetRef != wantedRef
+    if (detachedRows.size() > 0) {
+        tickets.detached = detachedRows[0].n
+    }
+    var syncedRows = SELECT latest = max(lastSyncedAt) FROM com.vantiq.accel.itsm.Ticket WHERE status in ["open", "resolved"]
+    if (syncedRows.size() > 0) {
+        tickets.lastSyncedAt = syncedRows[0].latest
+    }
+} catch (storeError) {
+    issues.push("The ticket store com.vantiq.accel.itsm.Ticket can't be read: " + storeError.message)
+}
+if (tickets.staleCreating > 0) {
+    warnings.push(tickets.staleCreating + " raises stopped half-way. The next sync records their tickets or frees their keys; run syncNow to do it now.")
+}
+if (tickets.syncErrors > 0) {
+    warnings.push(tickets.syncErrors + " tickets failed their last sync. listTickets shows each syncError.")
+}
+if (tickets.detached > 0) {
+    warnings.push(tickets.detached + " open or resolved tickets were raised under another configuration (target, testMode, instance, table or project). They aren't synced, and each lets go of its key at the next raise with that key.")
+}
+if (cfg.syncIntervalSeconds == 0) {
+    warnings.push("syncIntervalSeconds is 0, so status changes arrive only through getTicket(key, true) and syncNow.")
+}
+if (cfg.target == "mock") {
+    warnings.push("target is mock: tickets live in com.vantiq.accel.itsm.MockTicket. Reinstall with target servicenow, jira or custom to open real tickets.")
+} else if (cfg.testMode && cfg.sourceName != null) {
+    warnings.push("testMode is on: " + cfg.target + " requests go to the built-in emulator and are logged in com.vantiq.accel.itsm.MockRequest. Nothing is sent.")
+}
+var result = {
+    healthy: issues.size() == 0,
+    version: cfg.version,
+    namespace: Context.namespace(),
+    checkedAt: now(),
+    target: cfg.target,
+    testMode: cfg.testMode,
+    requireApproval: cfg.requireApproval,
+    approvalProcedure: cfg.approvalProcedure,
+    approvalMaxAgeSeconds: cfg.approvalMaxAgeSeconds,
+    syncIntervalSeconds: cfg.syncIntervalSeconds,
+    auditRecords: cfg.auditRecords,
+    allowedFields: cfg.allowedFields,
+    adapter: adapter,
+    tickets: tickets,
+    issues: issues,
+    warnings: warnings
+}
+return result

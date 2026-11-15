@@ -1,0 +1,31 @@
+// Reads one configuration value for the generator: the consumer's value, else the property's declared
+// default, else the fallback. Blank strings count as unset.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE HubAssembly.setting(
+    configValues REQUIRED DESCRIPTION "The configuration values the consumer supplied.",
+    properties DESCRIPTION "The assembly's configurationProperties.",
+    name REQUIRED DESCRIPTION "The configuration property name.",
+    fallback DESCRIPTION "Value to use when neither a value nor a default is set."
+)
+
+var value = null
+if (configValues[name] != null) {
+    value = configValues[name]
+} else if (properties != null) {
+    if (properties[name] != null) {
+        if (properties[name].default != null) {
+            value = properties[name].default
+        }
+    }
+}
+if (value == null) {
+    value = fallback
+} else if (typeOf(value) == "String") {
+    if (value.trim() == "") {
+        value = fallback
+    } else {
+        value = value.trim()
+    }
+}
+return value

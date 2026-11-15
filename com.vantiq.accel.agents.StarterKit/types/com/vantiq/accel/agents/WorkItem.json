@@ -1,0 +1,61 @@
+{
+  "name": "com.vantiq.accel.agents.WorkItem",
+  "role": "standard",
+  "properties": {
+    "itemId": {
+      "type": "String",
+      "required": true
+    },
+    "title": {
+      "type": "String",
+      "required": true
+    },
+    "details": {
+      "type": "String"
+    },
+    "priority": {
+      "type": "String",
+      "default": "medium"
+    },
+    "status": {
+      "type": "String",
+      "default": "open"
+    },
+    "contextId": {
+      "type": "String"
+    },
+    "taskId": {
+      "type": "String"
+    },
+    "createdAt": {
+      "type": "DateTime"
+    },
+    "completedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "itemId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "itemId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "contextId"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

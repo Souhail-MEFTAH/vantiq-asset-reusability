@@ -1,0 +1,97 @@
+// Checks that the Agent Starter Kit is ready to use: both agents exist and are agents, each agent's
+// dispatch LLM exists, the orchestrator can discover at least one agent by its tag, the planner GenAI
+// procedure and its prompt are present, and the AI Foundation LLM answers with the configured key.
+// Sends one tiny prompt through com.vantiq.accel.ai.Models.healthCheck and makes no A2A call.
+// Returns {healthy, problems, agents, discovery, planner, llm}.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE StarterKit.healthCheck(): Object
+
+var kitVersion = "0.1.0"
+var defaultDispatchLlm = "io.vantiq.a2a.agentDispatch"
+var dispatchUri = "https://vantiq.com/agents/requestDispatch"
+var problems = []
+
+// 1. The agents and the LLM each one dispatches with.
+var agents = {}
+for (agentName in ["com.vantiq.accel.agents.TemplateAgent", "com.vantiq.accel.agents.Orchestrator"]) {
+    var info = {exists: false, isAgent: false, skills: [], dispatchLlm: null, dispatchLlmExists: false}
+    var svc = SELECT ONE name, isAgent, agentExtensionConfig, interface FROM system.services WHERE name == agentName
+    if (svc == null) {
+        problems.push(agentName + " is missing. Reinstall the Agent Starter Kit.")
+    } else {
+        info.exists = true
+        info.isAgent = svc.isAgent == true
+        if (!info.isAgent) {
+            problems.push(agentName + " is not an agent (isAgent is not true).")
+        }
+        for (op in svc.interface) {
+            if (op.isAgentSkill == true) {
+                info.skills.push(op.name)
+            }
+        }
+        var dispatchLlm = defaultDispatchLlm
+        var ext = svc.agentExtensionConfig
+        if (ext != null && ext[dispatchUri] != null && ext[dispatchUri].llm != null) {
+            dispatchLlm = ext[dispatchUri].llm
+        }
+        info.dispatchLlm = dispatchLlm
+        info.dispatchLlmExists = (SELECT ONE name FROM system.llms WHERE name == dispatchLlm) != null
+        if (!info.dispatchLlmExists) {
+            problems.push(agentName + " dispatches with the LLM " + dispatchLlm + ", which doesn't exist. Install AI Foundation first.")
+        }
+    }
+    agents[agentName] = info
+}
+
+// 2. Discovery: the orchestrator delegates to the agents carrying this tag.
+var tag = "accel-agent"
+try {
+    tag = ResourceConfig.getOrDefault("agentTag", "accel-agent")
+} catch (noConfig) {
+    log.debug("StarterKit: no agentTag configuration, using accel-agent")
+}
+var team = []
+for (member in StarterKit.listAgents(tag)) {
+    team.push(member.name)
+}
+if (team.size() == 0) {
+    problems.push("No agent is tagged '" + tag + "', so the orchestrator has nobody to delegate to.")
+}
+var discovery = {tag: tag, agents: team}
+
+// 3. The planner GenAI procedure and its prompt template.
+var planner = {flow: "com.vantiq.accel.agents.Orchestrator:planRequest", flowExists: false, prompt: "com/vantiq/accel/agents/StarterKit/planner-prompt.md", promptExists: false}
+var flowQual = {serviceName: "com.vantiq.accel.agents.Orchestrator", name: "planRequest"}
+planner.flowExists = (SELECT ONE name FROM system.genaiflows WHERE flowQual) != null
+var promptName = planner.prompt
+planner.promptExists = (SELECT ONE name FROM system.documents WHERE name == promptName) != null
+if (!planner.flowExists || !planner.promptExists) {
+    problems.push("The planner GenAI procedure or its prompt document is missing. Reinstall the Agent Starter Kit.")
+}
+
+// 4. The shared LLM and its key, checked by AI Foundation.
+var llm = {healthy: false, llm: "com.vantiq.accel.ai.Generative", modelName: null, error: null}
+try {
+    var foundation = com.vantiq.accel.ai.Models.healthCheck()
+    llm.healthy = foundation.healthy == true
+    llm.modelName = foundation.generative.modelName
+    llm.error = foundation.generative.error
+} catch (foundationError) {
+    llm.error = "AI Foundation healthCheck failed: " + foundationError.message
+}
+if (!llm.healthy) {
+    problems.push("The AI Foundation LLM can't be reached. Check the Secret configured as AI Foundation's openAIKeySecret.")
+}
+
+var result = {
+    checkedAt: now(),
+    version: kitVersion,
+    healthy: problems.size() == 0,
+    problems: problems,
+    agents: agents,
+    discovery: discovery,
+    planner: planner,
+    llm: llm
+}
+return result

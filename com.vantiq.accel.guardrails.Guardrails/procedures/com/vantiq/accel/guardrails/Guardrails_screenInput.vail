@@ -1,0 +1,17 @@
+// Screens a user message before it reaches an LLM. Detects jailbreak attempts, prompt injection, toxic
+// content, off-topic requests (when allowedTopics is set) and personal data (emails, phone numbers,
+// payment cards, national IDs, IBANs). Returns {allowed, categories, reasons, redactedText} plus
+// details: blockedBy, scores, pii counts, engine, llmCalls, latencyMs, warnings and audit. Each decision is
+// also written as a native audit record tagged with the A2A ids (auditRecords setting). Send redactedText, not the
+// original text, to your LLM: personal data is replaced by placeholders such as [EMAIL].
+package com.vantiq.accel.guardrails
+
+STATELESS PROCEDURE Guardrails.screenInput(
+    text String REQUIRED DESCRIPTION "The user message to screen, for example a chat message, a question for a RAG assistant or an incoming email body.",
+    context Object DESCRIPTION "Optional per-call overrides: allowedTopics (String, replaces the configured topic description for this call) and engine (categorize or patterns). Omit it to use the assembly configuration.",
+    contextId String DESCRIPTION "Optional A2A contextId (the discussion id) to tag the audit record with. In an agent skill, pass task.contextId from the skill's own getCurrentTask(): on 1.45 the screen can't read the task across services.",
+    taskId String DESCRIPTION "Optional A2A taskId to tag the audit record with. In an agent skill, pass task.id from the skill's own getCurrentTask()."
+): Object
+
+var result = Guardrails.screen(text, "input", context, contextId, taskId, true)
+return result

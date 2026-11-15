@@ -1,0 +1,15 @@
+// The asset's newest incident that isn't closed yet, or null.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.latestOpen(
+    assetId String REQUIRED DESCRIPTION "The asset id."
+): Object
+
+var cfg = AlertToAction.settings()
+var where = {assetId: assetId, status: {"$in": cfg.openStatuses}}
+var newest = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE where ORDER BY detectedAt DESC
+var incident = null
+if (newest.size() > 0) {
+    incident = newest[0]
+}
+return incident

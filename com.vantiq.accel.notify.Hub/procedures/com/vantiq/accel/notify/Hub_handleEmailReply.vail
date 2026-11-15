@@ -1,0 +1,63 @@
+// Handles a message the EmailChannel mailbox received over IMAP. Mail without [APR-<code>] in its
+// subject is not an approval reply and is ignored. For a reply, the decision is the first word of the
+// first line that isn't quoted text, and the sender is the bare address of the first From entry
+// (Hub.parseAddress), whatever display name it carries.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.handleEmailReply(
+    mail Object REQUIRED DESCRIPTION "The EMAIL source event value: messageId, from, subject, text, html, ..."
+): Object
+
+// The String method that returns regex matches is named like the reserved word match, and using it breaks
+// the generated service code on 1.45, so this procedure scans with indexOf instead.
+var subject = ""
+if (mail.subject != null) {
+    subject = mail.subject.toUpperCase()
+}
+var subjectCode = null
+var marker = subject.indexOf("APR-")
+if (marker >= 0) {
+    if (subject.length() >= marker + 10) {
+        var candidate = subject.substring(marker + 4, marker + 10)
+        if (candidate.matches(regExp("^(?=[A-Z2-9]*[2-9])[A-Z2-9]{6}$"))) {
+            subjectCode = candidate
+        }
+    }
+}
+var result = {outcome: "ignored", approval: null}
+if (subjectCode != null) {
+    var body = mail.text
+    if (body == null) {
+        if (mail.html != null) {
+            body = mail.html.replace(regExp("<br\\s*/?>|</p>|</div>"), "\n").replace(regExp("<[^>]*>"), " ")
+        }
+    }
+    var firstLine = ""
+    if (body != null) {
+        for (line in body.split("\n")) {
+            var trimmed = line.trim()
+            if (firstLine == "" && trimmed != "" && !trimmed.startsWith(">")) {
+                firstLine = trimmed
+            }
+        }
+    }
+    // From arrives as written, often with a display name: "Jane Doe <jane@example.com>".
+    var address = null
+    var first = null
+    if (mail.from != null) {
+        if (typeOf(mail.from) == "String") {
+            first = mail.from
+        } else if (mail.from.size() > 0) {
+            first = "" + mail.from[0]
+        }
+    }
+    if (first != null) {
+        var sender = Hub.parseAddress(first)
+        address = sender.address
+        if (address == null) {
+            address = sender.written.toLowerCase()
+        }
+    }
+    result = Hub.handleReply("email", {address: address}, firstLine, null, subjectCode, null)
+}
+return result

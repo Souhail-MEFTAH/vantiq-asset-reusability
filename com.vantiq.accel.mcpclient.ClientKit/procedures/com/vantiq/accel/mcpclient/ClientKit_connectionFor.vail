@@ -1,0 +1,32 @@
+// Builds the MCP connection definition {url, transport, headers} for one registry row. The bearer
+// token is referenced as @secrets(<tokenSecret>), so the Secret value never leaves the server and
+// never appears in a result.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.connectionFor(row Object REQUIRED): Object
+
+var headers = {}
+var headerCount = 0
+if (row.headers != null) {
+    for (k in row.headers.keySet()) {
+        headers[k] = row.headers[k]
+        headerCount = headerCount + 1
+    }
+}
+if (row.tokenSecret != null) {
+    if (row.tokenSecret.trim().length() > 0) {
+        headers["Authorization"] = "Bearer @secrets(" + row.tokenSecret.trim() + ")"
+        headerCount = headerCount + 1
+    }
+}
+var transport = "streamable_http"
+if (row.transport != null) {
+    if (row.transport.trim().length() > 0) {
+        transport = row.transport.trim()
+    }
+}
+var conn = {url: row.url, transport: transport}
+if (headerCount > 0) {
+    conn.headers = headers
+}
+return conn

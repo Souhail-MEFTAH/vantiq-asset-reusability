@@ -1,0 +1,113 @@
+{
+  "name": "com.vantiq.accel.mcp.ServerKit",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**MCP short-name shim** (formerly MCP Server Kit): turns any Vantiq service into a Vantiq-hosted MCP server for Claude, GitHub Copilot and Cursor. Run `com.vantiq.accel.mcp.ServerKit.exposeService(serviceName)` to create the server and get its endpoint. `describeServer`, `listServers`, `removeServer` and `healthCheck` manage it. Optional settings: `defaultToolNaming` (short or qualified) and `allowedServicePrefixes` (allow-list). See `com/vantiq/accel/mcp/ServerKit/README.md` and `CLIENT_SETUP.md`. Version 0.1.4.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcp.ServerKit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.exposeService"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.describeServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.listServers"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.removeServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.toJsonSchema"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcp.ServerKit.documentName"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/README.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/CLIENT_SETUP.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/AGENTS.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcp.ServerKit",
+      "description": "Interface: exposeService, describeServer, listServers, removeServer, healthCheck."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/README.md",
+      "description": "What the kit does, its configuration, and how to use it."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/CLIENT_SETUP.md",
+      "description": "Connecting Claude, GitHub Copilot and Cursor to a kit server."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcp/ServerKit/AGENTS.md",
+      "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+    }
+  ],
+  "configurationProperties": {
+    "defaultToolNaming": {
+      "type": "Enum",
+      "enumValues": [
+        "short",
+        "qualified"
+      ],
+      "required": false,
+      "default": "short",
+      "description": "The tool naming used when exposeService isn't given toolNaming. short names tools after the procedure (getOrder); qualified uses the platform names (com_acme_Orders_getOrder)."
+    },
+    "allowedServicePrefixes": {
+      "type": "String",
+      "multi": true,
+      "required": false,
+      "default": [],
+      "description": "When set, only services whose names start with one of these prefixes can be exposed, for example \"com.acme.public.\". It's a plain prefix match, so end each prefix with a dot. Empty means any service. Platform services and the kit itself are always blocked."
+    }
+  },
+  "configurationMappings": {
+    "defaultToolNaming": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcp.ServerKit.exposeService",
+        "property": "defaultToolNaming"
+      },
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcp.ServerKit.healthCheck",
+        "property": "defaultToolNaming"
+      }
+    ],
+    "allowedServicePrefixes": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcp.ServerKit.exposeService",
+        "property": "allowedServicePrefixes"
+      },
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcp.ServerKit.healthCheck",
+        "property": "allowedServicePrefixes"
+      }
+    ]
+  },
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.4",
+    "tags": "#accelerator\n#mcp\n#ai\n#agents"
+  },
+  "ars_relationships": []
+}

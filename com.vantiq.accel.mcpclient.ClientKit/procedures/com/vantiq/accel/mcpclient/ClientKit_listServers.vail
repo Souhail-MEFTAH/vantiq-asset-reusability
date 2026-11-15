@@ -1,0 +1,19 @@
+// Lists the registered MCP servers, sorted by alias: URL, transport, the token Secret's name (never
+// its value), the names of extra headers, each cached tool with its policy (allowed, stateChanging),
+// the names of the generated procedures to call, and the result of the last check.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.listServers(
+    includeDisabled Boolean DEFAULT true DESCRIPTION "false lists only enabled servers."
+): Object ARRAY
+
+var cfg = ClientKit.settings()
+var rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+var result = []
+for (r in rows) {
+    if (includeDisabled != false || r.enabled != false) {
+        var shaped = ClientKit.shapeServer(r, cfg)
+        result.push(shaped)
+    }
+}
+return result

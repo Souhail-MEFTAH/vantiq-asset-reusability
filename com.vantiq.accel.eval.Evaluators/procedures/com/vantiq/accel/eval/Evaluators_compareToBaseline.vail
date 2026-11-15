@@ -1,0 +1,107 @@
+// Compares a suite run with a saved baseline and flags regressions: passRate, meanScore, precision,
+// recall or accuracy lower than the baseline by more than tolerance, more failed tests or false
+// positives than the baseline, and tests that passed in the baseline but fail now (newFailures).
+// fixed lists tests that failed then and pass now. regressed is true when anything regressed. Without
+// suite and suiteRunId it uses the latest run of the baseline's suite. Cases match by caseId, so the
+// baseline can come from another suite over the same dataset, such as another model or engine.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.compareToBaseline(
+    baseline String REQUIRED DESCRIPTION "The baseline name given to setBaseline.",
+    suite String DESCRIPTION "The suite to compare. Defaults to the baseline's suite.",
+    suiteRunId String DESCRIPTION "The suite run to compare. Defaults to the latest run.",
+    tolerance Real DESCRIPTION "How much a rate or mean may drop before it counts as a regression, from 0 to 1. Defaults to 0."
+): Object
+
+var bn = baseline.trim()
+var base = SELECT ONE * FROM com.vantiq.accel.eval.Baseline WHERE name == bn
+if (base == null) {
+    exception("com.vantiq.accel.eval.baseline.missing", "There is no baseline {0}.", [bn])
+}
+var s = suite
+if (s == null) {
+    s = base.suite
+}
+var card = Evaluators.scorecard(s, suiteRunId)
+var tol = 0.0
+if (tolerance != null) {
+    tol = tolerance
+    if (tol > 1) {
+        tol = tol / 100.0
+    }
+}
+var current = {tests: card.tests, passed: card.passed, failed: card.failed, passRate: card.passRate, meanScore: card.meanScore, minScore: card.minScore}
+if (card.classification != null) {
+    current.precision = card.classification.precision
+    current.recall = card.classification.recall
+    current.accuracy = card.classification.accuracy
+    current.falsePositives = card.classification.falsePositives
+    current.falseNegatives = card.classification.falseNegatives
+}
+var regressions = []
+var deltas = {}
+for (m in ["passRate", "meanScore", "precision", "recall", "accuracy"]) {
+    var was = base.metrics[m]
+    var now2 = current[m]
+    if (was != null && now2 != null) {
+        var d = Math.round(1000.0 * (now2 - was)) / 1000.0
+        deltas[m] = d
+        if (now2 < was - tol) {
+            regressions.push({metric: m, baseline: was, current: now2, delta: d})
+        }
+    }
+}
+for (m in ["failed", "falsePositives"]) {
+    var was = base.metrics[m]
+    var now2 = current[m]
+    if (was != null && now2 != null) {
+        deltas[m] = now2 - was
+        if (now2 > was) {
+            regressions.push({metric: m, baseline: was, current: now2, delta: now2 - was})
+        }
+    }
+}
+// Cases match by caseId, so a baseline of one suite can be compared with another suite over the same
+// dataset (another model, prompt or engine); cases without a caseId match by test name.
+var currentByKey = {}
+for (c in card.cases) {
+    var key = c.caseId
+    if (key == null) {
+        key = c.testName
+    }
+    currentByKey[key] = c
+}
+var newFailures = []
+var fixed = []
+var missingNow = []
+if (base.cases != null) {
+    for (b in base.cases) {
+        var bkey = b.caseId
+        if (bkey == null) {
+            bkey = b.testName
+        }
+        var c = currentByKey[bkey]
+        if (c == null) {
+            missingNow.push(bkey)
+        } else if (b.passed == true && c.state == "failed") {
+            newFailures.push({testName: b.testName, caseId: b.caseId, baselineScore: b.score, score: c.score, reason: c.reason})
+        } else if (b.passed != true && c.state == "passed") {
+            fixed.push({testName: b.testName, caseId: b.caseId, baselineScore: b.score, score: c.score})
+        }
+    }
+}
+var result = {
+    baseline: bn,
+    baselineSuiteRunId: base.suiteRunId,
+    suite: card.suite,
+    suiteRunId: card.suiteRunId,
+    complete: card.complete,
+    regressed: regressions.size() > 0 || newFailures.size() > 0,
+    regressions: regressions,
+    newFailures: newFailures,
+    fixed: fixed,
+    missingTests: missingNow,
+    tolerance: tol,
+    metrics: {baseline: base.metrics, current: current, deltas: deltas}
+}
+return result

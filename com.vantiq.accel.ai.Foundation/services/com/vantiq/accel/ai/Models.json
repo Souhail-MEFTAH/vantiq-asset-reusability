@@ -1,0 +1,19 @@
+{
+  "name": "com.vantiq.accel.ai.Models",
+  "description": "AI Foundation interface. Owns the shared LLM resources (com.vantiq.accel.ai.Generative and com.vantiq.accel.ai.Embedding) that every com.vantiq.accel AI asset uses, and provides a health check for the configured API key.",
+  "interface": [
+    {
+      "name": "healthCheck",
+      "description": "Checks that the AI Foundation generative LLM can be reached with the configured API key. Returns the model names, whether the test prompt succeeded, the latency, and any error message.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "ars_relationships": []
+}

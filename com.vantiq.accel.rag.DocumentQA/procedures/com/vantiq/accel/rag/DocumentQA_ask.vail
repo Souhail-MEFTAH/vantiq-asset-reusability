@@ -1,0 +1,85 @@
+// Answers a question from the knowledge base and returns the answer with the sources it is based on.
+// The answer cites sources by number, for example [1], matching the n field of each entry in sources.
+// Pass the same conversationId with follow-up questions to keep conversation context. When nothing
+// relevant is found, it returns the configured no-answer text with grounded: false.
+package com.vantiq.accel.rag
+
+STATELESS PROCEDURE DocumentQA.ask(
+    question String REQUIRED DESCRIPTION "The question to answer, in natural language.",
+    conversationId String DESCRIPTION "Any id you choose, for example a chat session id. Questions with the same id share conversation memory, so follow-ups such as what about the second one? work. Memory expires after 30 minutes of inactivity. Omit it for a one-off question."
+): Object
+
+var cfg = DocumentQA.settings()
+
+var q = ""
+if (question != null) {
+    q = question.trim()
+}
+if (q.length() == 0) {
+    exception("com.vantiq.accel.rag.question.empty", "question must not be empty.", [])
+}
+
+var convId = null
+if (conversationId != null) {
+    if (conversationId.trim().length() > 0) {
+        convId = conversationId.trim()
+    }
+}
+
+// Conversation memory: reuse the conversation if it is still active, otherwise start it under the
+// caller's id. Only the last three question/answer pairs go into the prompts.
+var history = []
+if (convId != null) {
+    var messages = null
+    try {
+        messages = io.vantiq.ai.ConversationMemory.getConversation(convId)
+    } catch (unknownConversation) {
+        messages = null
+    }
+    if (messages == null) {
+        io.vantiq.ai.ConversationMemory.startConversation(conversationId: convId)
+    } else {
+        history = messages
+    }
+}
+var recent = history
+if (history.size() > 6) {
+    recent = history.slice(history.size() - 6, history.size())
+}
+
+// Follow-ups are rewritten into standalone questions before searching.
+var searchQuery = q
+if (recent.size() > 0) {
+    searchQuery = DocumentQA.condenseQuestion(q, recent)
+}
+
+var chunks = DocumentQA.retrieve(searchQuery, cfg.maxChunks, cfg.minSimilarity, cfg.rerankChunks)
+var context = DocumentQA.buildContext(chunks)
+
+// With nothing relevant retrieved, skip the LLM call and return the no-answer text.
+var answer = cfg.noAnswerText
+if (chunks.size() > 0) {
+    var prompt = [io.vantiq.ai.ChatMessage.buildSystemMessage(cfg.answerInstructions + "\n\nContext passages:\n\n" + context.contextText)]
+    for (m in recent) {
+        prompt.push(m)
+    }
+    prompt.push(io.vantiq.ai.ChatMessage.buildHumanMessage(q))
+    var reply = io.vantiq.ai.LLM.submitPrompt(llmName: cfg.generativeLlm, prompt: prompt, runtimeConfig: {max_tokens: cfg.maxAnswerTokens})
+    answer = "" + reply
+}
+
+if (convId != null) {
+    io.vantiq.ai.ConversationMemory.addChatMessages(convId, [io.vantiq.ai.ChatMessage.buildHumanMessage(q), io.vantiq.ai.ChatMessage.buildAIMessage(answer)])
+}
+
+var result = {
+    answer: answer,
+    sources: context.sources,
+    grounded: chunks.size() > 0,
+    question: q,
+    searchQuery: searchQuery,
+    conversationId: convId,
+    model: cfg.generativeLlm,
+    reranked: cfg.rerankChunks
+}
+return result

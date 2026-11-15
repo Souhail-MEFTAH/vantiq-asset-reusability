@@ -1,0 +1,29 @@
+// Release test: repeating a raise, with the same approval, with none, or with another title and
+// description for the same key, returns the same ticket with created false. One ticket row and one
+// target ticket exist for the key. That a respelled alert derives the same key is keyDeterminism's job.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.idempotentRepeat(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("repeat")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var req = ReleaseTests.request(key, "Release test: repeat")
+var first = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, first.ok && first.ticket.created == true && first.ticket.key == key, "The first raise should open the ticket: " + stringify(first))
+var again = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+var unapproved = com.vantiq.accel.itsm.Tickets.tryRaise(req, null)
+var reworded = com.vantiq.accel.itsm.Tickets.tryRaise({key: key, title: "Release test: repeat, reworded", description: "Another delivery of the same alert.", context: {releaseTest: true}}, null)
+if (first.ok) {
+    for (repeat in [again, unapproved, reworded]) {
+        ReleaseTests.expect(failures, repeat.ok && repeat.ticket.created == false && repeat.ticket.ticketId == first.ticket.ticketId,
+            "A repeat should return the same ticket with created false: " + stringify(repeat))
+    }
+}
+var wantedKey = key
+var rows = SELECT ticketRef FROM com.vantiq.accel.itsm.Ticket WHERE key == wantedKey
+var targetRows = SELECT ticketId FROM com.vantiq.accel.itsm.MockTicket WHERE key == wantedKey
+ReleaseTests.expect(failures, rows.size() == 1, rows.size() + " ticket rows for one key.")
+ReleaseTests.expect(failures, targetRows.size() == 1, targetRows.size() + " target tickets for one key.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

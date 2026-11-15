@@ -1,0 +1,22 @@
+// Returns the document name behind a document reference in an MCP server definition.
+// References arrive as strings ("/documents/a/b.md") inside tool, resource and prompt
+// entries, but as ResourceReference objects ({resource, resourceId}) at the top level.
+package com.vantiq.accel.mcp
+
+PRIVATE STATELESS PROCEDURE ServerKit.documentName(ref REQUIRED DESCRIPTION "A document reference, either a /documents/... string or a ResourceReference."): String
+
+var result = null
+if (ref != null) {
+    if (typeOf(ref) == "String") {
+        if (ref.startsWith("/documents/")) {
+            result = ref.substring(11)
+        } else if (ref.startsWith("/system.documents/")) {
+            result = ref.substring(18)
+        } else {
+            result = ref
+        }
+    } else {
+        result = ref.resourceId
+    }
+}
+return result

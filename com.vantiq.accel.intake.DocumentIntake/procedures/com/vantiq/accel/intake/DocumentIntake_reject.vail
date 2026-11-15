@@ -1,0 +1,50 @@
+// Rejects an intake record waiting for review, for example a wrong document type or an illegible scan.
+// The record keeps its data and gets status rejected with the reason; no event is published.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.reject(
+    recordId String REQUIRED DESCRIPTION "The recordId of a record with status needsReview, from listPending or a ReviewRequired event.",
+    reason String REQUIRED DESCRIPTION "Why the record is rejected, for example: not an invoice, or the total is illegible.",
+    reviewer String DESCRIPTION "Who reviewed the record, for example an email address. Defaults to the caller's username."
+): Object
+
+var why = ""
+if (reason != null) {
+    why = reason.trim()
+}
+if (why.length() == 0) {
+    exception("com.vantiq.accel.intake.reason.missing", "reason is required to reject a record.", [])
+}
+var wanted = recordId
+var row = SELECT ONE * FROM com.vantiq.accel.intake.IntakeRecord WHERE recordId == wanted
+if (row == null) {
+    exception("com.vantiq.accel.intake.record.notFound", "There is no intake record with recordId {0}.", [wanted])
+}
+if (row.status != "needsReview") {
+    exception("com.vantiq.accel.intake.record.notPending", "Record {0} has status {1}; only records with status needsReview can be rejected.", [wanted, row.status])
+}
+
+var who = Context.username()
+if (reviewer != null) {
+    if (reviewer.trim().length() > 0) {
+        who = reviewer.trim()
+    }
+}
+var stamp = now()
+var changes = {status: "rejected", needsReview: false, rejectReason: why, reviewedAt: stamp, reviewedBy: who, updatedAt: stamp, ars_version: row.ars_version}
+try {
+    UPDATE com.vantiq.accel.intake.IntakeRecord(changes) WHERE recordId == wanted
+} catch (updateError) {
+    if (updateError.code == "io.vantiq.update.authorization.or.version.conflict") {
+        exception("com.vantiq.accel.intake.record.conflict", "Record {0} was changed by someone else while it was being rejected. Read it again with getRecord.", [wanted])
+    } else {
+        rethrow(updateError)
+    }
+}
+
+var record = Object.clone(row)
+for (key in changes.keySet()) {
+    record[key] = changes[key]
+}
+var result = DocumentIntake.recordView(record, false)
+return result

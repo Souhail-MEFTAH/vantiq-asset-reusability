@@ -1,0 +1,31 @@
+// Shared body of the four authorizers: decides with toolDecision, then writes the audit record. With
+// fromAskRun, the ids come from the generated flow's open run (runIds), and a denied call closes that
+// run, because the denial aborts the flow before askEnd. Audit failures are logged and never change the
+// decision.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.decideAndAudit(
+    toolName String REQUIRED,
+    toolArguments Object,
+    allowWrites Boolean,
+    fromAskRun Boolean
+): Boolean
+
+var decision = ClientKit.toolDecision(toolName, toolArguments, allowWrites, true)
+try {
+    var cfg = ClientKit.settings()
+    if (cfg.auditRecords != "off") {
+        var ids = null
+        if (fromAskRun == true) {
+            ids = ClientKit.runIds(allowWrites, cfg)
+        }
+        var audit = ClientKit.writeAudit(decision, allowWrites, toolArguments, ids, cfg)
+        if (ids != null && !decision.allowed && ids.runId != null) {
+            var rid = ids.runId
+            DELETE com.vantiq.accel.mcpclient.McpAskRun WHERE runId == rid
+        }
+    }
+} catch (auditError) {
+    log.warn("MCP tool policy: audit step failed for tool {}: {}", [toolName, auditError.message])
+}
+return decision.allowed

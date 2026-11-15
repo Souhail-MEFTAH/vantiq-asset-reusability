@@ -1,0 +1,29 @@
+// Compact view of a delivery log record for procedure results: id, recipients, status, whether the
+// send was mocked, attempts, and the error or next retry time when there is one.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.summarize(
+    delivery Object REQUIRED DESCRIPTION "A delivery log record."
+): Object
+
+var summary = {
+    deliveryId: delivery.deliveryId,
+    channel: delivery.channel,
+    recipients: delivery.recipients,
+    status: delivery.status,
+    mocked: delivery.mocked == true,
+    attempts: delivery.attempts,
+    maxAttempts: delivery.maxAttempts
+}
+if (delivery.sentAt != null) {
+    summary.sentAt = delivery.sentAt
+}
+if (delivery.status == "retrying") {
+    summary.nextAttemptAt = delivery.nextAttemptAt
+}
+if (delivery.lastError != null) {
+    if (delivery.status != "sent") {
+        summary.error = delivery.lastError
+    }
+}
+return summary

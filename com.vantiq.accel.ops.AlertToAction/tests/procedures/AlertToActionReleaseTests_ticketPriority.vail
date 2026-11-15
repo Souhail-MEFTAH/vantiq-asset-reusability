@@ -1,0 +1,19 @@
+// Release-suite check (test material, not shipped): reads the priority of the ticket an asset's newest
+// incident raised, from the ITSM asset's Ticket row and from the mock ticket the adapter received. Both
+// are read because the conversion's result has to reach the target, not only the ITSM asset's record.
+// Throws when the asset has no raised ticket, so a broken scenario can't pass as a null priority.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.ticketPriority(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-HAPPY."
+): Object
+
+var raised = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "ticketRaised"
+if (raised.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noTicket", "No incident of " + asset + " has a raised ticket.", [])
+}
+var raisedNumber = raised[0].ticket.number
+var ticket = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE number == raisedNumber
+var mock = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE number == raisedNumber
+var result = {ticketSeverity: ticket.severity, mockSeverity: mock.payload.severity}
+return result

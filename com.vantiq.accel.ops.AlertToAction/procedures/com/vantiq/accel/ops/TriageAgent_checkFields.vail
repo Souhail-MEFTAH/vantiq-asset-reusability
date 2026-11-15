@@ -1,0 +1,100 @@
+// The one definition of what an alert's fields may hold, used by the Alert event's check, the incident
+// record and the triage skill, because these fields reach the model and the approver. assetId (letters,
+// digits and . _ : -, up to 100) and condition (an identifier such as temperatureHigh, up to 64) are
+// required. detectedBy is a short label (letters, digits, spaces and . _ -, up to 40), and readings and
+// limits hold at most 20 numbers under identifier keys. Returns {subject, errors, rejected, removed,
+// dropped}: subject has the values that passed; errors say what makes the alert unusable; rejected names
+// each field that failed; removed names values left out for holding something other than a number or a
+// plain label, which the skill treats as a possible injection; dropped counts values left out only for
+// being over the 20. These lists hold field names and identifier keys, never the alert's text.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.checkFields(
+    alert Object REQUIRED DESCRIPTION "The alert, as received."
+): Object
+
+var subject = {}
+var errors = []
+var rejected = []
+var removed = []
+var dropped = 0
+for (field in ["assetId", "condition", "assetClass", "assetName", "detectedBy"]) {
+    var value = alert[field]
+    if (value != null) {
+        if (typeOf(value) != "String") {
+            errors.push(field + " must be a String.")
+            rejected.push(field)
+        } else if (value.trim() != "") {
+            var text = value.trim()
+            if (field == "detectedBy" && !text.matches(regExp("^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$"))) {
+                removed.push(field)
+                rejected.push(field)
+            } else if (field == "assetId" && !text.matches(regExp("^[A-Za-z0-9._:-]{1,100}$"))) {
+                errors.push("assetId may hold letters, digits and . _ : -, up to 100 characters.")
+                rejected.push(field)
+            } else if (field == "condition" && !text.matches(regExp("^[A-Za-z][A-Za-z0-9_]{0,63}$"))) {
+                errors.push("condition must be an identifier such as temperatureHigh, up to 64 characters.")
+                rejected.push(field)
+            } else if (text.length() > 100) {
+                errors.push(field + " must be at most 100 characters.")
+                rejected.push(field)
+            } else {
+                subject[field] = text
+            }
+        }
+    }
+}
+if (alert.assetId == null || (typeOf(alert.assetId) == "String" && alert.assetId.trim() == "")) {
+    errors.push("assetId is required.")
+    rejected.push("assetId")
+}
+if (alert.condition == null || (typeOf(alert.condition) == "String" && alert.condition.trim() == "")) {
+    errors.push("condition is required, for example temperatureHigh.")
+    rejected.push("condition")
+}
+for (field in ["readings", "limits"]) {
+    var values = alert[field]
+    if (values != null) {
+        if (typeOf(values) != "Object") {
+            errors.push(field + " must be an Object such as {temperature: 88.5}.")
+            rejected.push(field)
+        } else {
+            var numbers = {}
+            var kept = 0
+            var wellFormed = true
+            for (entry in values) {
+                var goodKey = entry.key.matches(regExp("^[A-Za-z][A-Za-z0-9_]{0,39}$"))
+                var shown = "" + entry.value
+                if (goodKey && shown.matches(regExp("^-?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$"))) {
+                    if (kept < 20) {
+                        numbers[entry.key] = entry.value
+                        kept = kept + 1
+                    } else {
+                        dropped = dropped + 1
+                        wellFormed = false
+                    }
+                } else {
+                    wellFormed = false
+                    // The list is capped, and a key that isn't an identifier could itself carry text.
+                    if (removed.size() < 20) {
+                        if (goodKey) {
+                            removed.push(field + "." + entry.key)
+                        } else {
+                            removed.push(field + ".(unreadable name)")
+                        }
+                    }
+                }
+            }
+            subject[field] = numbers
+            if (!wellFormed) {
+                rejected.push(field)
+            }
+        }
+    }
+}
+if (alert.statusText != null && typeOf(alert.statusText) != "String") {
+    errors.push("statusText must be a String.")
+    rejected.push("statusText")
+}
+var result = {subject: subject, errors: errors, rejected: rejected, removed: removed, dropped: dropped}
+return result

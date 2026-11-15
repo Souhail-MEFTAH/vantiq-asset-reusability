@@ -1,0 +1,22 @@
+// Combines per-delivery counts into one status: sent, skipped or failed when every delivery ended
+// that way, retrying when any delivery is waiting for a retry, and partial for any other mix.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.overallStatus(
+    counts Object REQUIRED DESCRIPTION "Delivery counts by status: sent, retrying, failed, skipped."
+): String
+
+var total = counts.sent + counts.retrying + counts.failed + counts.skipped
+var status = "partial"
+if (total == 0) {
+    status = "empty"
+} else if (counts.sent == total) {
+    status = "sent"
+} else if (counts.skipped == total) {
+    status = "skipped"
+} else if (counts.failed == total) {
+    status = "failed"
+} else if (counts.retrying > 0) {
+    status = "retrying"
+}
+return status

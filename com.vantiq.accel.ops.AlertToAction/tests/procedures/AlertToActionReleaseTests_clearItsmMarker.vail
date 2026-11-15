@@ -1,0 +1,18 @@
+// Release-suite step (test material, not shipped): removes the ITSM mock's failure marker from an incident's
+// summary, which the ticket title comes from. That brings the "system" back, so a test can see retryTicket
+// succeed. Throws when the asset has no incident in ticketFailed.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.clearItsmMarker(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-ITSM-DOWN."
+): Object
+
+var failed = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "ticketFailed"
+if (failed.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is in ticketFailed.", [])
+}
+var id = failed[0].incidentId
+var cleared = failed[0].summary.replace(regExp("\\[mock:itsm-fail-transient\\]"), "")
+UPDATE com.vantiq.accel.ops.Incident(summary: cleared) WHERE incidentId == id
+var result = {cleared: cleared.indexOf("mock:itsm-fail") < 0}
+return result

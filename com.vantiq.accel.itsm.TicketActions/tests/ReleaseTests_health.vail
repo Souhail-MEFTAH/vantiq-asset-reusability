@@ -1,0 +1,13 @@
+// Release test: healthCheck reports healthy for the configuration the suite runs under, with the
+// configured target.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.health(): Object
+
+var failures = []
+var health = com.vantiq.accel.itsm.Tickets.healthCheck()
+var target = ReleaseTests.setting("target", "mock")
+ReleaseTests.expect(failures, health.healthy == true && health.issues.size() == 0, "healthCheck isn't healthy: " + stringify(health.issues))
+ReleaseTests.expect(failures, health.target == target && health.version == "0.1.1", "healthCheck reports " + health.target + " " + health.version)
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,144 @@
+// Describes an MCP server in this namespace: endpoint URL, tool names, resources, prompts,
+// and any issues such as missing services or documents, procedures removed from the
+// interface, or new procedures not yet exposed. Works for any MCP server, not only kit ones.
+package com.vantiq.accel.mcp
+
+STATELESS PROCEDURE ServerKit.describeServer(serverName String REQUIRED DESCRIPTION "Resource id of the MCP server, for example com.acme.OrdersMcp."): Object
+
+var kitService = "com.vantiq.accel.mcp.ServerKit"
+var server = SELECT ONE FROM system.mcpservers WHERE name == serverName
+var result = null
+if (server == null) {
+    result = {server: serverName, exists: false, healthy: false, issues: ["MCP server " + serverName + " was not found in namespace " + Context.namespace() + "."]}
+} else {
+    var issues = []
+    var kitProps = {}
+    var managed = false
+    if (server.ars_properties != null) {
+        if (server.ars_properties.accelKit == kitService) {
+            managed = true
+            kitProps = server.ars_properties
+        }
+    }
+
+    // Tools: work out the names clients see and check that every target still exists.
+    var toolNames = []
+    var serverTools = []
+    if (server.tools != null) {
+        serverTools = server.tools
+    }
+    for (t in serverTools) {
+        if (t.tool != null) {
+            var ref = "" + t.tool
+            if (ref.startsWith("/services/")) {
+                var refService = ref.substring(10)
+                var refSvc = SELECT ONE FROM system.services WHERE name == refService
+                if (refSvc == null) {
+                    issues.push("Tools reference service " + refService + ", which no longer exists.")
+                } else if (refSvc["interface"] != null) {
+                    for (e in refSvc["interface"]) {
+                        toolNames.push(refService.replace("[.]", "_") + "_" + e.name)
+                    }
+                }
+            } else if (ref.startsWith("/procedures/")) {
+                toolNames.push(ref.substring(12).replace("[.]", "_"))
+            } else {
+                toolNames.push(ref)
+            }
+        } else {
+            toolNames.push(t.name)
+            if (t.resource == "system.services" && t.resourceId != null) {
+                var slash = t.resourceId.indexOf("/")
+                var targetService = t.resourceId.substring(0, slash)
+                var targetProc = t.resourceId.substring(slash + 1)
+                var targetSvc = SELECT ONE FROM system.services WHERE name == targetService
+                if (targetSvc == null) {
+                    issues.push("Tool " + t.name + " points to service " + targetService + ", which no longer exists.")
+                } else {
+                    var stillPublic = false
+                    if (targetSvc["interface"] != null) {
+                        for (e in targetSvc["interface"]) {
+                            if (e.name == targetProc) {
+                                stillPublic = true
+                            }
+                        }
+                    }
+                    if (!stillPublic) {
+                        issues.push("Tool " + t.name + " points to " + targetService + "." + targetProc + ", which is no longer in the service's public interface. Run exposeService again.")
+                    }
+                }
+            }
+        }
+    }
+
+    // Drift: short-named kit servers copy the interface, so flag new public procedures.
+    if (managed) {
+        if (kitProps.toolNaming == "short" && kitProps.allProcedures == true) {
+            var current = SELECT ONE FROM system.services WHERE name == kitProps.exposedService
+            if (current != null) {
+                if (current["interface"] != null) {
+                    var notExposed = []
+                    for (e in current["interface"]) {
+                        if (!kitProps.exposedProcedures.includes(e.name)) {
+                            notExposed.push(e.name)
+                        }
+                    }
+                    if (notExposed.size() > 0) {
+                        issues.push("New public procedures aren't exposed yet: " + notExposed.join(", ") + ". Run exposeService again.")
+                    }
+                }
+            }
+        }
+    }
+
+    // Documents behind instructions, resources and prompts.
+    if (server.instructions != null) {
+        var instructionsName = ServerKit.documentName(server.instructions)
+        var instructionsDoc = SELECT ONE FROM system.documents WHERE name == instructionsName
+        if (instructionsDoc == null) {
+            issues.push("Instructions document " + instructionsName + " is missing.")
+        }
+    }
+    var resourceNames = []
+    if (server.resources != null) {
+        for (r in server.resources) {
+            resourceNames.push(r.name)
+            var resourceDocName = ServerKit.documentName(r.resource)
+            var resourceDoc = SELECT ONE FROM system.documents WHERE name == resourceDocName
+            if (resourceDoc == null) {
+                issues.push("Resource " + r.name + " points to missing document " + resourceDocName + ".")
+            }
+        }
+    }
+    var promptNames = []
+    if (server.prompts != null) {
+        for (p in server.prompts) {
+            promptNames.push(p.name)
+            var promptDocName = ServerKit.documentName(p.prompt)
+            if (promptDocName.includes("/")) {
+                issues.push("Prompt " + p.name + " uses template " + promptDocName + ", whose name contains /. prompts/get fails for such names on 1.45; use a flat name.")
+            }
+            var promptDoc = SELECT ONE FROM system.documents WHERE name == promptDocName
+            if (promptDoc == null) {
+                issues.push("Prompt " + p.name + " points to missing document " + promptDocName + ".")
+            }
+        }
+    }
+
+    result = {
+        server: serverName,
+        exists: true,
+        displayName: server.serverName,
+        version: server.version,
+        managedByKit: managed,
+        service: kitProps.exposedService,
+        toolNaming: kitProps.toolNaming,
+        endpoint: Context.serverUri() + "/mcp/" + serverName,
+        tools: toolNames,
+        resources: resourceNames,
+        prompts: promptNames,
+        healthy: issues.size() == 0,
+        issues: issues
+    }
+}
+return result

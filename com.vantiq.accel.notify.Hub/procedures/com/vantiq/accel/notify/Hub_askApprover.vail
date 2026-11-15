@@ -1,0 +1,40 @@
+// Asks a designated approver and waits for the answer in one call, through the platform's native
+// request/reply mechanism: Event.request on the hub's RequestApproval service event, whose handler posts
+// the request and replies with the decision. Returns the approval summary (status approved, rejected,
+// decided, expired or undeliverable, or pending with waitTimedOut: true). The approval expires when the
+// wait ends; both default to and are capped at approvalMaxWaitSeconds. Use requestApproval plus the
+// ApprovalDecided event for approvals that may take longer.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.askApprover(
+    channel String REQUIRED DESCRIPTION "Where to ask: email, teams or slack.",
+    approver String REQUIRED DESCRIPTION "Who must answer: an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused.",
+    question String REQUIRED DESCRIPTION "What the approver is asked.",
+    target String DESCRIPTION "For teams and slack: the channel or conversation to post in.",
+    options String ARRAY DESCRIPTION "The answers the approver can give, single words. Defaults to approve and reject.",
+    context Object DESCRIPTION "Your own data for this approval; it comes back in the result.",
+    timeoutSeconds Integer DESCRIPTION "How long to wait, and when the approval expires. Defaults to and is capped at approvalMaxWaitSeconds."
+): Object
+
+var current = Hub.settings()
+var seconds = current.approvalMaxWaitSeconds
+if (timeoutSeconds != null) {
+    seconds = Math.min(Math.max(timeoutSeconds, 60), current.approvalMaxWaitSeconds)
+}
+var request = {
+    channel: channel,
+    approver: approver,
+    question: question,
+    target: target,
+    options: options,
+    context: context,
+    timeoutSeconds: seconds,
+    waitForDecision: true
+}
+var result = Event.request("RequestApproval", request, (seconds + 30) * 1000)
+if (result != null) {
+    if (result.status == "error") {
+        exception(result.error.code, result.error.message, [])
+    }
+}
+return result

@@ -1,0 +1,25 @@
+// Removes the incident loop's pending escalation trigger for a collaboration, once a decision or a
+// withdrawal has ended the wait. On 1.45 neither EscalateState nor closing the collaboration removes the
+// Escalate task's scheduled event (finding A14), and when it fires after the collaboration closed, the
+// generated code fails against the closed collaboration. The event is the one the Escalate task
+// scheduled on its trigger topic for this collaboration. It never throws: a trigger it couldn't remove
+// is logged and fires harmlessly into an error record. Returns how many were removed.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.stopTimer(
+    collaborationId String REQUIRED DESCRIPTION "The incident's collaboration."
+): Integer
+
+var where = {topic: "/com.vantiq.accel.ops.AlertToAction.IncidentLoop/tasks/AwaitDecision/trigger", "message.collaborationId": collaborationId}
+var removed = 0
+try {
+    var pending = SELECT name FROM system.scheduledevents WHERE where
+    for (timer in pending) {
+        var timerName = timer.name
+        DELETE system.scheduledevents WHERE name == timerName
+        removed = removed + 1
+    }
+} catch (timerError) {
+    log.warn("AlertToAction: couldn't remove the escalation trigger of collaboration {}: {}", [collaborationId, timerError.code])
+}
+return removed

@@ -1,0 +1,56 @@
+// Compares readings with their limits in code, so the result doesn't depend on the model. For a reading
+// named x, xMax and xMin are its alarm limits, and xStop is the value above which the asset must be
+// stopped. Takes the numbers TriageAgent.checkFields lets through. Returns {overLimit, stopCrossed, facts}:
+// whether any limit is passed, the readings past their stop limit, and one plain sentence per reading with
+// limits, which the model is given because it misjudges these comparisons (78.5 "over" 80, 97.5 "below" 95).
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.limitState(
+    readings Object DESCRIPTION "Reading names and numbers, for example {temperature: 97.5}.",
+    limits Object DESCRIPTION "Limit names and numbers, for example {temperatureMax: 80, temperatureStop: 95}."
+): Object
+
+var overLimit = false
+var stopCrossed = []
+var facts = []
+if (readings != null && limits != null) {
+    for (entry in readings) {
+        var highest = limits[entry.key + "Max"]
+        var lowest = limits[entry.key + "Min"]
+        var stopAt = limits[entry.key + "Stop"]
+        if ((highest != null && entry.value > highest) || (lowest != null && entry.value < lowest)) {
+            overLimit = true
+        }
+        if (stopAt != null && entry.value > stopAt) {
+            overLimit = true
+            stopCrossed.push(entry.key)
+        }
+        var parts = []
+        if (highest != null) {
+            if (entry.value > highest) {
+                parts.push("over its alarm limit " + highest)
+            } else {
+                parts.push("within its alarm limit " + highest)
+            }
+        }
+        if (lowest != null) {
+            if (entry.value < lowest) {
+                parts.push("below its minimum " + lowest)
+            } else {
+                parts.push("above its minimum " + lowest)
+            }
+        }
+        if (stopAt != null) {
+            if (entry.value > stopAt) {
+                parts.push("past its stop limit " + stopAt)
+            } else {
+                parts.push("under its stop limit " + stopAt)
+            }
+        }
+        if (parts.size() > 0) {
+            facts.push(entry.key + " " + entry.value + " is " + parts.join(" and "))
+        }
+    }
+}
+var result = {overLimit: overLimit, stopCrossed: stopCrossed, facts: facts}
+return result

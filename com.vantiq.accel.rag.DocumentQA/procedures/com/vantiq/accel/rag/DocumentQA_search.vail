@@ -1,0 +1,48 @@
+// Finds the knowledge base passages most relevant to a query, with their sources and similarity
+// scores, without generating an answer. Use it to check what the knowledge base holds, to tune
+// minSimilarity, or to let an MCP client write its own answer.
+package com.vantiq.accel.rag
+
+STATELESS PROCEDURE DocumentQA.search(
+    query String REQUIRED DESCRIPTION "What to search for, in natural language.",
+    limit Integer DESCRIPTION "Maximum number of passages to return, from 1 to 20. Defaults to the maxChunks setting."
+): Object
+
+var cfg = DocumentQA.settings()
+
+var q = ""
+if (query != null) {
+    q = query.trim()
+}
+if (q.length() == 0) {
+    exception("com.vantiq.accel.rag.query.empty", "query must not be empty.", [])
+}
+
+var max = cfg.maxChunks
+if (limit != null) {
+    max = limit
+}
+if (max < 1) {
+    max = 1
+}
+if (max > 20) {
+    max = 20
+}
+
+// Search never reranks, so it makes no generative LLM call; only the query is embedded.
+var chunks = DocumentQA.retrieve(q, max, cfg.minSimilarity, false)
+var results = []
+for (c in chunks) {
+    var md = c.metadata
+    if (md == null) {
+        md = {}
+    }
+    var sid = md.sourceId
+    if (sid == null) {
+        sid = md.id
+    }
+    results.push({sourceId: sid, title: md.title, kind: md.sourceKind, location: md.location, score: c.score, content: c.content})
+}
+
+var result = {query: q, minSimilarity: cfg.minSimilarity, count: results.size(), results: results}
+return result

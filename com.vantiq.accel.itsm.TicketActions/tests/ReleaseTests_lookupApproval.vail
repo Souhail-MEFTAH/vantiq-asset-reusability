@@ -1,0 +1,40 @@
+// Test material. An approval source for the release suite's custom-target run, standing in for any
+// approval system a customer plugs in through approvalProcedure. It decodes the ids approval() makes,
+// stub~<status>~<decidedAt>~<expiresInSeconds>~<ticketKey>~<8 hex>, and two other spellings of the same
+// approval, the way real sources behave: alias~<id> returns the approval under its own id (as the Hub
+// does for a code), and echo~<id> returns it under the id it was asked for (a source whose ids aren't
+// stable). Returns null for any other id.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.lookupApproval(
+    approvalId String REQUIRED DESCRIPTION "An approval id."
+): Object
+
+var found = null
+var stubId = approvalId
+var answerAs = approvalId
+if (approvalId != null && approvalId.startsWith("alias~")) {
+    stubId = approvalId.substring(6)
+    answerAs = stubId
+} else if (approvalId != null && approvalId.startsWith("echo~")) {
+    stubId = approvalId.substring(5)
+}
+if (stubId != null && stubId.startsWith("stub~")) {
+    var parts = stubId.split("~")
+    if (parts.size() == 6) {
+        found = {
+            approvalId: answerAs,
+            status: parts[1],
+            decidedBy: "stub-approver",
+            expiresAt: now().plusMillis(parse(parts[3]) * 1000),
+            context: {}
+        }
+        if (parts[1] != "pending") {
+            found.decidedAt = toDate(parts[2])
+        }
+        if (parts[4] != "") {
+            found.context.ticketKey = parts[4]
+        }
+    }
+}
+return found

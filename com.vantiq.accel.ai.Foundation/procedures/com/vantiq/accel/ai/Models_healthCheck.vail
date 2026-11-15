@@ -1,0 +1,40 @@
+// Checks that the AI Foundation generative LLM can be reached with the configured API key.
+// Sends a one-word prompt and reports the model names, whether the call succeeded, the latency,
+// and any error message. Embedding models are only used through semantic indexes and cannot be
+// called directly, so the embedding LLM is reported with its model name but is not exercised.
+package com.vantiq.accel.ai
+
+STATELESS PROCEDURE Models.healthCheck(): Object
+
+var genName = "com.vantiq.accel.ai.Generative"
+var embName = "com.vantiq.accel.ai.Embedding"
+
+var generative = {llm: genName, modelName: null, ok: false, latencyMs: null, error: null}
+var embedding = {llm: embName, modelName: null, ok: null, note: "Embedding models are used through semantic indexes and are not called directly."}
+
+try {
+    var genDef = SELECT ONE FROM system.llms WHERE name == genName
+    var embDef = SELECT ONE FROM system.llms WHERE name == embName
+    if (genDef != null) {
+        generative.modelName = genDef.modelName
+    }
+    if (embDef != null) {
+        embedding.modelName = embDef.modelName
+        embedding.vectorSize = embDef.vectorSize
+    }
+} catch (lookupError) {
+    generative.lookupError = lookupError.message
+}
+
+var started = getTime(now())
+try {
+    var reply = io.vantiq.ai.LLM.submitPrompt(llmName: genName, prompt: "Reply with the single word OK.", runtimeConfig: {max_tokens: 5})
+    generative.ok = true
+    generative.reply = reply
+} catch (error) {
+    generative.error = error.message
+}
+generative.latencyMs = getTime(now()) - started
+
+var result = {checkedAt: now(), healthy: generative.ok, generative: generative, embedding: embedding}
+return result

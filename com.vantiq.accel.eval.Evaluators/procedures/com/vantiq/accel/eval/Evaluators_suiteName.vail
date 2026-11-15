@@ -1,0 +1,22 @@
+// Resolves a suite argument to a native test suite name: an existing suite of that exact name (your
+// own suites work too), otherwise the generated name com.vantiq.accel.eval.tests.<suite>.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.suiteName(suite String DESCRIPTION "Suite name or short generated name."): String
+
+var cfg = Evaluators.settings()
+var given = ""
+if (suite != null) {
+    given = suite.trim()
+}
+var found = SELECT ONE name FROM system.testsuites WHERE name == given
+var resolved = given
+if (found == null) {
+    var prefix = cfg.testPackage + "."
+    if (given.startsWith(prefix)) {
+        given = given.substring(prefix.length())
+    }
+    var shortName = Evaluators.safeName(given)
+    resolved = prefix + shortName
+}
+return resolved

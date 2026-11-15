@@ -1,0 +1,19 @@
+// Returns the idempotency key for an alert: the same source, asset and condition always give the same
+// key, whatever their case or spacing, so every repeat of a problem finds the ticket the first one
+// opened. The key is VQ followed by 18 letters and digits (20 characters), which fits a ServiceNow
+// correlation_id, a Jira label and SAP's 20-character external reference. Compute it before asking for
+// approval, and put it in the approval's context as ticketKey. Throws
+// com.vantiq.accel.itsm.invalidRequest when assetId or condition is blank.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.ticketKey(
+    source String DESCRIPTION "Where the alert comes from, for example vibration-monitor. Optional.",
+    assetId String DESCRIPTION "The asset, equipment or service the alert is about, for example PUMP-101.",
+    condition String DESCRIPTION "What was detected, for example HIGH_VIBRATION. Add a date or a shift to it for one ticket per day or shift."
+): String
+
+var derived = Tickets.deriveKey(source, assetId, condition)
+if (derived.error != null) {
+    exception("com.vantiq.accel.itsm.invalidRequest", "ticketKey failed: " + derived.error, [])
+}
+return derived.key

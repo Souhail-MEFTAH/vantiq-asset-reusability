@@ -1,0 +1,106 @@
+// Runs on every alert just before the incident loop's one-collaboration-per-asset check, which drops an
+// alert for an asset with an open collaboration without a trace. An alert that adds nothing is logged. A
+// new condition, or a stop criterion newly met, is recorded on the open incident and sent to the people
+// working on it, once each per incident: a stop limit crossed under a week-old ticket must not go
+// unnoticed. It opens no incident, approval or ticket. An open incident whose ticket the ITSM asset
+// already records as resolved or closed is closed first (AlertToAction.closeIfTicketDone), and with no
+// open incident, any collaboration left without an open one is released (AlertToAction.releaseOrphans),
+// so in both cases this alert can open a new incident. Two
+// alerts within the moment it takes to record the first incident aren't compared, so the second is dropped
+// as before. A failure here is logged and never loses the alert. Returns the alert unchanged.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.noteRepeatAlert(
+    alert Object REQUIRED DESCRIPTION "The alert on its way to the one-collaboration check."
+): Object
+
+try {
+    var incident = AlertToAction.latestOpen(alert.assetId)
+    if (incident != null && AlertToAction.closeIfTicketDone(incident)) {
+        incident = null
+    }
+    if (incident == null) {
+        AlertToAction.releaseOrphans(alert.assetId)
+    } else {
+        var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == alert.assetId
+        var trusted = AlertToAction.trustedLimits(alert, asset)
+        var checked = com.vantiq.accel.ops.TriageAgent.checkFields({assetId: alert.assetId, condition: alert.condition, assetClass: incident.assetClass, readings: alert.readings, limits: trusted.limits})
+        var flags = com.vantiq.accel.ops.TriageAgent.noteFlags(alert.statusText)
+        var stops = com.vantiq.accel.ops.TriageAgent.stopCheck(checked.subject, alert.statusText, !flags.flagged)
+        var repeats = {conditions: [], stopCrossed: [], stopReasons: []}
+        if (incident.repeatAlerts != null) {
+            repeats = incident.repeatAlerts
+        }
+        if (repeats.stopReasons == null) {
+            repeats.stopReasons = []
+        }
+        var newCondition = null
+        // The list is capped because an outside system could send any number of different conditions.
+        if (checked.subject.condition != null && checked.subject.condition != incident.condition && !repeats.conditions.includes(checked.subject.condition) && repeats.conditions.size() < 10) {
+            newCondition = checked.subject.condition
+        }
+        var known = com.vantiq.accel.ops.TriageAgent.knownLabels()
+        var newNames = []
+        var newReasons = []
+        var index = 0
+        for (name in stops.stopCrossed) {
+            if (!repeats.stopCrossed.includes(name)) {
+                newNames.push(name)
+                // A reading name an outside system chose isn't screened on this path, so it isn't repeated.
+                if (checked.subject.readings != null && checked.subject.readings[name] != null && !known.readings.includes(name)) {
+                    newReasons.push("a reading this asset's own detectors don't use is past its stop limit")
+                } else {
+                    newReasons.push(stops.reasons[index])
+                }
+            }
+            index = index + 1
+        }
+        if (newCondition == null && newNames.size() == 0) {
+            log.info("AlertToAction: an alert for {} joined open incident {} and added nothing new", [alert.assetId, incident.incidentId])
+        } else {
+            var cfg = AlertToAction.settings()
+            var told = AlertToAction.notifyRepeat(incident, newCondition, newReasons, checked.subject, asset, cfg)
+            if (newCondition != null) {
+                repeats.conditions.push(newCondition)
+            }
+            var position = 0
+            for (name in newNames) {
+                repeats.stopCrossed.push(name)
+                repeats.stopReasons.push(newReasons[position])
+                position = position + 1
+            }
+            repeats.lastAt = now()
+            repeats.notification = told
+            var detail = {newCondition: newCondition != null, stopCrossed: newNames, status: told.status}
+            var recorded = AlertToAction.update(incident, {repeatAlerts: repeats}, "repeatAlert", detail)
+            if (!recorded.applied && recorded.incident != null && cfg.openStatuses.includes(recorded.incident.status)) {
+                // A decision got there first: add this to the incident as it now stands.
+                var latest = {conditions: [], stopCrossed: [], stopReasons: []}
+                if (recorded.incident.repeatAlerts != null) {
+                    latest = recorded.incident.repeatAlerts
+                }
+                if (latest.stopReasons == null) {
+                    latest.stopReasons = []
+                }
+                if (newCondition != null && !latest.conditions.includes(newCondition)) {
+                    latest.conditions.push(newCondition)
+                }
+                var again = 0
+                for (name in newNames) {
+                    if (!latest.stopCrossed.includes(name)) {
+                        latest.stopCrossed.push(name)
+                        latest.stopReasons.push(newReasons[again])
+                    }
+                    again = again + 1
+                }
+                latest.lastAt = repeats.lastAt
+                latest.notification = told
+                AlertToAction.update(recorded.incident, {repeatAlerts: latest}, "repeatAlert", detail)
+            }
+            AlertToAction.writeAudit("repeatAlert", told.status, incident.incidentId, detail, cfg)
+        }
+    }
+} catch (repeatError) {
+    log.warn("AlertToAction: couldn't note a repeated alert for {}: {}", [alert.assetId, repeatError.code])
+}
+return alert

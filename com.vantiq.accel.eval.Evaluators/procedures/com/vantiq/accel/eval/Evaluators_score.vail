@@ -1,0 +1,14 @@
+// Scores one value with one evaluator outside a native test, to try an evaluator or tune a threshold:
+// returns {evaluator, score, threshold, passed, reason, predicted, expectedLabel, detail, llmCalls,
+// embeddings} and records nothing. judge costs one LLM call and similarity one embedding call; the
+// others are free.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.score(
+    evaluator String REQUIRED DESCRIPTION "judge, similarity, regex, schema, contains or label.",
+    actual Any DESCRIPTION "The value to score: a String, or an Object for schema and label.",
+    expected Object DESCRIPTION "The evaluator settings, as in a test's expected object, for example {reference, threshold} for similarity or {rubric, reference} for judge."
+): Object
+
+var result = Evaluators.evaluate(evaluator, actual, expected)
+return result

@@ -1,0 +1,27 @@
+// Release-suite check (test material, not shipped): an incident that looks as if its ticket is being raised
+// right now can't be withdrawn, and the same incident ten minutes later, interrupted, can. Works on the
+// asset's waiting incident, whose approval it cancels first. Returns {refused, withdrawn}: the error code
+// of the first attempt and the status after the second.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.withdrawInterrupted(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-VIBRATION."
+): Object
+
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+if (waiting.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
+}
+var id = waiting[0].incidentId
+UPDATE com.vantiq.accel.ops.Incident(status: "approved", updatedAt: now()) WHERE incidentId == id
+com.vantiq.accel.notify.Hub.cancelApproval(waiting[0].approvalId, "Release test: the incident is made to look interrupted.")
+var refused = null
+try {
+    com.vantiq.accel.ops.AlertToAction.closeIncident(id, "release test: too early")
+} catch (tooEarly) {
+    refused = tooEarly.code
+}
+UPDATE com.vantiq.accel.ops.Incident(updatedAt: now().minusMillis(660000)) WHERE incidentId == id
+var closed = com.vantiq.accel.ops.AlertToAction.closeIncident(id, "release test: interrupted")
+var result = {refused: refused, withdrawn: closed.status}
+return result

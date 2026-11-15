@@ -1,0 +1,7 @@
+{
+  "name": "com.vantiq.accel.agents.StarterKit",
+  "assembly": "com.vantiq.accel.agents.StarterKit",
+  "configuration": {
+    "agentTag": "accel-agent"
+  }
+}

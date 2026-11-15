@@ -1,0 +1,51 @@
+// Reads an approval reply: the approval code (K7Q2XM or APR-K7Q2XM, which must contain a digit), the
+// decision word (the first other word) and the comment (the remaining words). Teams <at>mentions</at>
+// and other markup are removed first. A card submit's value object, {approvalCode, decision, comment},
+// wins over the text when present.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.parseReply(
+    text String DESCRIPTION "The reply text: a chat message, or an email's first line.",
+    value Object DESCRIPTION "A card submit's value object, when the reply came from a card."
+): Object
+
+var code = null
+var word = null
+var rest = []
+var clean = ""
+if (text != null) {
+    // Drop @mentions of the bot (Teams wraps them in <at>...</at>), then any other markup.
+    clean = text.replace(regExp("(?is)<at>.*?</at>"), " ").replace(regExp("<[^>]*>"), " ").replace(regExp("&nbsp;"), " ").replace(regExp("\\s+"), " ").trim()
+}
+var codePattern = regExp("^(APR-)?(?=[A-Z2-9]*[2-9])[A-Z2-9]{6}$")
+if (clean != "") {
+    for (token in clean.split(" ")) {
+        var bare = token.replace(regExp("[^A-Za-z0-9-]"), "")
+        var upper = bare.toUpperCase()
+        if (code == null && upper.matches(codePattern)) {
+            code = upper
+            if (code.startsWith("APR-")) {
+                code = code.substring(4)
+            }
+        } else if (word == null && bare != "") {
+            word = bare.toLowerCase()
+        } else if (bare != "") {
+            rest.push(token)
+        }
+    }
+}
+// Leading separators such as "-" or ":" between the decision and the comment aren't part of it.
+var comment = rest.join(" ").replace(regExp("^[\\s\\-:;,.]+"), "")
+if (value != null) {
+    if (value.approvalCode != null) {
+        code = ("" + value.approvalCode).toUpperCase().replace(regExp("^APR-"), "")
+    }
+    if (value.decision != null) {
+        word = ("" + value.decision).toLowerCase()
+    }
+    if (value.comment != null) {
+        comment = "" + value.comment
+    }
+}
+var result = {code: code, word: word, comment: comment}
+return result

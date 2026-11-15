@@ -1,0 +1,101 @@
+// Shows what changed in a server's tools since they were approved, for a person to review before
+// approving: for each changed, added or removed tool, the approved (pinned) definition and the live
+// one side by side (description, inputSchema, annotations), their hashes and a short summary. It lists
+// the server's tools live first (no LLM call), so it also records any drift it finds. Each pending
+// change is stamped as reviewed at its live hash: approveToolChanges approves only a definition that
+// still has the reviewed hash, so a change made after the review needs a new one.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.reviewToolChanges(
+    alias String REQUIRED DESCRIPTION "Alias of the registered server to review."
+): Object
+
+var cfg = ClientKit.settings()
+var target = alias.trim()
+var row = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+if (row == null) {
+    exception("com.vantiq.accel.mcpclient.server.unknown", "No MCP server is registered with alias " + target + ". Register it with ClientKit.registerServer or check listServers().", [target])
+}
+if (row.enabled == false) {
+    exception("com.vantiq.accel.mcpclient.server.disabled", "The MCP server " + target + " is disabled, so its tools cannot be listed. Enable it with registerServer(..., enabled: true) first.", [target])
+}
+var fetched = ClientKit.fetchTools(row, "review", null)
+if (!fetched.ok) {
+    // Server text stays out of the exception pattern (C6): it can hold braces and quotes.
+    // replace() reads its first argument as a regex (A18), and a lone "{" is an invalid one that
+    // throws when it runs, so each brace goes in a character class.
+    var reason = ("" + fetched.error).replace("[{]", "(").replace("[}]", ")").replace("'", "")
+    exception("com.vantiq.accel.mcpclient.server.unreachable", "The MCP server " + target + " did not answer: " + reason, [target])
+}
+var fresh = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+
+var pinned = {}
+if (fresh.toolPins != null) {
+    for (p in fresh.toolPins) {
+        pinned[p.name] = p
+    }
+}
+var live = {}
+for (t in fetched.tools) {
+    if (t != null && t.name != null && typeOf(t.name) == "String") {
+        var lp = ClientKit.toolPin(t)
+        live[t.name] = lp
+    }
+}
+var who = Context.username()
+var stamped = []
+var changes = []
+var liveHashes = {}
+var drift = fresh.toolDrift
+if (drift == null) {
+    drift = []
+}
+for (d in drift) {
+    var approvedDef = null
+    var pin = pinned[d.tool]
+    if (pin != null) {
+        approvedDef = {description: pin.description, inputSchema: parse(pin.inputSchemaJson), annotations: parse(pin.annotationsJson)}
+    }
+    var liveDef = null
+    var current = live[d.tool]
+    if (current != null) {
+        liveDef = {description: current.description, inputSchema: parse(current.inputSchemaJson), annotations: parse(current.annotationsJson)}
+    }
+    d.reviewedHash = d.liveHash
+    d.reviewedBy = who
+    d.reviewedAt = now()
+    stamped.push(d)
+    liveHashes[d.tool] = d.liveHash
+    changes.push({tool: d.tool, change: d.change, fields: d.fields, summary: d.summary, detectedAt: d.detectedAt, approved: approvedDef, live: liveDef, approvedHash: d.pinHash, liveHash: d.liveHash})
+}
+if (stamped.size() > 0) {
+    var readPinnedAt = fresh.pinnedAt
+    UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolDrift: stamped) WHERE alias == target AND pinnedAt == readPinnedAt
+}
+var unchanged = 0
+if (fresh.toolPins != null) {
+    unchanged = fresh.toolPins.size()
+    for (c in changes) {
+        if (c.change != "added") {
+            unchanged = unchanged - 1
+        }
+    }
+}
+var next = "No change to approve."
+if (changes.size() > 0) {
+    next = "If every change is expected, approve it with ClientKit.approveToolChanges(\"" + target + "\", [], liveHashes), passing the liveHashes shown here. Otherwise keep the server blocked, or remove it with removeServer."
+}
+var result = {
+    alias: target,
+    url: fresh.url,
+    onToolDrift: cfg.onToolDrift,
+    pinnedAt: fresh.pinnedAt,
+    pinnedBy: fresh.pinnedBy,
+    pinSource: fresh.pinSource,
+    pinnedNow: fetched.pinnedNow,
+    changes: changes,
+    unchanged: unchanged,
+    liveHashes: liveHashes,
+    next: next
+}
+return result

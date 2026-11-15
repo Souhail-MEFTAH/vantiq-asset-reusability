@@ -1,0 +1,16 @@
+// Returns a value as trimmed text, or the fallback when it is null or blank.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.text(
+    value Any DESCRIPTION "A setting or request value.",
+    fallback String DESCRIPTION "What to return for null or blank."
+): String
+
+var out = fallback
+if (value != null) {
+    var trimmed = ("" + value).trim()
+    if (trimmed != "") {
+        out = trimmed
+    }
+}
+return out

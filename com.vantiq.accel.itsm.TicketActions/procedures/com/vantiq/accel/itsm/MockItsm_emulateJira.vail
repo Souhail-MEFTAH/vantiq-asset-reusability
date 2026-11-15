@@ -1,0 +1,185 @@
+// Emulates the Jira Cloud REST API v3: POST issue, GET search/jql with a labels clause, GET issue, POST
+// issue comment and GET project. Errors are {errorMessages, errors}, as Jira's are. A create needs a
+// project key, an issue type, a summary (at most 255 characters) and at least one label without spaces,
+// which carries the ticket key; a description or a comment must be an Atlassian Document Format document.
+// Returns {status, body}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.emulateJira(
+    request Object REQUIRED DESCRIPTION "The request document."
+): Object
+
+var issuePrefix = "rest/api/3/issue/"
+var path = ""
+if (request.path != null) {
+    path = request.path
+}
+var query = {}
+if (request.query != null) {
+    query = request.query
+}
+var body = request.body
+var reply = null
+if (path == "rest/api/3/issue" && request.method == "POST") {
+    var errors = {}
+    var fields = null
+    if (body != null && typeOf(body) == "Object") {
+        fields = body.fields
+    }
+    if (fields == null || typeOf(fields) != "Object") {
+        errors.fields = "The request needs a fields object."
+    } else {
+        if (fields.project == null || fields.project.key == null || ("" + fields.project.key).trim() == "") {
+            errors.project = "Specify a valid project ID or key"
+        }
+        if (fields.issuetype == null || (fields.issuetype.name == null && fields.issuetype.id == null)) {
+            errors.issuetype = "Specify an issue type"
+        }
+        if (fields.summary == null || ("" + fields.summary).trim() == "") {
+            errors.summary = "You must specify a summary of the issue."
+        } else if (("" + fields.summary).length() > 255) {
+            errors.summary = "Summary must be less than 255 characters."
+        }
+        if (fields.labels == null || typeOf(fields.labels) != "List" || fields.labels.size() == 0) {
+            errors.labels = "The ticket key label is missing."
+        } else {
+            for (label in fields.labels) {
+                if (("" + label).includes(" ")) {
+                    errors.labels = "Labels cannot contain spaces."
+                }
+            }
+        }
+        if (fields.description != null && (typeOf(fields.description) != "Object" || fields.description.type != "doc")) {
+            errors.description = "Operation value must be an Atlassian Document (see the Atlassian Document Format)."
+        }
+        if (fields.priority != null && (typeOf(fields.priority) != "Object" || fields.priority.name == null)) {
+            errors.priority = "Specify the priority by name."
+        }
+    }
+    // An Object's keySet can only be iterated, not sized.
+    var invalid = false
+    for (fieldName in errors.keySet()) {
+        invalid = true
+    }
+    if (invalid) {
+        reply = {status: 400, body: {errorMessages: [], errors: errors}}
+    } else {
+        var injected = MockItsm.injectedFailure(fields.summary)
+        if (injected != null) {
+            var code = 400
+            if (injected.retryable) {
+                code = 503
+            }
+            reply = {status: code, body: {errorMessages: [injected.message], errors: {}}}
+        } else {
+            var counted = SELECT n = count() FROM com.vantiq.accel.itsm.MockTicket WHERE system == "jira"
+            var sequence = 1
+            if (counted.size() > 0) {
+                sequence = counted[0].n + 1
+            }
+            var created = now()
+            var row = {
+                ticketId: "1" + MockItsm.digits(6),
+                system: "jira",
+                number: fields.project.key + "-" + sequence,
+                key: "" + fields.labels[0],
+                title: fields.summary,
+                status: "new",
+                payload: body,
+                notes: [],
+                createdAt: created,
+                updatedAt: created
+            }
+            INSERT com.vantiq.accel.itsm.MockTicket(row)
+            reply = {status: 201, body: {id: row.ticketId, key: row.number, self: issuePrefix + row.ticketId}}
+        }
+    }
+} else if (path == "rest/api/3/search/jql" && request.method == "GET") {
+    var jql = ""
+    if (query.jql != null) {
+        jql = "" + query.jql
+    }
+    var quoteAt = jql.indexOf("\"")
+    var label = null
+    if (jql.startsWith("labels") && quoteAt >= 0) {
+        label = jql.substring(quoteAt + 1)
+        var endQuote = label.indexOf("\"")
+        if (endQuote >= 0) {
+            label = label.substring(0, endQuote)
+        } else {
+            label = null
+        }
+    }
+    if (label == null) {
+        reply = {status: 400, body: {errorMessages: ["Error in the JQL Query: the emulator expects labels = \"<key>\"."], errors: {}}}
+    } else {
+        var rows = SELECT FROM com.vantiq.accel.itsm.MockTicket WHERE system == "jira" AND key == label ORDER BY createdAt DESC
+        var issues = []
+        for (row in rows) {
+            issues.push({id: row.ticketId, key: row.number, fields: {status: MockItsm.jiraStatus(row.status)}})
+        }
+        reply = {status: 200, body: {issues: issues, isLast: true}}
+    }
+} else if (path.startsWith("rest/api/3/project/") && request.method == "GET") {
+    reply = {status: 200, body: {id: "10000", key: path.substring(19), name: "Emulated project"}}
+} else if (path.startsWith(issuePrefix)) {
+    var rest = path.substring(issuePrefix.length())
+    var slash = rest.indexOf("/")
+    var issueRef = rest
+    var action = ""
+    if (slash >= 0) {
+        issueRef = rest.substring(0, slash)
+        action = rest.substring(slash)
+    }
+    var found = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE system == "jira" AND ticketId == issueRef
+    if (found == null) {
+        var byKey = SELECT FROM com.vantiq.accel.itsm.MockTicket WITH LIMIT = 1 WHERE system == "jira" AND number == issueRef
+        if (byKey.size() > 0) {
+            found = byKey[0]
+        }
+    }
+    if (found == null) {
+        reply = {status: 404, body: {errorMessages: ["Issue does not exist or you do not have permission to see it."], errors: {}}}
+    } else if (action == "" && request.method == "GET") {
+        reply = {status: 200, body: {id: found.ticketId, key: found.number, fields: {status: MockItsm.jiraStatus(found.status)}}}
+    } else if (action == "/comment" && request.method == "POST") {
+        var said = []
+        if (body != null && typeOf(body) == "Object" && body.body != null && typeOf(body.body) == "Object" && body.body.type == "doc" && body.body.content != null) {
+            for (paragraph in body.body.content) {
+                if (paragraph.content != null) {
+                    for (node in paragraph.content) {
+                        if (node.text != null) {
+                            said.push(node.text)
+                        }
+                    }
+                }
+            }
+        }
+        if (said.size() == 0) {
+            reply = {status: 400, body: {errorMessages: [], errors: {comment: "Comment body can not be empty!"}}}
+        } else {
+            var internal = false
+            if (body.properties != null) {
+                for (property in body.properties) {
+                    if (property.key == "sd.public.comment" && property.value != null) {
+                        internal = property.value.internal == true
+                    }
+                }
+            }
+            var notes = []
+            if (found.notes != null) {
+                notes = found.notes
+            }
+            var noteId = MockItsm.digits(5)
+            notes.push({noteId: noteId, at: now(), text: said.join("\n"), internal: internal})
+            var foundId = found.ticketId
+            UPDATE com.vantiq.accel.itsm.MockTicket(notes: notes, updatedAt: now()) WHERE ticketId == foundId
+            reply = {status: 201, body: {id: noteId, body: body.body}}
+        }
+    } else {
+        reply = {status: 405, body: {errorMessages: ["Method not allowed: " + request.method + " " + path], errors: {}}}
+    }
+} else {
+    reply = {status: 404, body: {errorMessages: ["No such resource: " + request.method + " " + path], errors: {}}}
+}
+return reply

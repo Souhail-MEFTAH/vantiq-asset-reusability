@@ -1,0 +1,9 @@
+// The retry policy from the hub's settings: maxAttempts (total attempts per delivery, 1 to 10) and
+// retryDelaySeconds (wait before the first retry, doubled for each later retry, 1 to 3600).
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.retryPolicy(): Object
+
+var current = Hub.settings()
+var policy = {maxAttempts: current.maxAttempts, retryDelaySeconds: current.retryDelaySeconds}
+return policy

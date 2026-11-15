@@ -1,0 +1,52 @@
+// True when the reply's sender is the approval's designated approver: the same bare email address
+// (ignoring case and any display name, on both sides) for email. For Teams and Slack only the sender's
+// Bot Framework from.id counts, never from.name, which anyone can make equal to the approver's id
+// (security finding 1, fixed in 0.2.3). Ids are compared exactly. A Slack approver given as the member
+// id alone (U...) also matches a from.id of U...:T...; an Azure AD object id matches from.aadObjectId.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.isApprover(
+    approval Object REQUIRED DESCRIPTION "The approval record.",
+    identity Object REQUIRED DESCRIPTION "The sender: {address} for email, {id, name, aadObjectId} for chat."
+): Boolean
+
+var expected = approval.approver.trim().toLowerCase()
+var matches = false
+if (approval.channel == "email") {
+    var expectedAddress = Hub.parseAddress(approval.approver)
+    if (expectedAddress.address != null) {
+        expected = expectedAddress.address
+    }
+    if (identity.address != null) {
+        var actual = ("" + identity.address).trim().toLowerCase()
+        var sender = Hub.parseAddress("" + identity.address)
+        if (sender.address != null) {
+            actual = sender.address
+        }
+        matches = actual == expected
+    }
+} else {
+    var expectedId = approval.approver.trim()
+    var actualId = ""
+    if (identity.id != null) {
+        actualId = ("" + identity.id).trim()
+    }
+    if (actualId != "") {
+        if (actualId == expectedId) {
+            matches = true
+        } else if (approval.channel == "slack" && expectedId.indexOf(":") < 0) {
+            var colon = actualId.indexOf(":")
+            if (colon > 0) {
+                if (actualId.substring(0, colon) == expectedId) {
+                    matches = true
+                }
+            }
+        }
+    }
+    if (!matches && approval.channel == "teams" && identity.aadObjectId != null) {
+        if (("" + identity.aadObjectId).trim().toLowerCase() == expectedId.toLowerCase()) {
+            matches = expectedId.indexOf("-") > 0
+        }
+    }
+}
+return matches

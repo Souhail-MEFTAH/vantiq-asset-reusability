@@ -1,0 +1,30 @@
+// Test material. Creates a ticket for a key directly in the configured target, bypassing the asset, as
+// an earlier attempt whose create response was lost leaves it: in the mock (also the custom run's
+// adapter), or through the testMode emulator for ServiceNow and Jira. Returns the target's ticketId.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.targetTicket(
+    key String REQUIRED DESCRIPTION "An RT- key."
+): String
+
+var target = ReleaseTests.setting("target", "mock")
+var title = "Release test: created before the raise"
+var ticketId = null
+if (target == "servicenow") {
+    var table = ReleaseTests.setting("serviceNowTable", "incident")
+    var snReply = com.vantiq.accel.itsm.MockItsm.emulate("servicenow", {method: "POST", path: "api/now/table/" + table, body: {short_description: title, correlation_id: key}})
+    ticketId = snReply.body.result.sys_id
+} else if (target == "jira") {
+    var issue = {
+        project: {key: ReleaseTests.setting("jiraProjectKey", "")},
+        issuetype: {name: ReleaseTests.setting("jiraIssueType", "Task")},
+        summary: title,
+        labels: [key]
+    }
+    var jiraReply = com.vantiq.accel.itsm.MockItsm.emulate("jira", {method: "POST", path: "rest/api/3/issue", body: {fields: issue}})
+    ticketId = jiraReply.body.id
+} else {
+    var made = com.vantiq.accel.itsm.MockItsm.create({key: key, title: title, severity: 3, fields: {}})
+    ticketId = made.ticketId
+}
+return ticketId

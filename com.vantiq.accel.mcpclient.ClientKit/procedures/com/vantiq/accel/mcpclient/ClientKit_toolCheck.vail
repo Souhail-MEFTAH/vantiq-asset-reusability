@@ -1,0 +1,87 @@
+// Compares a server's live tools with its pins. A server that was never pinned (a new registration,
+// or one registered before 0.3.0) is pinned now from its live definitions: trust on first use.
+// Otherwise every pinned tool whose definition changed, every new tool and every removed tool becomes
+// a drift entry. An entry already known (same tool and live hash) keeps its detection time and its
+// review stamp, and isn't announced again; a definition that changed again needs a new review. Rows
+// without a String name are skipped, since no call can name them. Writes nothing: fetchTools stores
+// the result and announces the new entries.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.toolCheck(
+    row Object REQUIRED DESCRIPTION "The server's registry row, with toolPins, pinnedAt and toolDrift.",
+    liveTools Object ARRAY DESCRIPTION "The server's tools/list rows."
+): Object
+
+var livePins = {}
+var liveNames = []
+if (liveTools != null) {
+    for (t in liveTools) {
+        if (t != null && t.name != null && typeOf(t.name) == "String" && !liveNames.includes(t.name)) {
+            var lp = ClientKit.toolPin(t)
+            livePins[t.name] = lp
+            liveNames.push(t.name)
+        }
+    }
+}
+
+var result = {pinnedNow: false, pins: row.toolPins, drift: [], newDrift: []}
+if (row.pinnedAt == null) {
+    var firstPins = []
+    for (n in liveNames) {
+        firstPins.push(livePins[n])
+    }
+    result.pinnedNow = true
+    result.pins = firstPins
+} else {
+    var pinList = []
+    if (row.toolPins != null) {
+        pinList = row.toolPins
+    }
+    var pinned = {}
+    for (p in pinList) {
+        pinned[p.name] = p
+    }
+    var known = {}
+    if (row.toolDrift != null) {
+        for (d in row.toolDrift) {
+            known[d.tool + "|" + d.liveHash] = d
+        }
+    }
+    var entries = []
+    for (n in liveNames) {
+        var live = livePins[n]
+        var pin = pinned[n]
+        if (pin == null || pin.hash != live.hash) {
+            var change = "changed"
+            if (pin == null) {
+                change = "added"
+            }
+            var diff = ClientKit.diffSummary(pin, live)
+            var pinHash = null
+            if (pin != null) {
+                pinHash = pin.hash
+            }
+            entries.push({tool: n, change: change, fields: diff.fields, summary: diff.summary, pinHash: pinHash, liveHash: live.hash})
+        }
+    }
+    for (p in pinList) {
+        if (livePins[p.name] == null) {
+            var gone = ClientKit.diffSummary(p, null)
+            entries.push({tool: p.name, change: "removed", fields: [], summary: gone.summary, pinHash: p.hash, liveHash: null})
+        }
+    }
+    for (e in entries) {
+        var seen = known[e.tool + "|" + e.liveHash]
+        if (seen != null) {
+            e.detectedAt = seen.detectedAt
+            e.reviewedHash = seen.reviewedHash
+            e.reviewedBy = seen.reviewedBy
+            e.reviewedAt = seen.reviewedAt
+        } else {
+            e.detectedAt = now()
+            result.newDrift.push(e)
+        }
+        result.drift.push(e)
+    }
+}
+return result

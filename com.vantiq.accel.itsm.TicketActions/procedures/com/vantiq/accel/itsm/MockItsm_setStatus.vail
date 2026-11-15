@@ -1,0 +1,54 @@
+// Changes a mock or emulated ticket's status, as someone working the ticket would: new, inProgress,
+// onHold, resolved, closed or cancelled. ticket is its ticketId or number. With notify true (the
+// default), the asset's own record of the ticket is refreshed at once, which publishes TicketChanged when
+// its status moved; with false, the change waits for the next sync, as a change in a real ITSM system
+// would. Returns {ticketId, number, system, status, previousStatus, ticket}, where ticket is the
+// refreshed Tickets view or null. Throws com.vantiq.accel.itsm.invalidRequest for an unknown ticket or
+// status.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.setStatus(
+    ticket String REQUIRED DESCRIPTION "The mock ticket's ticketId or number, for example MOCK-1A2B3C4D or INC0012345.",
+    status String REQUIRED DESCRIPTION "new, inProgress, onHold, resolved, closed or cancelled.",
+    notify Boolean DEFAULT true DESCRIPTION "true refreshes the asset's ticket now; false leaves it to the next sync."
+): Object
+
+var problems = []
+var wanted = ""
+if (ticket != null) {
+    wanted = ticket.trim()
+}
+var row = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE ticketId == wanted
+if (row == null) {
+    var byNumber = SELECT FROM com.vantiq.accel.itsm.MockTicket WITH LIMIT = 1 WHERE number == wanted ORDER BY createdAt DESC
+    if (byNumber.size() > 0) {
+        row = byNumber[0]
+    }
+}
+if (row == null) {
+    problems.push("No mock ticket has the id or number " + ticket + ".")
+}
+var chosen = null
+var asked = ""
+if (status != null) {
+    asked = status.trim().toLowerCase()
+}
+for (known in ["new", "inProgress", "onHold", "resolved", "closed", "cancelled"]) {
+    if (known.toLowerCase() == asked) {
+        chosen = known
+    }
+}
+if (chosen == null) {
+    problems.push("status must be new, inProgress, onHold, resolved, closed or cancelled, not " + status + ".")
+}
+if (problems.size() > 0) {
+    exception("com.vantiq.accel.itsm.invalidRequest", "setStatus failed: " + problems.join(" "), [])
+}
+var rowId = row.ticketId
+UPDATE com.vantiq.accel.itsm.MockTicket(status: chosen, updatedAt: now()) WHERE ticketId == rowId
+var refreshed = null
+if (notify != false && row.key != null) {
+    refreshed = Tickets.getTicket(row.key, true)
+}
+var result = {ticketId: row.ticketId, number: row.number, system: row.system, status: chosen, previousStatus: row.status, ticket: refreshed}
+return result

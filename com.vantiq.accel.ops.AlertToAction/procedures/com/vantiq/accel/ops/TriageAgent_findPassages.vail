@@ -1,0 +1,34 @@
+// Finds the manual passages for an alert in the EquipmentManuals index: one similarity search on the
+// equipment class and the condition, limited to entries whose metadata.assetClass matches, so one pump's
+// manual never answers for a compressor. An alert with no assetClass searches nothing, because any manual
+// in the index could otherwise answer it. A failed search returns no passages and the error: triage then
+// goes on from the readings alone instead of failing.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.findPassages(
+    alert Object REQUIRED DESCRIPTION "The validated alert: condition and, optionally, assetClass.",
+    cfg Object REQUIRED DESCRIPTION "TriageAgent.settings()."
+): Object
+
+var query = null
+var passages = []
+var searchError = null
+if (alert.assetClass != null) {
+    // temperatureHigh becomes "temperature high", which embeds closer to the manual's wording.
+    query = alert.assetClass + " " + alert.condition.replace(regExp("([a-z0-9])([A-Z])"), "$1 $2").toLowerCase() + ": causes, checks and actions"
+    try {
+        var found = io.vantiq.ai.SemanticSearch.similaritySearch(indexName: cfg.indexName, query: query, minSimilarity: cfg.minSimilarity, metadataFilter: {assetClass: alert.assetClass}, limit: cfg.maxPassages)
+        for (hit in found) {
+            var content = "" + hit.content
+            if (content.length() > cfg.maxPassageChars) {
+                content = content.substring(0, cfg.maxPassageChars)
+            }
+            passages.push({content: content, score: Math.round(hit.score * 1000) / 1000.0})
+        }
+    } catch (searchFailure) {
+        searchError = TriageAgent.errorSummary("search", searchFailure)
+        log.warn("TriageAgent: the manual search failed, so triage goes on without passages: {}", [searchFailure.code])
+    }
+}
+var result = {passages: passages, query: query, error: searchError}
+return result

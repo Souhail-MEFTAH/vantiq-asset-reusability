@@ -1,0 +1,89 @@
+// Triages an equipment alert: finds the relevant passages of the equipment's manual and proposes a
+// diagnosis, a recommended action and a severity. Dispatch to this skill when a message asks what is
+// wrong with an asset, why an alarm or alert fired, or what a technician should do about an equipment
+// alert. Input: the alert as an Object {assetId, assetClass, assetName, condition (for example
+// temperatureHigh), readings, limits, statusText}. Returns: an Object {severity 1 to 5, stopCriterionMet,
+// stopCrossed, stopReasons, diagnosis, recommendedAction, limitCheck, category, confidence, manualRefs,
+// injectionSuspected, injectionFlaggedBy, injectionNote, fallback, error, dataRemoved, fields, note,
+// passages, model, llmCalls}. It proposes only and takes no action; approvals and tickets stay with
+// Alert-to-Action. The operator note is screened by PII Redaction and Safety Screen before the model
+// sees it; note.text is the redacted note when the screen passed it. Readings and limits reach the model
+// only as numbers under identifier keys, and detectedBy only as a plain label: anything else is left out,
+// listed in dataRemoved and flagged as a possible injection, because these fields have no reason to carry
+// text. Labels an outside system chose are screened too, and fields holds the values to use from there
+// on. Stop criteria the code can decide, from the limits and the note, don't wait for the model. When the
+// model can't be reached or answers nothing usable, the result is a fallback that asks for a manual
+// diagnosis, so an alert is never lost to a model failure. Throws com.vantiq.accel.ops.invalidRequest for
+// a malformed alert.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.triageAlert(
+    alert Object REQUIRED DESCRIPTION "The alert: assetId and condition are required; assetClass picks the manual and the stop criteria, and without it neither is used; readings, limits, assetName and statusText (an operator or controller note, treated as untrusted) are optional.",
+    contextId String DESCRIPTION "Correlation id for the screening audit record: the A2A contextId, or the incident id when the incident loop calls the skill. Read from the current A2A task when left out.",
+    taskId String DESCRIPTION "The A2A taskId, if any. Read from the current A2A task when left out."
+): Object
+
+var checked = TriageAgent.checkFields(alert)
+if (checked.errors.size() > 0) {
+    exception("com.vantiq.accel.ops.invalidRequest", "triageAlert failed: " + checked.errors.join(" "), [])
+}
+var ctx = contextId
+var tid = taskId
+if (ctx == null || tid == null) {
+    // getCurrentTask() works in the agent's own service, and throws outside an A2A task.
+    try {
+        var task = io.vantiq.ai.Agent.getCurrentTask()
+        if (ctx == null) {
+            ctx = task.contextId
+        }
+        if (tid == null) {
+            tid = task.id
+        }
+    } catch (noTask) {
+        log.debug("TriageAgent.triageAlert called outside an A2A task")
+    }
+}
+var cfg = TriageAgent.settings()
+var removed = checked.removed
+var labels = TriageAgent.screenLabels(checked.subject, ctx, tid, cfg.screenTopics)
+var subject = labels.subject
+if (labels.injection) {
+    removed.push("labels")
+}
+var flagged = TriageAgent.noteFlags(alert.statusText)
+var noteKinds = flagged.kinds
+var note = TriageAgent.screenNote(alert.statusText, ctx, tid, cfg.maxNoteChars, cfg.screenTopics)
+var stops = TriageAgent.stopCheck(subject, alert.statusText, !note.injection && noteKinds.size() == 0)
+subject.limits = stops.limits
+var search = TriageAgent.findPassages(subject, cfg)
+var prompt = TriageAgent.buildPrompt(subject, note, search.passages, stops)
+var raw = null
+var failure = null
+var llmCalls = note.llmCalls + labels.llmCalls + 1
+try {
+    raw = TriageAgent.triageFlow(input: prompt, config: {temperature: 0})
+} catch (modelError) {
+    failure = TriageAgent.errorSummary("model", modelError)
+    log.warn("TriageAgent: the triage model call failed, so the alert gets a fallback triage: {}", [modelError.code])
+}
+var result = TriageAgent.finishTriage(raw, failure, search.passages, note, noteKinds, cfg.maxAnswerChars, stops, removed)
+var dataRemoved = removed
+for (name in labels.dropped) {
+    dataRemoved.push(name)
+}
+if (checked.dropped > 0) {
+    dataRemoved.push(checked.dropped + " values over the limit of 20")
+}
+result.dataRemoved = dataRemoved
+result.fields = {condition: subject.condition, detectedBy: subject.detectedBy, readings: subject.readings, limits: subject.limits}
+result.note = {provided: note.provided, used: note.used, text: note.text, allowed: note.allowed, categories: note.categories, blockedBy: note.blockedBy, pii: note.pii, error: note.error}
+var scores = []
+for (passage in search.passages) {
+    scores.push(passage.score)
+}
+result.passages = {count: search.passages.size(), scores: scores, error: search.error}
+result.model = cfg.llm
+result.llmCalls = llmCalls
+result.contextId = ctx
+result.taskId = tid
+return result

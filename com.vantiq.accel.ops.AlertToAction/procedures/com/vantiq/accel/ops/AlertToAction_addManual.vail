@@ -1,0 +1,32 @@
+// Adds an equipment manual or SOP, stored as a Vantiq document, to the EquipmentManuals index for one
+// equipment class. The triage agent only searches entries whose assetClass matches the asset's, so tag
+// each manual with the class used in MonitoredAsset.assetClass. Adding the same document again replaces
+// its entry. Entries load in the background, usually within seconds; their status is in
+// ArsSemanticIndexEntry. Throws com.vantiq.accel.ops.invalidRequest or notFound.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.addManual(
+    documentName String REQUIRED DESCRIPTION "The document's name, for example manuals/cp-400.pdf. PDF, Markdown and text work.",
+    assetClass String REQUIRED DESCRIPTION "The equipment class it covers, matching MonitoredAsset.assetClass, for example centrifugal-pump."
+): Object
+
+var docName = ""
+if (documentName != null) {
+    docName = documentName.trim()
+}
+var cls = ""
+if (assetClass != null) {
+    cls = assetClass.trim()
+}
+if (docName == "" || !cls.matches(regExp("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"))) {
+    exception("com.vantiq.accel.ops.invalidRequest", "addManual failed: documentName is required, and assetClass must be 1 to 64 letters, digits, dots, dashes or underscores.", [])
+}
+var document = SELECT ONE FROM system.documents WHERE name == docName
+if (document == null) {
+    exception("com.vantiq.accel.ops.notFound", "addManual failed: there is no document named " + docName + ". Upload it first (Add > Document in the IDE).", [])
+}
+var entryId = "manual-" + docName.replace(regExp("[^A-Za-z0-9_-]"), "-")
+var entry = {id: entryId, resource: "/documents/" + docName, metadata: {assetClass: cls, document: docName}}
+ResourceAPI.executeOp({op: "addEntries", resourceName: "system.semanticindexes", resourceId: "com.vantiq.accel.ops.EquipmentManuals", object: [entry]})
+var result = {indexName: "com.vantiq.accel.ops.EquipmentManuals", entryId: entryId, documentName: docName, assetClass: cls, note: "The entry loads in the background, usually within seconds. Its status is in ArsSemanticIndexEntry."}
+return result

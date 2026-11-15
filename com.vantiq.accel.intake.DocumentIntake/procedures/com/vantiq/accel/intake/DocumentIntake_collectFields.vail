@@ -1,0 +1,64 @@
+// Turns the structured-output entries from extractFields ({field, value, confidence, note,
+// instructionsFound}) into {data, confidence, notes, errors, unknown, instructionsFound}. Values of object
+// and array properties arrive as JSON text and are parsed; other values stay text for validateNode to
+// convert. An empty value or "null" means not printed. JSON text that can't be parsed becomes a
+// validation error (the text is kept in the error), and entries naming properties that aren't in the
+// schema are listed in unknown. instructionsFound is true when any entry reports instructions in the
+// document.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.collectFields(entries Any, schemaInfo Object): Object
+
+var props = schemaInfo.jsonSchema.properties
+var result = {data: {}, confidence: {}, notes: {}, errors: [], unknown: [], instructionsFound: false}
+var list = []
+if (entries != null) {
+    if (typeOf(entries) == "List") {
+        list = entries
+    }
+}
+for (entry in list) {
+    var name = null
+    if (typeOf(entry) == "Object") {
+        if (entry.field != null) {
+            name = ("" + entry.field).trim()
+        }
+        if (("" + entry.instructionsFound).toLowerCase() == "true") {
+            result.instructionsFound = true
+        }
+    }
+    if (name != null) {
+        if (!props.has(name)) {
+            result.unknown.push(name)
+        } else {
+            var prop = props[name]
+            var value = null
+            if (entry.value != null) {
+                var text = ("" + entry.value).trim()
+                var blank = text.length() == 0 || text.toLowerCase() == "null"
+                if (!blank) {
+                    if (prop.type == "object" || prop.type == "array") {
+                        try {
+                            value = parse(text)
+                        } catch (notJson) {
+                            result.errors.push({field: name, message: "Expected the JSON text of an " + prop.type + ".", value: text})
+                        }
+                    } else {
+                        value = text
+                    }
+                }
+            }
+            result.data[name] = value
+            var reportedKind = typeOf(entry.confidence)
+            if (reportedKind == "Integer" || reportedKind == "Real" || reportedKind == "Decimal") {
+                result.confidence[name] = Math.min(Math.max(toReal(entry.confidence), 0.0), 1.0)
+            }
+            if (entry.note != null) {
+                if (("" + entry.note).trim().length() > 0) {
+                    result.notes[name] = ("" + entry.note).trim()
+                }
+            }
+        }
+    }
+}
+return result

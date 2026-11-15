@@ -1,0 +1,23 @@
+// Handles the RequestApproval service event: asks the designated approver through requestApproval. When
+// the event came from Event.request with waitForDecision true (askApprover does this), it waits for the
+// decision and replies with the approval summary. A plain PUBLISH to the event gets no reply; listen to
+// ApprovalDecided for the outcome. Errors are replied as {status: "error", error}.
+package com.vantiq.accel.notify.Hub
+
+RULE RequestApproval
+WHEN EVENT OCCURS ON "/services/com.vantiq.accel.notify.Hub/RequestApproval" AS requestEvent
+
+var ask = requestEvent.value
+var outcome = null
+try {
+    var created = com.vantiq.accel.notify.Hub.requestApproval(ask.channel, ask.approver, ask.question, ask.target, ask.options, ask.context, ask.timeoutSeconds, ask.requestId)
+    outcome = created
+    if (ask.waitForDecision == true) {
+        if (created.status == "pending") {
+            outcome = com.vantiq.accel.notify.Hub.awaitApproval(created.approvalId, ask.timeoutSeconds)
+        }
+    }
+} catch (requestError) {
+    outcome = {status: "error", error: {code: requestError.code, message: requestError.message}}
+}
+Event.reply(outcome)

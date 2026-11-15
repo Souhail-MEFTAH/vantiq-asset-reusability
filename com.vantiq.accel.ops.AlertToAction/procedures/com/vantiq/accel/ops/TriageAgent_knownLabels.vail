@@ -1,0 +1,16 @@
+// The labels this asset's own detectors and asset model use. Anything else comes from an outside system,
+// so TriageAgent.screenLabels screens it before it reaches the model or the approver. Returns
+// {conditions, detectors, readings, limits}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.knownLabels(): Object
+
+var readings = ["temperature", "temperatureRise", "vibration", "pressure", "flowRate"]
+var limits = ["dwellSeconds", "temperatureRiseMinutes"]
+for (name in readings) {
+    limits.push(name + "Max")
+    limits.push(name + "Min")
+    limits.push(name + "Stop")
+}
+var result = {conditions: ["temperatureHigh", "temperatureRising", "vibrationHigh"], detectors: ["dwell", "threshold"], readings: readings, limits: limits}
+return result

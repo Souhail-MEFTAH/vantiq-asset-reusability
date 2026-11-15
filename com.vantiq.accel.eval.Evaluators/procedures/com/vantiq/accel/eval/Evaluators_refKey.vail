@@ -1,0 +1,11 @@
+// Returns the key of a reference text in the References index: 32 letters and digits from its SHA-256
+// hash, so the same text always maps to the same entry.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.refKey(text String DESCRIPTION "The reference text."): String
+
+var hash = Hash.sha256("" + text)
+var encoded = Encode.base64(hash)
+var digest = encoded.replace(regExp("[^A-Za-z0-9]"), "")
+var key = "ref_" + digest.substring(0, 32)
+return key

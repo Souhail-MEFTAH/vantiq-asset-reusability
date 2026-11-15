@@ -1,0 +1,45 @@
+// Asks for the approval that gates the ticket, through Reliable outbound delivery: level 1 goes to the
+// asset's approver (or the approver setting), level 2 to the escalation approver. The approval's context
+// carries ticketKey, which the ITSM asset checks before it raises the ticket, and the incident and
+// collaboration ids, which bring the decision back to this incident. The level 1 approval lives five
+// minutes longer than the escalation delay, so the native Escalate task always acts first. requestId
+// makes a repeated request return the pending approval instead of asking twice. Throws
+// com.vantiq.accel.ops.notConfigured when there is no approver, and whatever the hub throws.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.requestDecision(
+    incident Object REQUIRED DESCRIPTION "The incident, with summary and ticketKey set.",
+    level Integer REQUIRED DESCRIPTION "1 for the first approver, 2 after escalation.",
+    cfg Object REQUIRED DESCRIPTION "AlertToAction.settings()."
+): Object
+
+var approver = cfg.escalationApprover
+var timeoutSeconds = cfg.escalateAfterSeconds
+var question = "Escalated after " + cfg.escalateAfterSeconds + " seconds without a decision. Approve a maintenance ticket for incident " + incident.incidentId + "?"
+if (level == 1) {
+    approver = cfg.approver
+    var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
+    // Demo mode always uses its example.com approver (AlertToAction.settings).
+    if (!cfg.demoMode && asset != null && asset.approver != null && asset.approver.trim() != "") {
+        approver = asset.approver.trim()
+    }
+    timeoutSeconds = cfg.escalateAfterSeconds + 300
+    question = "Approve a maintenance ticket for incident " + incident.incidentId + "?"
+}
+if (approver == "") {
+    exception("com.vantiq.accel.ops.notConfigured", "No approver is set for level " + level + ": set the approver setting or MonitoredAsset.approver, and escalationApprover for escalation.", [])
+}
+var context = {
+    source: "com.vantiq.accel.ops.AlertToAction",
+    incidentId: incident.incidentId,
+    collaborationId: incident.collaborationId,
+    assetId: incident.assetId,
+    ticketKey: incident.ticketKey,
+    level: level
+}
+var target = null
+if (cfg.approvalTarget != "") {
+    target = cfg.approvalTarget
+}
+var approval = com.vantiq.accel.notify.Hub.requestApproval(channel: cfg.approvalChannel, approver: approver, question: question + "\n\n" + incident.summary, target: target, context: context, timeoutSeconds: timeoutSeconds, requestId: incident.incidentId + ":" + level)
+return approval

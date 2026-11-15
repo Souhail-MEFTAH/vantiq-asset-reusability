@@ -1,0 +1,82 @@
+{
+  "name": "com.vantiq.accel.guardrails.ScreenText",
+  "isComponent": true,
+  "description": "Guardrails screening step for GenAI flows. Input: String, the text to screen. Calls com.vantiq.accel.guardrails.Guardrails.screenInput or screenOutput (configuration direction). Output with gate true (the default): String, the redacted text when it is allowed; a blocked text fails the flow with com.vantiq.accel.guardrails.blocked and the reasons. Output with gate false: Object, the full screening result {allowed, categories, reasons, redactedText, ...} for a Branch task. Configuration: direction (input or output, default input), gate (Boolean, default true), allowedTopics (String, optional topic scope for this step; empty uses the assembly setting).",
+  "initialConfigurationProperties": {
+    "direction": {
+      "type": "Enum",
+      "enumValues": [
+        "input",
+        "output"
+      ],
+      "required": false,
+      "default": "input",
+      "description": "input screens a user message (screenInput); output screens an LLM response (screenOutput)."
+    },
+    "gate": {
+      "type": "Boolean",
+      "required": false,
+      "default": true,
+      "description": "When true, the step passes on the redacted text and fails the flow with com.vantiq.accel.guardrails.blocked when the text is blocked. When false, it passes on the screening result Object."
+    },
+    "allowedTopics": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Optional description of the topics this step allows, for example 'Acme IT support'. Empty uses the allowedTopics setting of the Guardrails assembly."
+    }
+  },
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Screen"
+      ]
+    },
+    "Screen": {
+      "component": "io.vantiq.ai.components.Procedure",
+      "configuration": {
+        "procedure": {
+          "type": "Expression",
+          "value": {
+            "language": "VAIL",
+            "code": "${direction} == \"output\" ? \"com.vantiq.accel.guardrails.Guardrails.screenOutput\" : \"com.vantiq.accel.guardrails.Guardrails.screenInput\""
+          }
+        },
+        "parameters": {
+          "language": "VAIL",
+          "code": "var ctx = {}\nvar topics = ${allowedTopics}\nif (topics != null) {\n    if (topics.trim().length() > 0) {\n        ctx.allowedTopics = topics\n    }\n}\nreturn {text: \"\" + input, context: ctx}"
+        }
+      },
+      "inputType": {
+        "type": "String"
+      },
+      "outputType": {
+        "type": "Object"
+      },
+      "children": [
+        "Gate"
+      ]
+    },
+    "Gate": {
+      "component": "io.vantiq.ai.components.CodeBlock",
+      "configuration": {
+        "codeBlock": {
+          "language": "python",
+          "code": "out = input\nif ${gate}:\n    if input.get('allowed') is not True:\n        # Braces in an error message are read as format placeholders, so replace them.\n        why = ' '.join(input.get('reasons') or []).replace(chr(123), '(').replace(chr(125), ')')\n        blocked_by = ', '.join(input.get('blockedBy') or [])\n        raise Exception('com.vantiq.accel.guardrails.blocked: Guardrails blocked the text (' + blocked_by + '): ' + why)\n    out = input.get('redactedText')\nreturn out"
+        }
+      },
+      "inputType": {
+        "type": "Object"
+      },
+      "outputType": {
+        "type": "Any"
+      },
+      "children": []
+    }
+  },
+  "isPrivate": false,
+  "disableTracing": false,
+  "ars_relationships": []
+}

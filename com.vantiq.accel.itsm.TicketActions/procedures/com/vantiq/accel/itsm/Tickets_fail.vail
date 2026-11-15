@@ -1,0 +1,18 @@
+// Throws a failure as com.vantiq.accel.itsm.<code>. A targetError message starts with [retryable] or
+// [not retryable], so a caller that catches the exception can tell which without parsing the rest. The
+// params stay empty: with params, MessageFormat would mangle quotes and braces in a target's own text.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.fail(
+    failure Object REQUIRED DESCRIPTION "{code, message, retryable}."
+)
+
+var message = failure.message
+if (failure.code == "targetError") {
+    if (failure.retryable == true) {
+        message = "[retryable] " + message
+    } else {
+        message = "[not retryable] " + message
+    }
+}
+exception("com.vantiq.accel.itsm." + failure.code, message, [])

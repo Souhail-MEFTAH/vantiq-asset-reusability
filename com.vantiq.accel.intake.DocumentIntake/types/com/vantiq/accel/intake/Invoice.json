@@ -1,0 +1,56 @@
+{
+  "name": "com.vantiq.accel.intake.Invoice",
+  "role": "schema",
+  "properties": {
+    "invoiceNumber": {
+      "type": "String",
+      "required": true,
+      "description": "Invoice number or ID as printed."
+    },
+    "vendorName": {
+      "type": "String",
+      "required": true,
+      "description": "Company that issued the invoice."
+    },
+    "customerName": {
+      "type": "String",
+      "description": "Customer the invoice is billed to."
+    },
+    "invoiceDate": {
+      "type": "DateTime",
+      "required": true,
+      "description": "Date the invoice was issued."
+    },
+    "dueDate": {
+      "type": "DateTime",
+      "description": "Payment due date, only if printed."
+    },
+    "purchaseOrder": {
+      "type": "String",
+      "description": "Purchase order (PO) reference, if printed."
+    },
+    "currency": {
+      "type": "String",
+      "description": "ISO 4217 currency code, for example USD or EUR."
+    },
+    "subtotal": {
+      "type": "Real",
+      "description": "Total before tax, only if printed as a subtotal."
+    },
+    "tax": {
+      "type": "Real",
+      "description": "Total sales tax or VAT, only if a tax line is printed. Shipping and other fees are not tax."
+    },
+    "total": {
+      "type": "Real",
+      "required": true,
+      "description": "Total amount due, including tax."
+    },
+    "lineItems": {
+      "type": "com.vantiq.accel.intake.InvoiceLine",
+      "multi": true,
+      "description": "One entry per invoice line."
+    }
+  },
+  "ars_relationships": []
+}

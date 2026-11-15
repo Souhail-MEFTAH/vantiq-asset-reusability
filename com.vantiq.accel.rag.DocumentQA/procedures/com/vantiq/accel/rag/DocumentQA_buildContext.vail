@@ -1,0 +1,80 @@
+// Numbers retrieved passages by source and builds the context text for the answer prompt plus the
+// citation list. Passages from the same source share one number, so a citation such as [2] maps to
+// the source whose n is 2. Each source keeps its best score and the start of its best passage, and
+// returns only the metadata the caller supplied at ingest, not the parser metadata on each passage.
+package com.vantiq.accel.rag
+
+PRIVATE STATELESS PROCEDURE DocumentQA.buildContext(
+    chunks Object ARRAY REQUIRED DESCRIPTION "Passages from retrieve: {content, metadata, score}."
+): Object
+
+var reserved = ["sourceId", "title", "sourceKind", "location", "ingestedAt", "metadataKeys", "id", "indexKey", "uri", "fileName"]
+var parserKeys = ["languages", "filetype", "filename", "category", "category_depth", "element_id", "parent_id", "page_number", "last_modified", "file_directory", "links", "link_texts", "link_urls", "emphasized_text_contents", "emphasized_text_tags", "text_as_html", "orig_elements", "coordinates", "_id", "_collection_name"]
+var sources = []
+var numberById = {}
+var blocks = []
+
+for (c in chunks) {
+    var md = c.metadata
+    if (md == null) {
+        md = {}
+    }
+    var sid = md.sourceId
+    if (sid == null) {
+        sid = md.id
+    }
+    if (sid == null) {
+        sid = "unknown"
+    }
+    var title = md.title
+    if (title == null) {
+        title = sid
+    }
+    var content = c.content
+    if (content == null) {
+        content = ""
+    }
+    var snippet = content
+    if (content.length() > 300) {
+        snippet = content.substring(0, 300) + "..."
+    }
+
+    var n = numberById[sid]
+    if (n == null) {
+        n = sources.size() + 1
+        numberById[sid] = n
+        var extra = {}
+        if (md.metadataKeys != null) {
+            for (key in md.metadataKeys) {
+                if (md.has(key)) {
+                    extra[key] = md[key]
+                }
+            }
+        } else {
+            // An entry added outside DocumentQA: drop the service's keys and the parser metadata.
+            extra = Object.clone(md)
+            for (key in reserved) {
+                extra.deleteKey(key)
+            }
+            for (key in parserKeys) {
+                extra.deleteKey(key)
+            }
+        }
+        sources.push({n: n, sourceId: sid, title: title, kind: md.sourceKind, location: md.location, score: c.score, snippet: snippet, metadata: extra})
+    } else {
+        var known = sources[n - 1]
+        if (c.score != null) {
+            if (known.score == null) {
+                known.score = c.score
+                known.snippet = snippet
+            } else if (c.score > known.score) {
+                known.score = c.score
+                known.snippet = snippet
+            }
+        }
+    }
+    blocks.push("[" + n + "] " + title + "\n" + content)
+}
+
+var result = {contextText: blocks.join("\n\n"), sources: sources}
+return result

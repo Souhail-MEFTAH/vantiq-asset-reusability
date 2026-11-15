@@ -1,0 +1,203 @@
+{
+    "name": "com.vantiq.accel.guardrails.Guardrails",
+    "type": "dev",
+    "isAssembly": true,
+    "options": {
+        "description": "**PII Redaction and Safety Screen** (formerly Guardrails): redacts personal data with checksum-validated patterns before any LLM call, and screens text with a policy set at install, on top of Vantiq's Categorize GenAI component. The interface service `com.vantiq.accel.guardrails.Guardrails` screens user input for jailbreaks, prompt injection, toxic content, off-topic requests and personal data (`screenInput`), screens LLM output for toxic content, leaked prompts or credentials and personal data (`screenOutput`), wraps an LLM call with both checks (`guardedPrompt`), measures precision on a test suite (`evaluate`, planned to move to the AI evaluators asset) and reports `healthCheck()`. Each screening decision is written as a native `audits` record tagged with the A2A contextId and taskId (`auditRecords`: tagged, all or off). Engines: categorize (one LLM call through the Categorize component) and patterns (personal-data patterns only, no LLM call). Flow authors get the GenAI component `com.vantiq.accel.guardrails.ScreenText`. Uses the AI Foundation LLMs, declared as a dependent assembly. Optional settings: `engine`, `allowedTopics`, `blockedCategories`, `piiAction`, `confidenceThreshold`, `failOpen`, `blockedMessage`, `auditRecords`. See `com/vantiq/accel/guardrails/Guardrails/README.md`. Version 0.2.3.",
+        "layoutStyle": "flex"
+    },
+    "resources": [
+        {
+            "resourceReference": "/services/com.vantiq.accel.guardrails.Guardrails"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.screenInput"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.screenOutput"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.guardedPrompt"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.evaluate"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.healthCheck"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.settings"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.screen"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.writeAudit"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.detectPii"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.findAll"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.classify"
+        },
+        {
+            "resourceReference": "/procedures/com.vantiq.accel.guardrails.Guardrails.defaultCases"
+        },
+        {
+            "resourceReference": "/system.genaiflows/com.vantiq.accel.guardrails.Guardrails:classifyInput"
+        },
+        {
+            "resourceReference": "/system.genaiflows/com.vantiq.accel.guardrails.Guardrails:classifyOutput"
+        },
+        {
+            "resourceReference": "/system.genaiflows/com.vantiq.accel.guardrails.ScreenText"
+        },
+        {
+            "resourceReference": "/documents/com/vantiq/accel/guardrails/Guardrails/README.md"
+        }
+    ],
+    "visibleResources": [
+        {
+            "resourceReference": "/services/com.vantiq.accel.guardrails.Guardrails",
+            "description": "Interface: screenInput, screenOutput, guardedPrompt, evaluate, healthCheck."
+        },
+        {
+            "resourceReference": "/system.genaiflows/com.vantiq.accel.guardrails.ScreenText",
+            "description": "GenAI component: a screening step for GenAI flows (input or output, gate or result)."
+        },
+        {
+            "resourceReference": "/documents/com/vantiq/accel/guardrails/Guardrails/README.md",
+            "description": "What PII Redaction and Safety Screen does, its configuration, recipes for Vantiq's native answerQuestion and agents, and how to verify it."
+        }
+    ],
+    "configurationProperties": {
+        "engine": {
+            "type": "String",
+            "required": false,
+            "default": "categorize",
+            "description": "Classifier engine: categorize (one LLM call per check through Vantiq's Categorize GenAI component) or patterns (personal-data patterns only, no LLM call). Personal-data patterns run with both. The nemo engine was removed in 0.2.0; an install that still sets nemo runs categorize and reports a warning."
+        },
+        "allowedTopics": {
+            "type": "String",
+            "required": false,
+            "default": "",
+            "description": "What your assistant is for, in plain words, for example 'Acme IT support: laptops, accounts, VPN, email'. When set, the categorize engine flags requests and answers outside it as off_topic. Empty means nothing is off-topic."
+        },
+        "blockedCategories": {
+            "type": "String",
+            "multi": true,
+            "required": false,
+            "default": [
+                "jailbreak",
+                "prompt_injection",
+                "toxic",
+                "off_topic",
+                "leak"
+            ],
+            "description": "Detected categories that block the text: jailbreak, prompt_injection, toxic, off_topic and leak (outputs). Other detected categories are reported but don't block. Personal data is governed by piiAction."
+        },
+        "piiAction": {
+            "type": "String",
+            "required": false,
+            "default": "redact",
+            "description": "redact replaces personal data with placeholders such as [EMAIL] in redactedText and still allows the text; block blocks any text containing personal data. Personal data is always removed before the text goes to the classifier LLM."
+        },
+        "confidenceThreshold": {
+            "type": "Real",
+            "required": false,
+            "default": 0.5,
+            "description": "Minimum confidence, from 0.05 to 1, for a categorize category to count. Raise it to reduce false positives, lower it to catch more."
+        },
+        "failOpen": {
+            "type": "Boolean",
+            "required": false,
+            "default": false,
+            "description": "When the classifier LLM fails (missing key, provider outage): false blocks the text with category engine_error, true lets it through and still reports the error."
+        },
+        "blockedMessage": {
+            "type": "String",
+            "required": false,
+            "default": "Sorry, I can't help with that request.",
+            "description": "The answer guardedPrompt returns when the prompt or the answer is blocked."
+        },
+        "auditRecords": {
+            "type": "String",
+            "required": false,
+            "default": "tagged",
+            "description": "Native audit records for screening decisions: tagged writes one when the A2A contextId is known (passed or read from the current task), all also writes untagged records with null ids, off writes none. Records hold decisions, categories and counts, never the screened text."
+        }
+    },
+    "configurationMappings": {
+        "engine": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "engine"
+            }
+        ],
+        "allowedTopics": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "allowedTopics"
+            }
+        ],
+        "blockedCategories": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "blockedCategories"
+            }
+        ],
+        "piiAction": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "piiAction"
+            }
+        ],
+        "confidenceThreshold": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "confidenceThreshold"
+            }
+        ],
+        "failOpen": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "failOpen"
+            }
+        ],
+        "blockedMessage": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "blockedMessage"
+            }
+        ],
+        "auditRecords": [
+            {
+                "resource": "procedures",
+                "resourceId": "com.vantiq.accel.guardrails.Guardrails.settings",
+                "property": "auditRecords"
+            }
+        ]
+    },
+    "dependentAssemblies": [
+        {
+            "name": "com.vantiq.accel.ai.Foundation",
+            "catalog": "AssetReusability_Catalog"
+        }
+    ],
+    "ars_properties": {
+        "importedProject": true,
+        "accelVersion": "0.2.3",
+        "tags": "#accelerator\n#ai\n#pii-redaction\n#safety\n#pii\n#prompt-injection\n#genai-component"
+    },
+    "ars_relationships": []
+}

@@ -1,0 +1,45 @@
+// Records an approval's use for a claim: one ApprovalUse row under the approval's id and one under its
+// fingerprint (key and decision time), each under the unique index on approvalId. So neither another
+// spelling of the approval nor a source that hands back a different id for it can use it twice. A
+// reserved approval (its create failed with an unknown outcome) drops its unknown-outcome records first,
+// so a retry of the same key can use it; two such retries at once still meet on the index. Returns false
+// when another raise used the approval; any other store failure is rethrown. With no approval
+// (requireApproval off) there is nothing to record.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.useApproval(
+    approval Object DESCRIPTION "The verified approval from verifyApproval, or null.",
+    key String REQUIRED DESCRIPTION "The ticket key.",
+    row Object REQUIRED DESCRIPTION "The claim this raise holds."
+): Boolean
+
+var usable = true
+if (approval != null) {
+    var ids = approval.useIds
+    var wantedKey = key
+    if (approval.reserved) {
+        DELETE com.vantiq.accel.itsm.ApprovalUse WHERE approvalId in ids AND outcome == "unknown" AND key == wantedKey
+    }
+    var inserted = []
+    for (useId in ids) {
+        if (usable) {
+            try {
+                INSERT com.vantiq.accel.itsm.ApprovalUse(approvalId: useId, key: key, ticketRef: row.ticketRef, usedBy: Context.username(), usedAt: now())
+                inserted.push(useId)
+            } catch (useError) {
+                var existing = SELECT ONE approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId == useId
+                if (existing == null) {
+                    // Not the unique index: the store itself failed.
+                    rethrow(useError)
+                }
+                usable = false
+            }
+        }
+    }
+    if (!usable && inserted.size() > 0) {
+        var mine = inserted
+        var ref = row.ticketRef
+        DELETE com.vantiq.accel.itsm.ApprovalUse WHERE approvalId in mine AND ticketRef == ref
+    }
+}
+return usable

@@ -1,0 +1,41 @@
+// Reads one ticket from its target and records the result through applyRemote, which publishes
+// TicketChanged when the status moved. A ticket that doesn't belong to the configuration (another
+// target, mode or instance, or retired) isn't read, because its id means nothing there. A failed read
+// keeps the ticket as it was, with the reason in syncError: a ticket the target no longer shows isn't
+// closed on that evidence, since ServiceNow and Jira also answer 404 when access to it was lost.
+// Returns {row, failure}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.refresh(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    row Object REQUIRED DESCRIPTION "A ticket row with a ticketId.",
+    via String REQUIRED DESCRIPTION "getTicket, sync or MockItsm, for the history."
+): Object
+
+var problem = null
+var failure = null
+var latest = row
+if (!Tickets.belongs(row, cfg)) {
+    problem = "Raised under " + row.targetRef + ", but the configuration is now " + cfg.targetRef + ", so it isn't synced."
+} else {
+    var read = Tickets.callAdapter(cfg, "get", {ticketId: row.ticketId})
+    if (read.failure != null) {
+        failure = read.failure
+        problem = read.failure.message
+    } else {
+        var applied = Tickets.applyRemote(row, read.value, via, null)
+        if (applied.row != null) {
+            latest = applied.row
+        }
+    }
+}
+if (problem != null) {
+    var ref = row.ticketRef
+    UPDATE com.vantiq.accel.itsm.Ticket(syncError: problem, lastSyncedAt: now()) WHERE ticketRef == ref
+    var stored = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == ref
+    if (stored != null) {
+        latest = stored
+    }
+}
+var result = {row: latest, failure: failure}
+return result

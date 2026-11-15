@@ -1,0 +1,29 @@
+// Makes sure a reference text is embedded in the References index, keyed by its hash, and returns
+// {refKey, status, added}. A new entry is added and loads in the background (status loading), usually
+// within a few seconds; an existing one is left alone. Costs one embedding call when the text is new.
+package com.vantiq.accel.eval
+import type ArsSemanticIndexEntry
+
+PRIVATE STATELESS PROCEDURE Evaluators.addReference(text String DESCRIPTION "The reference text to embed."): Object
+
+var cfg = Evaluators.settings()
+var key = Evaluators.refKey(text)
+var row = SELECT ONE id, status FROM ArsSemanticIndexEntry WHERE indexName == cfg.referenceIndex AND id == key
+var added = false
+var status = null
+if (row != null) {
+    status = row.status
+}
+if (row == null || status == "failed") {
+    var entry = {id: key, content: text, contentType: "text/plain", metadata: {refKey: key}}
+    var saved = ResourceAPI.executeOp({op: "addEntries", resourceName: "system.semanticindexes", resourceId: cfg.referenceIndex, object: [entry]})
+    added = true
+    status = "loading"
+    if (saved != null) {
+        if (saved.size() > 0) {
+            status = saved[0].status
+        }
+    }
+}
+var result = {refKey: key, status: status, added: added}
+return result

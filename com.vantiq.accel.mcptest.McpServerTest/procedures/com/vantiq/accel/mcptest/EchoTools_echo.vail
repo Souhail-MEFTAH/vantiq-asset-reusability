@@ -1,0 +1,8 @@
+// Echoes the supplied message back with the namespace that handled the call and a timestamp.
+// Use it to confirm an MCP client can reach this server.
+package com.vantiq.accel.mcptest
+
+STATELESS PROCEDURE EchoTools.echo(message String REQUIRED DESCRIPTION "Text to echo back."): Object
+
+var result = {echo: message, namespace: Context.namespace(), at: now()}
+return result

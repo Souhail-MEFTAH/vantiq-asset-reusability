@@ -1,0 +1,118 @@
+// Opens the incident for a new collaboration: records it, has the triage agent propose a diagnosis,
+// screens the summary, binds a ticket key and asks the approver. Every path ends in a recorded status:
+// awaitingApproval when the request is out, failed when a step can't complete, with the step and the
+// error code. A model outage doesn't fail the incident (triage falls back to a manual diagnosis), but a
+// summary that can't be screened does, so nothing unscreened leaves. In demo mode the incident fails
+// unless every dependency is offline. The incident keeps only numbers as readings and limits on every
+// path, because Telemetry doesn't pass the Alert event's check, and the asset model's limits win over
+// what an alert reports. Returns what the incident loop needs next: {incidentId, collaborationId, status,
+// closeAs (null or failed), escalateAfterMs}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.openIncident(
+    alert Object REQUIRED DESCRIPTION "The Alert that opened the collaboration.",
+    collaborationId String REQUIRED DESCRIPTION "The collaboration EstablishCollaboration created for the asset."
+): Object
+
+var cfg = AlertToAction.settings()
+var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == alert.assetId
+var trusted = AlertToAction.trustedLimits(alert, asset)
+var checked = com.vantiq.accel.ops.TriageAgent.checkFields({assetId: alert.assetId, condition: alert.condition, readings: alert.readings, limits: trusted.limits})
+var at = now()
+var record = {
+    incidentId: "INC-" + uuid().replace(regExp("-"), "").substring(0, 10).toUpperCase(),
+    assetId: alert.assetId,
+    condition: alert.condition,
+    detectedBy: alert.detectedBy,
+    status: "open",
+    collaborationId: collaborationId,
+    readings: checked.subject.readings,
+    limits: checked.subject.limits,
+    demo: cfg.demoMode,
+    detectedAt: at,
+    history: [{at: at, step: "opened", status: "open", detail: {detectedBy: alert.detectedBy}}],
+    updatedAt: at
+}
+if (trusted.differing.size() > 0) {
+    record.limitsDiffer = trusted.differing
+}
+// The triage skill takes names and classes of up to 100 characters.
+if (asset != null) {
+    if (asset.name != null) {
+        record.assetName = asset.name.substring(0, Math.min(asset.name.length(), 100))
+    }
+    if (asset.assetClass != null) {
+        record.assetClass = asset.assetClass.substring(0, Math.min(asset.assetClass.length(), 100))
+    }
+}
+INSERT com.vantiq.accel.ops.Incident(record)
+var incident = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == record.incidentId
+var outcome = {incidentId: record.incidentId, collaborationId: collaborationId, status: "open", closeAs: null, escalateAfterMs: cfg.escalateAfterSeconds * 1000}
+var changes = {}
+var stage = "demo"
+try {
+    if (cfg.demoMode) {
+        var problems = AlertToAction.offlineProblems()
+        if (problems.size() > 0) {
+            exception("com.vantiq.accel.ops.demoNotOffline", "Demo mode is on but not offline: " + problems.join(" "), [])
+        }
+    }
+    stage = "triage"
+    var subject = {assetId: alert.assetId, assetName: record.assetName, assetClass: record.assetClass, condition: alert.condition, detectedBy: alert.detectedBy, readings: alert.readings, limits: trusted.limits, statusText: alert.statusText}
+    var triage = com.vantiq.accel.ops.TriageAgent.triageAlert(alert: subject, contextId: record.incidentId)
+    // The skill may have left out labels its screen didn't pass, so the incident keeps its version.
+    for (name in ["condition", "detectedBy", "readings", "limits"]) {
+        changes[name] = triage.fields[name]
+        incident[name] = triage.fields[name]
+    }
+    changes.triage = {diagnosis: triage.diagnosis, recommendedAction: triage.recommendedAction, severity: triage.severity, stopCriterionMet: triage.stopCriterionMet, stopCrossed: triage.stopCrossed, stopReasons: triage.stopReasons, limitCheck: triage.limitCheck, category: triage.category, confidence: triage.confidence, manualRefs: triage.manualRefs, injectionSuspected: triage.injectionSuspected, injectionFlaggedBy: triage.injectionFlaggedBy, injectionNote: triage.injectionNote, dataRemoved: triage.dataRemoved, fallback: triage.fallback, error: triage.error, passages: triage.passages.count, passagesError: triage.passages.error, llmCalls: triage.llmCalls}
+    var triageDecision = triage.category + " severity " + triage.severity
+    if (triage.fallback) {
+        triageDecision = "fallback"
+    }
+    AlertToAction.writeAudit("triage", triageDecision, record.incidentId, {severity: triage.severity, stopCriterionMet: triage.stopCriterionMet, category: triage.category, confidence: triage.confidence, fallback: triage.fallback, injectionSuspected: triage.injectionSuspected, passages: triage.passages.count, note: {provided: triage.note.provided, used: triage.note.used, blockedBy: triage.note.blockedBy, pii: triage.note.pii}}, cfg)
+
+    stage = "screen"
+    var screened = AlertToAction.screenSummary(incident, triage)
+    changes.screening = {note: {provided: triage.note.provided, used: triage.note.used, categories: triage.note.categories, blockedBy: triage.note.blockedBy, pii: triage.note.pii}, summary: screened.screens, modelTextIncluded: screened.modelTextIncluded}
+    if (screened.text == null) {
+        exception("com.vantiq.accel.ops.screenUnavailable", "The summary couldn't be screened, so nothing was sent.", [])
+    }
+    changes.summary = screened.text
+
+    stage = "ticketKey"
+    changes.ticketKey = com.vantiq.accel.itsm.Tickets.ticketKey(cfg.ticketSource, alert.assetId, incident.condition)
+
+    stage = "approval"
+    incident.summary = changes.summary
+    incident.ticketKey = changes.ticketKey
+    var approval = AlertToAction.requestDecision(incident, 1, cfg)
+    changes.approvalId = approval.approvalId
+    changes.approval = {level: 1, channel: approval.channel, code: approval.code, status: approval.status, requestedAt: approval.requestedAt, expiresAt: approval.expiresAt}
+    if (approval.status != "pending") {
+        exception("com.vantiq.accel.ops.approvalUndeliverable", "The approval request couldn't be delivered (" + approval.status + "): " + approval.comment, [])
+    }
+    changes.status = "awaitingApproval"
+    var opened = AlertToAction.update(incident, changes, "approvalRequested", {approvalId: approval.approvalId, level: 1, severity: triage.severity})
+    if (opened.applied) {
+        AlertToAction.writeAudit("approvalRequested", "level 1", record.incidentId, {approvalId: approval.approvalId, level: 1, channel: approval.channel, ticketKey: changes.ticketKey}, cfg)
+        outcome.status = opened.incident.status
+    } else {
+        // closeIncident refuses incidents that are still opening, so this is unexpected: don't leave a request out.
+        com.vantiq.accel.notify.Hub.cancelApproval(approval.approvalId, "The incident changed while it was being opened.")
+        log.warn("AlertToAction: incident {} changed while it was being opened; its approval was cancelled", [record.incidentId])
+        outcome.status = opened.incident.status
+        outcome.closeAs = "failed"
+    }
+} catch (failure) {
+    changes.status = "failed"
+    changes.error = {stage: stage, code: failure.code, message: failure.message}
+    changes.closedAt = now()
+    changes.closeReason = "Failed at " + stage + ": " + failure.code
+    AlertToAction.update(incident, changes, "failed", {stage: stage, code: failure.code})
+    AlertToAction.writeAudit("failed", stage, record.incidentId, {stage: stage, code: failure.code}, cfg)
+    log.warn("AlertToAction: incident {} failed at {}: {}", [record.incidentId, stage, failure.code])
+    outcome.status = "failed"
+    outcome.closeAs = "failed"
+}
+return outcome

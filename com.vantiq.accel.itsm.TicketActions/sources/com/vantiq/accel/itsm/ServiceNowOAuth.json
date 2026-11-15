@@ -1,0 +1,15 @@
+{
+  "name": "com.vantiq.accel.itsm.ServiceNowOAuth",
+  "type": "REMOTE",
+  "active": false,
+  "config": {
+    "uri": "https://servicenow.notconfigured.invalid/oauth_token.do",
+    "requestDefaults": {
+      "requestTimeout": "30 seconds"
+    }
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "ars_relationships": []
+}

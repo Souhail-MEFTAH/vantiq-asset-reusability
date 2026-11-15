@@ -1,0 +1,11 @@
+// Returns the cases of one golden dataset, ordered by caseId: {caseId, input, expected, labels,
+// description}.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.listCases(
+    dataset String REQUIRED DESCRIPTION "Dataset name."
+): Object ARRAY
+
+var ds = dataset
+var rows = SELECT caseId, input, expected, labels, description FROM com.vantiq.accel.eval.Case WHERE dataset == ds ORDER BY caseId
+return rows

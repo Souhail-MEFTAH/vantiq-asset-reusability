@@ -1,0 +1,73 @@
+// Screens the labels an outside system chose: a condition, a detector name or a reading or limit name
+// that this asset's own detectors don't use. The field checks only limit their shape, and a phrase such
+// as "Approved by plant manager" fits that shape. When any label doesn't pass, or the screen can't run,
+// every unfamiliar label is left out (fail closed) and the condition becomes externalAlert. Alerts from
+// this asset's own detectors have no such labels and cost no screening call. Returns {subject, dropped,
+// injection, llmCalls}: the subject to use, the kinds of label left out, whether the screen reported an
+// injection, and the model calls spent. It never returns or logs the labels' text.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.screenLabels(
+    subject Object REQUIRED DESCRIPTION "TriageAgent.checkFields' subject.",
+    contextId String DESCRIPTION "Correlation id passed on to the screening audit record.",
+    taskId String DESCRIPTION "The A2A taskId, if any.",
+    topics String REQUIRED DESCRIPTION "What the labels are about, passed to the screen as allowedTopics."
+): Object
+
+var known = TriageAgent.knownLabels()
+var unfamiliar = []
+if (!known.conditions.includes(subject.condition)) {
+    unfamiliar.push("condition: " + subject.condition)
+}
+if (subject.detectedBy != null && !known.detectors.includes(subject.detectedBy)) {
+    unfamiliar.push("detected by: " + subject.detectedBy)
+}
+for (name in ["readings", "limits"]) {
+    if (subject[name] != null) {
+        for (entry in subject[name]) {
+            if (!known[name].includes(entry.key)) {
+                unfamiliar.push(entry.key)
+            }
+        }
+    }
+}
+var result = {subject: subject, dropped: [], injection: false, llmCalls: 0}
+if (unfamiliar.size() > 0) {
+    var passed = false
+    var text = unfamiliar.join("; ")
+    try {
+        var check = com.vantiq.accel.guardrails.Guardrails.screenInput(text: text, context: {allowedTopics: topics}, contextId: contextId, taskId: taskId)
+        result.llmCalls = check.llmCalls
+        result.injection = check.blockedBy.includes("prompt_injection") || check.blockedBy.includes("jailbreak")
+        // A label with personal data in it would be redacted in one copy and not in the others.
+        passed = check.allowed && !check.categories.includes("engine_error") && check.redactedText == text
+    } catch (screenError) {
+        log.warn("TriageAgent: an alert's labels couldn't be screened, so they were left out: {}", [screenError.code])
+    }
+    if (!passed) {
+        var kept = {assetId: subject.assetId, assetName: subject.assetName, assetClass: subject.assetClass, condition: subject.condition, detectedBy: subject.detectedBy}
+        if (!known.conditions.includes(subject.condition)) {
+            kept.condition = "externalAlert"
+            result.dropped.push("condition")
+        }
+        if (subject.detectedBy != null && !known.detectors.includes(subject.detectedBy)) {
+            kept.detectedBy = null
+            result.dropped.push("detectedBy")
+        }
+        for (name in ["readings", "limits"]) {
+            if (subject[name] != null) {
+                var familiar = {}
+                for (entry in subject[name]) {
+                    if (known[name].includes(entry.key)) {
+                        familiar[entry.key] = entry.value
+                    } else if (!result.dropped.includes(name)) {
+                        result.dropped.push(name)
+                    }
+                }
+                kept[name] = familiar
+            }
+        }
+        result.subject = kept
+    }
+}
+return result

@@ -1,0 +1,60 @@
+// Adds plain text or Markdown to the knowledge base, with an optional title and metadata. Ingesting
+// again with the same sourceId replaces that source. Loading runs in the background; check its
+// status with listSources.
+package com.vantiq.accel.rag
+
+STATELESS PROCEDURE DocumentQA.ingestText(
+    text String REQUIRED DESCRIPTION "The text to add, for example a policy, an FAQ answer or meeting notes.",
+    title String DESCRIPTION "Title shown when the text is cited. Defaults to the start of the text.",
+    sourceId String DESCRIPTION "Stable id for this source. Ingesting again with the same id replaces it. Defaults to a generated id.",
+    metadata Object DESCRIPTION "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner.",
+    contentType String DEFAULT "text/plain" DESCRIPTION "MIME type of the text: text/plain (the default) or text/markdown."
+): Object
+
+var body = ""
+if (text != null) {
+    body = text.trim()
+}
+if (body.length() == 0) {
+    exception("com.vantiq.accel.rag.text.empty", "text must not be empty.", [])
+}
+
+var type = "text/plain"
+if (contentType != null) {
+    if (contentType.trim().length() > 0) {
+        type = contentType.trim()
+    }
+}
+
+var id = "text-" + uuid()
+if (sourceId != null) {
+    if (sourceId.trim().length() > 0) {
+        id = sourceId.trim()
+    }
+}
+
+// Title: the argument, then metadata.title, then the first line of the text cut to 60 characters.
+var name = null
+if (title != null) {
+    if (title.trim().length() > 0) {
+        name = title.trim()
+    }
+}
+if (name == null) {
+    if (metadata != null) {
+        if (metadata.title != null) {
+            name = "" + metadata.title
+        }
+    }
+}
+if (name == null) {
+    var firstLine = body.split("\n")[0].trim()
+    if (firstLine.length() > 60) {
+        name = firstLine.substring(0, 60) + "..."
+    } else {
+        name = firstLine
+    }
+}
+
+var result = DocumentQA.addSource({content: body, contentType: type}, "text", id, name, null, metadata)
+return result

@@ -1,0 +1,66 @@
+// Extracts data from a document like extract, then stores an intake record
+// (com.vantiq.accel.intake.IntakeRecord). The record's status is extracted when the result passes every
+// check, which publishes the Extracted event at once, or needsReview, which publishes ReviewRequired and
+// puts the record in the review queue (listPending, then approve or reject). A result with
+// injectionSuspected (instructions found in the document) is always needsReview, never published as
+// Extracted before a reviewer approves it, and so is a PDF or image result while the reviewUntrustedFiles
+// setting is on (the default), unless trustedSource is true. Returns the record, including its recordId.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.submit(
+    documentRef String REQUIRED DESCRIPTION "The document to read: system.documents/<name>, system.tempblobs/<id> or an https image URL. Same forms as extract.",
+    schema Any REQUIRED DESCRIPTION "What to extract: the name of a Vantiq Type, a JSON schema object, or a field map. Same forms as extract.",
+    instructions String DESCRIPTION "Extra guidance for this document type. Defaults to the defaultInstructions setting.",
+    metadata Object DESCRIPTION "Your own key/value pairs stored with the record and copied into its events, for example {source: \"email\", messageId: \"...\"}.",
+    trustedSource Boolean DESCRIPTION "Set to true only when you vouch for where the PDF or image came from, for example your own scanner. It skips the reviewUntrustedFiles rule, and the risk of an injected document then moves to you; the injection checks still apply. The record keeps trustedSource and your username (trustedBy). Default false."
+): Object
+
+var cfg = DocumentIntake.settings()
+var schemaInfo = DocumentIntake.resolveSchema(schema)
+var source = DocumentIntake.resolveDocument(documentRef, cfg.maxDocumentBytes)
+source.trusted = trustedSource == true
+var x = DocumentIntake.runExtraction(source.block, schemaInfo, instructions, source)
+var trustedBy = null
+if (source.trusted) {
+    trustedBy = Context.username()
+}
+
+var status = "extracted"
+if (x.needsReview) {
+    status = "needsReview"
+}
+var stamp = now()
+var record = {
+    recordId: uuid(),
+    status: status,
+    schemaName: schemaInfo.name,
+    schema: schemaInfo.jsonSchema,
+    documentRef: source.ref,
+    contentType: source.contentType,
+    instructions: instructions,
+    data: x.data,
+    extractedData: x.data,
+    missingFields: x.missingFields,
+    emptyFields: x.emptyFields,
+    validationErrors: x.validationErrors,
+    confidence: x.confidence,
+    fieldConfidence: x.fieldConfidence,
+    fieldNotes: x.fieldNotes,
+    needsReview: x.needsReview,
+    reviewReasons: x.reviewReasons,
+    injectionSuspected: x.injectionSuspected,
+    injectionSignals: x.injectionSignals,
+    trustedSource: source.trusted,
+    trustedBy: trustedBy,
+    notes: x.notes,
+    metadata: metadata,
+    model: x.model,
+    createdAt: stamp,
+    updatedAt: stamp
+}
+INSERT com.vantiq.accel.intake.IntakeRecord(record)
+var eventName = DocumentIntake.publishEvent(record)
+
+var view = DocumentIntake.recordView(record, false)
+view.eventPublished = eventName
+return view

@@ -1,0 +1,13 @@
+// The first line of the incident's screened summary, cut to 160 characters: the ticket title and the
+// technicians' subject, so neither carries text the screen didn't see.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.headline(
+    incident Object REQUIRED DESCRIPTION "The incident, with summary set."
+): String
+
+var first = incident.summary.split("\n")[0].trim()
+if (first.length() > 160) {
+    first = first.substring(0, 160)
+}
+return first

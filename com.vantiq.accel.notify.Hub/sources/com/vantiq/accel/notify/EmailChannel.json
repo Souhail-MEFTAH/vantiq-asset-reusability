@@ -1,0 +1,22 @@
+{
+  "name": "com.vantiq.accel.notify.EmailChannel",
+  "type": "EMAIL",
+  "active": false,
+  "config": {
+    "host": "smtp.notconfigured.invalid",
+    "port": 587,
+    "ssl": false,
+    "username": "notconfigured",
+    "password": "/system.secrets/com.vantiq.accel.notify.EmailPassword",
+    "passwordType": "secret",
+    "from": "notifications@notconfigured.invalid"
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "ars_relationships": []
+}

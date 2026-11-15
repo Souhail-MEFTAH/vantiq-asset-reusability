@@ -1,0 +1,336 @@
+{
+  "name": "com.vantiq.accel.ops.AlertToAction",
+  "ars_properties": {},
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "collaborationStateConfig": {
+    "entityRoles": [
+      {
+        "name": "asset",
+        "type": "com.vantiq.accel.ops.Alert"
+      }
+    ],
+    "writeFrequency": "5 minutes"
+  },
+  "description": "Alert-to-Action: an equipment alert becomes an approved ITSM ticket. Native detection on Telemetry (Dwell, Threshold, and AccumulateState for a fast rise), or an Alert from another system, opens one collaboration per asset; the TriageAgent proposes a diagnosis from the equipment manuals; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM asset raises the ticket, and the ticket's resolution or closure closes the incident. Demo mode runs the loop offline.",
+  "eventTypes": {
+    "Telemetry": {
+      "direction": "INBOUND",
+      "eventSchema": "com.vantiq.accel.ops.Reading",
+      "isReliable": false,
+      "description": "Readings from monitored assets: {assetId, temperature, vibration, pressure, flowRate, statusText, timestamp}. Publish your source's readings here (PUBLISH or a VEH PublishToService task); assets need a MonitoredAsset row with their limits. The incident loop detects sustained high temperature (Dwell), high vibration (Threshold) and, for assets with a temperatureRiseStop, a fast temperature rise (AccumulateState and Threshold).",
+      "implementingResource": "/collaborationtypes/com.vantiq.accel.ops.AlertToAction.IncidentLoop/TelemetryIn"
+    },
+    "Alert": {
+      "direction": "INBOUND",
+      "eventSchema": "com.vantiq.accel.ops.Alert",
+      "isReliable": false,
+      "description": "An alert already detected by another system: {assetId, condition, detectedBy, readings, limits, statusText, observedAt}. It joins the incident loop after detection: one open incident per asset, triage, screening, approval and ticket.",
+      "implementingResource": "/collaborationtypes/com.vantiq.accel.ops.AlertToAction.IncidentLoop/AlertIn"
+    },
+    "ApprovalOutcome": {
+      "direction": "INBOUND",
+      "isPrivate": true,
+      "eventSchema": "com.vantiq.accel.ops.Decision",
+      "isReliable": false,
+      "description": "Internal: approval outcomes for this asset's incidents, forwarded from Reliable outbound delivery's ApprovalDecided event, and ticket retries.",
+      "implementingResource": "/collaborationtypes/com.vantiq.accel.ops.AlertToAction.IncidentLoop/DecisionIn"
+    },
+    "TicketUpdate": {
+      "direction": "INBOUND",
+      "isPrivate": true,
+      "eventSchema": "com.vantiq.accel.ops.TicketUpdate",
+      "isReliable": false,
+      "description": "Internal: changes to this asset's tickets, forwarded from the ITSM asset's TicketChanged event.",
+      "implementingResource": "/collaborationtypes/com.vantiq.accel.ops.AlertToAction.IncidentLoop/TicketIn"
+    },
+    "IncidentChanged": {
+      "direction": "OUTBOUND",
+      "isReliable": false,
+      "description": "Published on every incident step. Payload: the incident view {incidentId, assetId, assetName, condition, status, step, collaborationId, severity, category, fallback, injectionSuspected, approval: {approvalId, level, status, decision}, ticket: {key, number, url, status, created}, demo, detectedAt, updatedAt, closedAt, closeReason, error}. Subscribe on /services/com.vantiq.accel.ops.AlertToAction/IncidentChanged."
+    }
+  },
+  "interface": [
+    {
+      "name": "healthCheck",
+      "description": "Reports whether Alert-to-Action can run: its incident loop, triage agent, manual index and simulator are installed; its four dependencies answer (AI Foundation through PII Redaction and Safety Screen, Reliable outbound delivery and the ITSM asset); an approver is set; and, in demo mode, that every dependency is offline. healthy is true when issues is empty. Warnings point at gaps that don't break anything yet, such as no monitored assets or an approval channel that isn't active. Costs one five-token model call, through PII Redaction and Safety Screen's AI Foundation check. An incident whose approval was already decided but still waits lost its ApprovalOutcome event. At level 1 the escalation timer re-delivers the decision; this names any that remain.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "getIncident",
+      "description": "Returns one incident with everything recorded about it: the triage proposal, the screening decisions, the summary that was sent, the approval and its decision, the ticket, the error if one occurred, and the history of every step. Give the incident id, or an asset id for the asset's newest open incident. Throws com.vantiq.accel.ops.notFound when there is none.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The incident id (INC-...), or an asset id for that asset's newest open incident."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listIncidents",
+      "description": "Lists incidents, newest first, as short views: ids, asset, condition, status, severity, the current approval and the ticket. Filter by status (open lists every incident that isn't closed yet) and by asset. Throws com.vantiq.accel.ops.invalidRequest for an unknown status.",
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "open, or one status: awaitingApproval, escalated, ticketRaised, ticketFailed, closed, rejected, expired, failed or withdrawn. Leave out for all."
+        },
+        {
+          "name": "assetId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only this asset's incidents."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "How many to return, 1 to 200. Defaults to 50."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "closeIncident",
+      "description": "Withdraws an open incident, for example a false alarm: cancels its pending approval, removes its escalation timer, closes its collaboration and records the reason. A raised ticket stays open in the ITSM system; close it there. Closing an incident that is already closed changes nothing. An incident that is being opened or having its ticket raised at this moment is refused with conflict; try again in a few seconds. One left in that state for ten minutes can be withdrawn. Returns the incident's view. Throws com.vantiq.accel.ops.notFound, invalidRequest or conflict.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The incident id (INC-...), or an asset id for that asset's newest open incident."
+        },
+        {
+          "name": "reason",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Why it is withdrawn, for example 'false alarm, sensor replaced'. Kept in the incident, at most 200 characters."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "retryTicket",
+      "description": "Tries again to raise the ticket of an approved incident whose ITSM call failed (status ticketFailed), for example once the ITSM system is back. It reuses the incident's approval, which the ITSM asset checks again, and runs through the incident loop, so the collaboration records the ticket. Watch IncidentChanged or getIncident for the outcome. Throws com.vantiq.accel.ops.notFound or invalidRequest.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The incident id (INC-...), or an asset id for that asset's newest open incident."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "addManual",
+      "description": "Adds an equipment manual or SOP, stored as a Vantiq document, to the EquipmentManuals index for one equipment class. The triage agent only searches entries whose assetClass matches the asset's, so tag each manual with the class used in MonitoredAsset.assetClass. Adding the same document again replaces its entry. Entries load in the background, usually within seconds; their status is in ArsSemanticIndexEntry. Throws com.vantiq.accel.ops.invalidRequest or notFound.",
+      "parameters": [
+        {
+          "name": "documentName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The document's name, for example manuals/cp-400.pdf. PDF, Markdown and text work."
+        },
+        {
+          "name": "assetClass",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The equipment class it covers, matching MonitoredAsset.assetClass, for example centrifugal-pump."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "addStopCriteria",
+      "description": "Sets the stop criteria for an equipment class, taken from its manual, so the code can decide those cases without the model. Patterns ignore case, and limits and rises are stored as numbers. It changes how incidents are rated, so restrict who can call it. Returns the row. Throws com.vantiq.accel.ops.invalidRequest for a malformed value or a pattern that doesn't compile.",
+      "parameters": [
+        {
+          "name": "assetClass",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The equipment class, matching MonitoredAsset.assetClass."
+        },
+        {
+          "name": "limits",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Reading names and stop values, for example {temperature: 95, vibration: 7.1}."
+        },
+        {
+          "name": "rises",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "For example {temperature: {amount: 5, minutes: 10}}."
+        },
+        {
+          "name": "observations",
+          "type": "Object",
+          "multi": true,
+          "required": false,
+          "description": "What an operator can report that means stop: {name, pattern, unless}."
+        },
+        {
+          "name": "source",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Where the criteria come from."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "demoStopCriteria",
+      "description": "The stop criteria of the demo manual's centrifugal pump, in the form addStopCriteria takes. No side effects.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "startDemo",
+      "description": "Starts the offline demo (demo mode only): makes sure the demo pump P-101 is in the asset model and its synthetic manual is in the EquipmentManuals index, then runs the native Event Generator PumpSimulation, which sends one reading every 2 seconds for a minute. The temperature passes its 80 °C limit after about 12 seconds and stays there, so the Dwell detector opens an incident after about 35 seconds; the vibration crosses its limit later, and that second alarm joins the open incident instead of opening another. Throws com.vantiq.accel.ops.demoModeOff outside demo mode and demoNotOffline when a dependency could send for real.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "demoDecide",
+      "description": "Approves or rejects an incident from the demo itself (demo mode only). It doesn't decide anything on its own: it simulates the demo approver's email reply with Vantiq's native Test.sendMockSourceEvent on the hub's email source, so the decision takes the hub's real reply path (the approval code and the approver's address are checked there) and the ticket asset still verifies the approval. It only ever speaks for the example.com demo approvers, never for a real person. Each call writes a demoDecision audit record, whatever auditRecords says, and an info log line naming the caller. Outside demo mode it throws com.vantiq.accel.ops.demoModeOff: there, only the approver can decide, by replying to the request. Also throws demoNotOffline, notFound and invalidRequest.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The incident id (INC-...), or an asset id such as P-101 for that asset's newest open incident."
+        },
+        {
+          "name": "decision",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "approve or reject."
+        },
+        {
+          "name": "comment",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional comment, as the approver would write it, at most 200 characters."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "demoCloseTicket",
+      "description": "Closes an incident's ticket in the ITSM asset's mock system (demo mode only), as the technician would after the repair. The mock publishes TicketChanged like a real ITSM sync would, so the incident loop closes the incident and its collaboration by the same path as in production. Each call writes a demoTicketChange audit record and an info log line naming the caller. Throws com.vantiq.accel.ops.demoModeOff outside demo mode, and notFound or invalidRequest.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The incident id (INC-...), or an asset id such as P-101 for that asset's newest open incident."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "compose",
+      "description": "Writes the incident summary that goes to the approver, into the ticket and to the technicians, before it is screened. No side effects; public so the release suite can test it without a model.",
+      "parameters": [
+        {
+          "name": "incident",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "The incident."
+        },
+        {
+          "name": "triage",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "TriageAgent.triageAlert's result."
+        },
+        {
+          "name": "includeModelText",
+          "type": "Boolean",
+          "multi": false,
+          "required": true,
+          "description": "Whether to include the model's text and the operator note."
+        }
+      ],
+      "returnType": {
+        "type": "String",
+        "multi": false
+      }
+    }
+  ],
+  "partitionedType": "com.vantiq.accel.ops.AlertToAction.PartitionedState",
+  "scheduledProcedures": {
+    "ActiveCollabsWriteAll": {
+      "interval": 300000
+    },
+    "WithLimitsStateResetAll_Alert": {
+      "interval": 60000
+    }
+  },
+  "internalEventHandlers": [
+    "/rules/com.vantiq.accel.ops.AlertToAction.ApprovalDecided",
+    "/rules/com.vantiq.accel.ops.AlertToAction.TicketChanged",
+    "/rules/com.vantiq.accel.ops.AlertToAction.SimulatedReading"
+  ],
+  "ars_relationships": []
+}

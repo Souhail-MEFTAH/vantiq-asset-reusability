@@ -1,0 +1,65 @@
+// Returns the effective Document Q&A settings: the assembly configuration where it is set, otherwise
+// the defaults below, with numeric values clamped to safe ranges. Every assembly configuration
+// property is mapped to this procedure, so the other procedures read their settings through it.
+package com.vantiq.accel.rag
+
+PRIVATE STATELESS PROCEDURE DocumentQA.settings(): Object
+
+var defaultInstructions = "You answer questions using only the numbered context passages provided. Cite the passages you rely on with their numbers in square brackets, for example [1] or [2][3]. If the passages don't contain the answer, say that the knowledge base doesn't cover it instead of guessing. Be concise and factual, and answer in the language of the question."
+var defaultNoAnswer = "I couldn't find anything about that in the knowledge base."
+
+var s = {
+    indexName: "com.vantiq.accel.rag.KnowledgeBase",
+    generativeLlm: "com.vantiq.accel.ai.Generative",
+    answerInstructions: ResourceConfig.getOrDefault("answerInstructions", defaultInstructions),
+    noAnswerText: ResourceConfig.getOrDefault("noAnswerText", defaultNoAnswer),
+    maxChunks: ResourceConfig.getOrDefault("maxChunks", 4),
+    minSimilarity: ResourceConfig.getOrDefault("minSimilarity", 0.3),
+    maxAnswerTokens: ResourceConfig.getOrDefault("maxAnswerTokens", 500),
+    rerankChunks: ResourceConfig.getOrDefault("rerankChunks", false),
+    allowedUrlPrefixes: ResourceConfig.getOrDefault("allowedUrlPrefixes", [])
+}
+
+if (s.answerInstructions == null) {
+    s.answerInstructions = defaultInstructions
+}
+if (s.answerInstructions.trim().length() == 0) {
+    s.answerInstructions = defaultInstructions
+}
+if (s.noAnswerText == null) {
+    s.noAnswerText = defaultNoAnswer
+}
+if (s.maxChunks == null) {
+    s.maxChunks = 4
+}
+if (s.maxChunks < 1) {
+    s.maxChunks = 1
+}
+if (s.maxChunks > 20) {
+    s.maxChunks = 20
+}
+if (s.minSimilarity == null) {
+    s.minSimilarity = 0.3
+}
+if (s.minSimilarity < 0) {
+    s.minSimilarity = 0.0
+}
+if (s.minSimilarity > 1) {
+    s.minSimilarity = 1.0
+}
+if (s.maxAnswerTokens == null) {
+    s.maxAnswerTokens = 500
+}
+if (s.maxAnswerTokens < 50) {
+    s.maxAnswerTokens = 50
+}
+if (s.maxAnswerTokens > 4000) {
+    s.maxAnswerTokens = 4000
+}
+if (s.rerankChunks != true) {
+    s.rerankChunks = false
+}
+if (s.allowedUrlPrefixes == null) {
+    s.allowedUrlPrefixes = []
+}
+return s

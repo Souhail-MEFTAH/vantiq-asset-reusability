@@ -1,0 +1,21 @@
+// Expires an approval when its timeout event fires: if it is still pending and its expiry time has
+// passed, it becomes expired, ApprovalDecided is published with status expired, and waiting callers are
+// answered. Anything already decided is left alone.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.expireApproval(
+    approvalId String REQUIRED DESCRIPTION "The approval whose timeout fired."
+): Object
+
+var wanted = approvalId
+var approval = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == wanted
+var result = null
+if (approval != null) {
+    result = Hub.approvalSummary(approval)
+    if (approval.status == "pending") {
+        if (getTime(now()) >= getTime(approval.expiresAt) - 2000) {
+            result = Hub.finishApproval(approval, "expired", null, null, null, {by: "timeout"})
+        }
+    }
+}
+return result

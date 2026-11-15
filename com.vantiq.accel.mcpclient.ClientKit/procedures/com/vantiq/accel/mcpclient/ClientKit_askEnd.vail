@@ -1,0 +1,19 @@
+// Last step of the generated <alias>_ask and <alias>_askWrites flows: closes the run that askBegin
+// recorded and returns the answer unchanged. Public only so the generated flows can call it; don't call
+// it yourself.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.askEnd(
+    runId String DESCRIPTION "The run id from askBegin, or null when no run was recorded.",
+    answer String DESCRIPTION "The answer of the flow's Tool task."
+): String
+
+var id = runId
+if (id != null) {
+    try {
+        DELETE com.vantiq.accel.mcpclient.McpAskRun WHERE runId == id
+    } catch (runError) {
+        log.warn("MCP tool policy: couldn't close run {}: {}", [runId, runError.message])
+    }
+}
+return answer

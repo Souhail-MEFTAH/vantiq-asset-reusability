@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.agents.StarterKit",
+  "title": "Agent Starter Kit",
+  "formerTitle": null,
+  "version": "0.1.0",
+  "class": "Building block",
+  "stage": "Retired",
+  "wave": "0 Harden",
+  "supportLabel": "Deprecated",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "A template agent and a planner orchestrator. Retired: native agents and Vantiq's TripPlanner sample cover it.",
+  "dependsOn": [
+    "com.vantiq.accel.ai.Foundation"
+  ],
+  "callsModels": true,
+  "agentic": true,
+  "packaging": {
+    "cloud": "no",
+    "edgeDocker": "no",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/agents/StarterKit/README.md",
+  "notes": "NOTES.md",
+  "replacedBy": "recipes/planner-agent-starter.md",
+  "retiredOn": "2026-10-25",
+  "verifications": []
+}

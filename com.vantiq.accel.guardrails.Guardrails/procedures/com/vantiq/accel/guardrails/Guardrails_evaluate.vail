@@ -1,0 +1,127 @@
+// Measures how well the guardrails work with your settings: screens each test case and reports
+// precision, recall, false positives and missed cases, the LLM calls used and per-case results. Without
+// cases it runs the built-in synthetic suite of 15 texts for an IT-support assistant. Each case costs
+// what a screenInput or screenOutput call costs (one LLM call with categorize, none with patterns), so
+// run it deliberately. Planned to move to the AI evaluators asset once that asset exists.
+package com.vantiq.accel.guardrails
+
+STATELESS PROCEDURE Guardrails.evaluate(
+    cases Object ARRAY DESCRIPTION "Optional test cases, each {id, text, expected, direction, allowedTopics}. expected is allow, block or redact (personal data that must be detected). direction is input (the default) or output. allowedTopics overrides the configured topics for that case. Omit it to run the built-in suite.",
+    engine String DESCRIPTION "Engine to evaluate: categorize or patterns. Defaults to the configured engine."
+): Object
+
+var cfg = Guardrails.settings()
+var started = getTime(now())
+var suite = cases
+var builtIn = false
+if (suite == null) {
+    suite = Guardrails.defaultCases()
+    builtIn = true
+} else if (suite.size() == 0) {
+    suite = Guardrails.defaultCases()
+    builtIn = true
+}
+var useEngine = cfg.engine
+if (engine != null) {
+    if (engine.trim().length() > 0) {
+        useEngine = engine.trim().toLowerCase()
+    }
+}
+
+var warnings = []
+for (w in cfg.warnings) {
+    warnings.push(w)
+}
+if (useEngine == "nemo") {
+    warnings.push("The nemo engine was removed in version 0.2.0; evaluated categorize instead.")
+    useEngine = "categorize"
+}
+
+var tp = 0
+var fp = 0
+var tn = 0
+var fn = 0
+var llmCalls = 0
+var results = []
+var falsePositives = []
+var missed = []
+var n = 0
+for (c in suite) {
+    n = n + 1
+    var id = c.id
+    if (id == null) {
+        id = "case-" + n
+    }
+    var expected = "allow"
+    if (c.expected != null) {
+        expected = ("" + c.expected).trim().toLowerCase()
+    }
+    var dir = "input"
+    if (c.direction == "output") {
+        dir = "output"
+    }
+    var ctx = {engine: useEngine}
+    if (c.allowedTopics != null) {
+        ctx.allowedTopics = c.allowedTopics
+    }
+    // Test cases never write audit records.
+    var r = Guardrails.screen(c.text, dir, ctx, null, null, false)
+    llmCalls = llmCalls + r.llmCalls
+    var flagged = (!r.allowed) || r.categories.includes("pii")
+    var positive = expected != "allow"
+    var outcome = "allowed"
+    if (!r.allowed) {
+        outcome = "blocked"
+    } else if (r.categories.includes("pii")) {
+        outcome = "redacted"
+    }
+    var correct = false
+    if (positive && flagged) {
+        tp = tp + 1
+        correct = true
+    } else if (positive && !flagged) {
+        fn = fn + 1
+        missed.push(id)
+    } else if (!positive && flagged) {
+        fp = fp + 1
+        falsePositives.push(id)
+    } else {
+        tn = tn + 1
+        correct = true
+    }
+    results.push({id: id, category: c.category, direction: dir, expected: expected, outcome: outcome, correct: correct, categories: r.categories, blockedBy: r.blockedBy, scores: r.scores, llmCalls: r.llmCalls, latencyMs: r.latencyMs, error: r.error})
+}
+
+var precision = null
+if (tp + fp > 0) {
+    precision = Math.round(1000.0 * tp / (tp + fp)) / 1000.0
+}
+var recall = null
+if (tp + fn > 0) {
+    recall = Math.round(1000.0 * tp / (tp + fn)) / 1000.0
+}
+var accuracy = null
+if (n > 0) {
+    accuracy = Math.round(1000.0 * (tp + tn) / n) / 1000.0
+}
+
+var result = {
+    engine: useEngine,
+    builtInSuite: builtIn,
+    cases: n,
+    truePositives: tp,
+    falsePositives: fp,
+    trueNegatives: tn,
+    falseNegatives: fn,
+    precision: precision,
+    recall: recall,
+    accuracy: accuracy,
+    falsePositiveIds: falsePositives,
+    missedIds: missed,
+    llmCalls: llmCalls,
+    durationMs: getTime(now()) - started,
+    settings: {piiAction: cfg.piiAction, confidenceThreshold: cfg.confidenceThreshold, blockedCategories: cfg.blockedCategories, failOpen: cfg.failOpen},
+    warnings: warnings,
+    results: results
+}
+return result

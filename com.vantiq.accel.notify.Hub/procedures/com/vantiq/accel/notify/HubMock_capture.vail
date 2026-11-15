@@ -1,0 +1,43 @@
+// Records a mocked send in com.vantiq.accel.notify.MockOutbox and returns its simulated outcome:
+// "transient" for [mock:fail-transient], "permanent" for [mock:fail-permanent], "transient" for the
+// first capture of an identical request containing [mock:fail-once], and "ok" otherwise. The channel
+// is inferred from the request's shape, because the platform doesn't pass the source name.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE HubMock.capture(
+    operation String REQUIRED DESCRIPTION "publish, query or push.",
+    request Object REQUIRED DESCRIPTION "The mocked publish, query or push request."
+): String
+
+var text = stringify(request)
+var fp = Encode.base64(Hash.sha256(text))
+var outcome = "ok"
+if (text.includes("[mock:fail-permanent]")) {
+    outcome = "permanent"
+} else if (text.includes("[mock:fail-transient]")) {
+    outcome = "transient"
+} else if (text.includes("[mock:fail-once]")) {
+    var earlier = SELECT ONE captureId FROM com.vantiq.accel.notify.MockOutbox WITH LIMIT = 1 WHERE fingerprint == fp
+    if (earlier == null) {
+        outcome = "transient"
+    }
+}
+var channel = "email"
+if (operation == "push") {
+    channel = "push"
+} else if (operation == "query") {
+    channel = "teams"
+    if (request.path == "chat.postMessage") {
+        channel = "slack"
+    }
+} else if (request.service != null) {
+    channel = "chatbot"
+} else if (request.conversation != null) {
+    channel = "chatbot"
+} else if (request.title != null) {
+    channel = "push"
+} else if (request.body != null) {
+    channel = "sms"
+}
+INSERT com.vantiq.accel.notify.MockOutbox(captureId: uuid(), channel: channel, operation: operation, request: request, fingerprint: fp, outcome: outcome, capturedAt: now())
+return outcome

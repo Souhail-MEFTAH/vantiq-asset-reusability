@@ -1,0 +1,45 @@
+// Returns the value at a dotted path inside a value, for example "output.redactedText" or
+// "results.0.text" (a number selects a list element). An empty path returns the value itself, and a
+// path that leads nowhere returns null.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.pick(value Any DESCRIPTION "The value to read from.", path String DESCRIPTION "Dotted path, or null for the value itself."): Any
+
+var cur = value
+if (path != null) {
+    var rest = path.trim()
+    var done = rest.length() == 0
+    // One pass per path segment; a path has far fewer than 64 segments.
+    for (i in range(0, 64) until done) {
+        var dot = rest.indexOf(".")
+        var seg = rest
+        if (dot >= 0) {
+            seg = rest.substring(0, dot)
+            rest = rest.substring(dot + 1)
+        } else {
+            rest = ""
+        }
+        if (cur == null) {
+            done = true
+        } else if (typeOf(cur) == "List") {
+            if (seg.matches(regExp("[0-9]+"))) {
+                var idx = toInteger(seg)
+                if (idx < cur.size()) {
+                    cur = cur[idx]
+                } else {
+                    cur = null
+                }
+            } else {
+                cur = null
+            }
+        } else if (typeOf(cur) == "Object" || typeOf(cur) == "Map") {
+            cur = cur[seg]
+        } else {
+            cur = null
+        }
+        if (rest.length() == 0) {
+            done = true
+        }
+    }
+}
+return cur

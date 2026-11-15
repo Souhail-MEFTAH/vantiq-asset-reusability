@@ -1,0 +1,62 @@
+// Adds or replaces one knowledge base entry and returns a summary of it. Shared by the ingest
+// procedures, which validate their own input first. The entry id is the sourceId, and the entry
+// metadata carries sourceId, title, sourceKind, location and ingestedAt for citations, on top of
+// the caller's metadata. metadataKeys lists the caller's keys, so citations can return them
+// without the parser metadata the server adds to every passage.
+package com.vantiq.accel.rag
+import type ArsSemanticIndexEntry
+
+PRIVATE STATELESS PROCEDURE DocumentQA.addSource(
+    entry Object REQUIRED DESCRIPTION "The semantic index entry without id and metadata: {content, contentType}, {uri} or {resource}.",
+    kind String REQUIRED DESCRIPTION "The source kind recorded in metadata: text, url or document.",
+    sourceId String REQUIRED DESCRIPTION "The entry id. An existing entry with this id is replaced.",
+    title String REQUIRED DESCRIPTION "Title shown in citations.",
+    location String DESCRIPTION "URL or document name of the source, if it has one.",
+    metadata Object DESCRIPTION "Caller metadata to store with the entry."
+): Object
+
+var cfg = DocumentQA.settings()
+
+var reserved = ["sourceId", "title", "sourceKind", "location", "ingestedAt", "metadataKeys", "id", "indexKey", "uri", "fileName"]
+var md = {}
+var userKeys = []
+if (metadata != null) {
+    md = Object.clone(metadata)
+    for (key in metadata.keySet()) {
+        if (!reserved.includes(key)) {
+            userKeys.push(key)
+        }
+    }
+}
+md.metadataKeys = userKeys
+md.sourceId = sourceId
+md.title = title
+md.sourceKind = kind
+if (location != null) {
+    md.location = location
+}
+md.ingestedAt = "" + now()
+
+var existing = SELECT ONE id FROM ArsSemanticIndexEntry WHERE indexName == cfg.indexName AND id == sourceId
+
+entry.id = sourceId
+entry.metadata = md
+var saved = ResourceAPI.executeOp({op: "addEntries", resourceName: "system.semanticindexes", resourceId: cfg.indexName, object: [entry]})
+
+var status = null
+if (saved != null) {
+    if (saved.size() > 0) {
+        status = saved[0].status
+    }
+}
+
+var result = {
+    sourceId: sourceId,
+    title: title,
+    kind: kind,
+    location: location,
+    status: status,
+    replaced: existing != null,
+    note: "Loading runs in the background. Check progress with listSources(); the source can be cited once its status is loaded."
+}
+return result

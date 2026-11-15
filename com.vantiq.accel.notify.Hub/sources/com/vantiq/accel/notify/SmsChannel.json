@@ -1,0 +1,19 @@
+{
+  "name": "com.vantiq.accel.notify.SmsChannel",
+  "type": "SMS",
+  "active": false,
+  "config": {
+    "twilioAccountSID": "NOTCONFIGURED",
+    "twilioAuthToken": "/system.secrets/com.vantiq.accel.notify.TwilioAuthToken",
+    "twilioAuthTokenType": "secret",
+    "twilioFromPhone": "NOTCONFIGURED"
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "ars_relationships": []
+}

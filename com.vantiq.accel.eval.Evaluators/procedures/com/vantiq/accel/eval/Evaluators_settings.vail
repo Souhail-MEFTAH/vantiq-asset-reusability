@@ -1,0 +1,54 @@
+// Returns the effective settings of AI evaluators for Vantiq Tests: the assembly configuration where
+// it is set, otherwise the defaults below, normalised and clamped. Every configuration property is
+// mapped to this procedure, so the other procedures read their settings through it. Invalid values are
+// replaced by the default and reported in warnings, which healthCheck shows.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.settings(): Object
+
+var warnings = []
+var s = {
+    judgeThreshold: ResourceConfig.getOrDefault("judgeThreshold", 0.75),
+    similarityThreshold: ResourceConfig.getOrDefault("similarityThreshold", 0.75),
+    testTimeout: ResourceConfig.getOrDefault("testTimeout", "30 seconds"),
+    version: "0.1.1",
+    service: "com.vantiq.accel.eval.Evaluators",
+    testPackage: "com.vantiq.accel.eval.tests",
+    referenceIndex: "com.vantiq.accel.eval.References",
+    generativeLlm: "com.vantiq.accel.ai.Generative",
+    embeddingLlm: "com.vantiq.accel.ai.Embedding",
+    evaluators: ["judge", "similarity", "regex", "schema", "contains", "label"],
+    maxTextChars: 6000,
+    previewChars: 300
+}
+
+// Thresholds are 0 to 1; a value above 1 is read as a percentage (75 means 0.75).
+for (propName in ["judgeThreshold", "similarityThreshold"]) {
+    var raw = s[propName]
+    var t = 0.75
+    if (raw != null) {
+        try {
+            t = toReal("" + raw)
+        } catch (badNumber) {
+            warnings.push(propName + " is not a number; using 0.75.")
+            t = 0.75
+        }
+    }
+    if (t > 1) {
+        t = t / 100.0
+    }
+    if (t < 0 || t > 1) {
+        warnings.push(propName + " must be between 0 and 1; using 0.75.")
+        t = 0.75
+    }
+    s[propName] = t
+}
+
+var timeoutText = "" + s.testTimeout
+if (!timeoutText.trim().toLowerCase().matches(regExp("[0-9]+ +(second|seconds|minute|minutes)"))) {
+    warnings.push("testTimeout '" + timeoutText + "' is not like '30 seconds' or '2 minutes'; using 30 seconds.")
+    timeoutText = "30 seconds"
+}
+s.testTimeout = timeoutText.trim().toLowerCase()
+s.warnings = warnings
+return s

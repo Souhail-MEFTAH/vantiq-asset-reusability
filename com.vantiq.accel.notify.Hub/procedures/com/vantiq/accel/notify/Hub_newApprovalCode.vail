@@ -1,0 +1,31 @@
+// Generates a short approval code that approvers type in their reply, for example K7Q2XM: six
+// characters from an alphabet without look-alikes (no I, L, O, 0 or 1), always with at least one digit
+// so it can't be mistaken for a word such as "reject", and unique among stored approvals.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.newApprovalCode(): String
+
+var letters = "ABCDEFGHJKMNPQRSTUVWXYZ"
+var digits = "23456789"
+var alphabet = letters + digits
+var found = null
+for (tries in range(0, 10, 1)) {
+    if (found == null) {
+        var candidate = ""
+        for (position in range(0, 5, 1)) {
+            var pick = Math.random(0, alphabet.length() - 1)
+            candidate = candidate + alphabet.substring(pick, pick + 1)
+        }
+        var digitAt = Math.random(0, 5)
+        var digitPick = Math.random(0, digits.length() - 1)
+        candidate = candidate.substring(0, digitAt) + digits.substring(digitPick, digitPick + 1) + candidate.substring(digitAt)
+        var clash = SELECT ONE approvalId FROM com.vantiq.accel.notify.Approval WHERE code == candidate
+        if (clash == null) {
+            found = candidate
+        }
+    }
+}
+if (found == null) {
+    exception("com.vantiq.accel.notify.approvalCodeUnavailable", "Could not generate a unique approval code. Try again.", [])
+}
+return found

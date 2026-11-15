@@ -1,0 +1,86 @@
+// Approves an intake record waiting for review, optionally with corrections, and publishes the Extracted
+// event with status approved. Corrections replace whole top-level fields of the data (pass the complete
+// value for nested objects and lists). The corrected data is validated against the record's schema again:
+// approval fails while any value is invalid, but a reviewer may approve with required fields still empty.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.approve(
+    recordId String REQUIRED DESCRIPTION "The recordId of a record with status needsReview, from listPending or a ReviewRequired event.",
+    corrections Object DESCRIPTION "Field values that replace the extracted ones, for example {dueDate: \"2026-10-14\", total: 1284.19}. Keys must be top-level fields of the schema.",
+    reviewer String DESCRIPTION "Who reviewed the record, for example an email address. Defaults to the caller's username."
+): Object
+
+var wanted = recordId
+var row = SELECT ONE * FROM com.vantiq.accel.intake.IntakeRecord WHERE recordId == wanted
+if (row == null) {
+    exception("com.vantiq.accel.intake.record.notFound", "There is no intake record with recordId {0}.", [wanted])
+}
+if (row.status != "needsReview") {
+    exception("com.vantiq.accel.intake.record.notPending", "Record {0} has status {1}; only records with status needsReview can be approved.", [wanted, row.status])
+}
+
+var data = {}
+if (row.data != null) {
+    data = Object.clone(row.data)
+}
+if (corrections != null) {
+    var unknown = []
+    for (key in corrections.keySet()) {
+        if (row.schema.properties.has(key)) {
+            data[key] = corrections[key]
+        } else {
+            unknown.push(key)
+        }
+    }
+    if (unknown.size() > 0) {
+        exception("com.vantiq.accel.intake.corrections.invalid", "corrections has fields that are not in the schema: {0}.", [unknown.join(", ")])
+    }
+}
+
+var check = DocumentIntake.validateNode(data, row.schema, "")
+if (check.errors.size() > 0) {
+    var problems = []
+    for (e in check.errors) {
+        problems.push(e.field + ": " + e.message)
+    }
+    exception("com.vantiq.accel.intake.corrections.invalid", "The corrected data is still invalid. Correct these fields: {0}", [problems.join("; ")])
+}
+
+var who = Context.username()
+if (reviewer != null) {
+    if (reviewer.trim().length() > 0) {
+        who = reviewer.trim()
+    }
+}
+var stamp = now()
+var changes = {
+    status: "approved",
+    needsReview: false,
+    data: check.value,
+    corrections: corrections,
+    missingFields: check.missing,
+    emptyFields: check.empty,
+    validationErrors: [],
+    reviewedAt: stamp,
+    reviewedBy: who,
+    updatedAt: stamp,
+    ars_version: row.ars_version
+}
+try {
+    UPDATE com.vantiq.accel.intake.IntakeRecord(changes) WHERE recordId == wanted
+} catch (updateError) {
+    if (updateError.code == "io.vantiq.update.authorization.or.version.conflict") {
+        exception("com.vantiq.accel.intake.record.conflict", "Record {0} was changed by someone else while it was being approved. Read it again with getRecord.", [wanted])
+    } else {
+        rethrow(updateError)
+    }
+}
+
+var record = Object.clone(row)
+for (key in changes.keySet()) {
+    record[key] = changes[key]
+}
+var eventName = DocumentIntake.publishEvent(record)
+var view = DocumentIntake.recordView(record, false)
+view.eventPublished = eventName
+return view

@@ -1,0 +1,136 @@
+{
+  "name": "com.vantiq.accel.intake.IntakeRecord",
+  "role": "standard",
+  "properties": {
+    "recordId": {
+      "type": "String",
+      "required": true
+    },
+    "status": {
+      "type": "String",
+      "required": true
+    },
+    "schemaName": {
+      "type": "String"
+    },
+    "schema": {
+      "type": "Object"
+    },
+    "documentRef": {
+      "type": "String"
+    },
+    "contentType": {
+      "type": "String"
+    },
+    "instructions": {
+      "type": "String"
+    },
+    "data": {
+      "type": "Object"
+    },
+    "extractedData": {
+      "type": "Object"
+    },
+    "corrections": {
+      "type": "Object"
+    },
+    "missingFields": {
+      "type": "String",
+      "multi": true
+    },
+    "emptyFields": {
+      "type": "String",
+      "multi": true
+    },
+    "validationErrors": {
+      "type": "Object",
+      "multi": true
+    },
+    "confidence": {
+      "type": "Real"
+    },
+    "fieldConfidence": {
+      "type": "Object"
+    },
+    "fieldNotes": {
+      "type": "Object"
+    },
+    "needsReview": {
+      "type": "Boolean"
+    },
+    "reviewReasons": {
+      "type": "String",
+      "multi": true
+    },
+    "injectionSuspected": {
+      "type": "Boolean"
+    },
+    "injectionSignals": {
+      "type": "String",
+      "multi": true
+    },
+    "trustedSource": {
+      "type": "Boolean"
+    },
+    "trustedBy": {
+      "type": "String"
+    },
+    "notes": {
+      "type": "String"
+    },
+    "metadata": {
+      "type": "Object"
+    },
+    "model": {
+      "type": "String"
+    },
+    "createdAt": {
+      "type": "DateTime"
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    },
+    "reviewedAt": {
+      "type": "DateTime"
+    },
+    "reviewedBy": {
+      "type": "String"
+    },
+    "rejectReason": {
+      "type": "String"
+    }
+  },
+  "naturalKey": [
+    "recordId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "recordId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "status",
+        "createdAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-createdAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

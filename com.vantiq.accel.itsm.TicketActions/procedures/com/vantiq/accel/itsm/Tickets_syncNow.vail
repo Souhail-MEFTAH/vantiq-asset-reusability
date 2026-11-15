@@ -1,0 +1,65 @@
+// Reads open and resolved tickets from their target and publishes TicketChanged for each status that
+// moved, so alerts can close with their tickets. Only tickets that belong to the configuration (its
+// targetRef, not retired) are read, up to 100 per run, least recently synced first, so a long list is
+// covered over several runs.
+// Three retryable failures in a row mean the target is down: the run stops there rather than waiting
+// out every timeout. It also finishes raises that stopped half-way (a claim left in creating for longer
+// than claimTimeoutSeconds): the ticket is recorded if the target has it, and the claim is released if
+// not. Returns {checked, changed, failed, skipped, recovered, halted, errors (up to 5 messages),
+// syncedAt}. The scheduled sync calls it every syncIntervalSeconds.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.syncNow(): Object
+
+var cfg = Tickets.settings()
+var report = {checked: 0, changed: 0, failed: 0, skipped: 0, recovered: 0, halted: false, errors: [], syncedAt: now()}
+var wantedRef = cfg.targetRef
+var rows = SELECT FROM com.vantiq.accel.itsm.Ticket WITH LIMIT = 100 WHERE status in ["open", "resolved"] AND targetRef == wantedRef AND retiredAt == null ORDER BY lastSyncedAt ASC
+var retryableInARow = 0
+for (row in rows) {
+    if (report.halted) {
+        report.skipped += 1
+    } else {
+        report.checked += 1
+        var refreshed = Tickets.refresh(cfg, row, "sync")
+        if (refreshed.failure != null) {
+            report.failed += 1
+            if (report.errors.size() < 5) {
+                report.errors.push(row.key + ": " + refreshed.failure.message)
+            }
+            if (refreshed.failure.retryable) {
+                retryableInARow += 1
+            } else {
+                retryableInARow = 0
+            }
+            report.halted = retryableInARow >= 3
+        } else {
+            retryableInARow = 0
+            if (refreshed.row.status != row.status) {
+                report.changed += 1
+            }
+        }
+    }
+}
+var staleBefore = cfg.staleBefore
+var stale = []
+if (!report.halted) {
+    stale = SELECT FROM com.vantiq.accel.itsm.Ticket WITH LIMIT = 20 WHERE status == "creating" AND updatedAt < staleBefore AND targetRef == wantedRef AND retiredAt == null
+}
+for (row in stale) {
+    var found = Tickets.callAdapter(cfg, "findByKey", {key: row.key})
+    if (found.failure != null) {
+        report.failed += 1
+        if (report.errors.size() < 5) {
+            report.errors.push(row.key + ": " + found.failure.message)
+        }
+    } else if (found.value != null) {
+        var recorded = Tickets.applyRemote(row, found.value, "sync recovered an interrupted raise", null)
+        if (recorded.won) {
+            report.recovered += 1
+        }
+    } else if (Tickets.release(row, [], true)) {
+        report.recovered += 1
+    }
+}
+return report

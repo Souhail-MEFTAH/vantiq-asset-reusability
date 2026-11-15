@@ -1,0 +1,40 @@
+{
+  "name": "com.vantiq.accel.agents.StarterKit",
+  "ars_properties": {},
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "description": "Agent Starter Kit interface. healthCheck() checks the agents, their dispatch LLM, discovery by tag, the planner and the AI Foundation key. listAgents(tag) shows which agents the orchestrator can delegate to.",
+  "eventTypes": {},
+  "interface": [
+    {
+      "name": "healthCheck",
+      "description": "Checks that the Agent Starter Kit is ready to use: both agents exist and are agents, each agent's dispatch LLM exists, the orchestrator can discover at least one agent by its tag, the planner GenAI procedure and its prompt are present, and the AI Foundation LLM answers with the configured key. Sends one tiny prompt and makes no A2A call. Returns {healthy, problems, agents, discovery, planner, llm}.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listAgents",
+      "description": "Lists the agents in this namespace that carry a tag, with each agent's description and skill names taken from its A2A agent card. The orchestrator uses it to tell its planner which agents exist; call it yourself to check that a new agent is discoverable. Returns an array of {name, description, skills}.",
+      "parameters": [
+        {
+          "name": "tag",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Tag to filter on, for example accel-agent. Leave it out to list every agent in the namespace."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    }
+  ],
+  "internalEventHandlers": [],
+  "ars_relationships": []
+}

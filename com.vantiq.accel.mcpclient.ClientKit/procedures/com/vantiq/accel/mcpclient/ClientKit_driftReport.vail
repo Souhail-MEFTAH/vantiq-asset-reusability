@@ -1,0 +1,73 @@
+// Compares the generated GenAI procedures with what the registry and settings would generate now.
+// Per alias it reports flows that are missing, stale (their specHash differs: the registration,
+// tool catalog, settings or kit version changed since they were written), failing to compile, or
+// taken by a flow the kit didn't create. Also reports kit-owned flows of unregistered aliases.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.driftReport(): Object
+
+var cfg = ClientKit.settings()
+var host = cfg.hostService
+var svc = SELECT ONE name, description, ars_properties FROM system.services WHERE name == host
+var hostOwned = ClientKit.isOwned(svc, cfg)
+var existing = SELECT name, description, ars_properties, vailErrors FROM system.genaiflows WHERE serviceName == host
+var byName = {}
+for (f in existing) {
+    byName[f.name] = f
+}
+
+var rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+var expectedNames = []
+var byAlias = {}
+var total = 0
+for (r in rows) {
+    var built = ClientKit.buildFlows(r, cfg)
+    var report = {missing: [], stale: [], errors: [], foreign: [], ok: 0}
+    for (f in built.flows) {
+        expectedNames.push(f.name)
+        var cur = byName[f.name]
+        if (cur == null) {
+            report.missing.push(f.name)
+        } else {
+            var owned = ClientKit.isOwned(cur, cfg)
+            if (!owned) {
+                report.foreign.push(f.name)
+            } else {
+                var storedHash = null
+                if (cur.ars_properties != null) {
+                    storedHash = cur.ars_properties.specHash
+                }
+                var bad = false
+                if (cur.vailErrors != null) {
+                    for (e in cur.vailErrors) {
+                        if (e.severity == "ERROR") {
+                            bad = true
+                        }
+                    }
+                }
+                if (bad) {
+                    report.errors.push(f.name)
+                } else if (storedHash != f.hash) {
+                    report.stale.push(f.name)
+                } else {
+                    report.ok = report.ok + 1
+                }
+            }
+        }
+    }
+    report.inSync = report.missing.size() == 0 && report.stale.size() == 0 && report.errors.size() == 0 && report.foreign.size() == 0
+    total = total + built.flows.size()
+    byAlias[r.alias] = report
+}
+
+var orphans = []
+for (f in existing) {
+    if (!expectedNames.includes(f.name)) {
+        var ownedOrphan = ClientKit.isOwned(f, cfg)
+        if (ownedOrphan) {
+            orphans.push(f.name)
+        }
+    }
+}
+var result = {host: host, hostExists: svc != null, hostOwned: hostOwned, expected: total, byAlias: byAlias, orphans: orphans}
+return result

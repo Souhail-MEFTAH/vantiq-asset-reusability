@@ -1,0 +1,64 @@
+// Announces newly detected tool drift on one server: a native audit record (op mcpclient.drift), the
+// ToolDrift service event and a warning in the log. All three carry tool names, the kind of change,
+// the changed fields and the short diff summary, never the tools' text. Each tool carries its
+// effect: blocked (a changed tool with onToolDrift block, or an added tool in either mode, since added
+// tools stay out until approved), warned (a changed tool with warn) or reported (a removed tool). The
+// record's decision is block, warn or report accordingly. A failure in one never stops the others or
+// the caller.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.announceDrift(
+    row Object REQUIRED DESCRIPTION "The server's registry row.",
+    entries Object ARRAY REQUIRED DESCRIPTION "The new drift entries from toolCheck.",
+    source String DESCRIPTION "What ran the check.",
+    ids Object DESCRIPTION "{contextId, taskId, idSource} when the check ran inside a tagged ask run.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Object
+
+// At most 20 tools are listed; the rest are counted, so a server with many changes can't flood the
+// audit trail, the event or the log.
+var tools = []
+var lines = []
+var more = 0
+var anyBlocked = false
+var anyWarned = false
+for (e in entries) {
+    var effect = "reported"
+    if (e.change == "added" || (e.change == "changed" && cfg.onToolDrift == "block")) {
+        effect = "blocked"
+        anyBlocked = true
+    } else if (e.change == "changed") {
+        effect = "warned"
+        anyWarned = true
+    }
+    if (tools.size() < 20) {
+        tools.push({tool: e.tool, change: e.change, effect: effect, fields: e.fields, summary: e.summary})
+        lines.push(e.tool + " " + e.change)
+    } else {
+        more = more + 1
+    }
+}
+if (more > 0) {
+    lines.push(more + " more")
+}
+var decision = "report"
+if (anyBlocked) {
+    decision = "block"
+} else if (anyWarned) {
+    decision = "warn"
+}
+var detail = {server: row.alias, mode: cfg.onToolDrift, source: source, tools: tools, changes: entries.size()}
+var message = "MCP server " + row.alias + ": tool drift (" + lines.join(", ") + "), " + decision
+var written = ClientKit.writeKitAudit("mcpclient.drift", "drift", decision, message, detail, ids, true, cfg)
+
+var published = false
+var payload = {alias: row.alias, url: row.url, mode: cfg.onToolDrift, decision: decision, source: source, tools: tools, changes: entries.size(), detectedAt: now()}
+try {
+    PUBLISH payload TO SERVICE EVENT "com.vantiq.accel.mcpclient.ClientKit/ToolDrift"
+    published = true
+} catch (publishError) {
+    log.warn("MCP tool policy couldn't publish ToolDrift for {}: {}", [row.alias, publishError.message])
+}
+log.warn("MCP tool policy: tool drift on server {} ({}): {}. Review with ClientKit.reviewToolChanges.", [row.alias, lines.join(", "), decision])
+var result = {audited: written, published: published}
+return result

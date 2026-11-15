@@ -1,0 +1,23 @@
+// Brings the ITSM asset's ticket changes into the incident loop, as the private TicketUpdate event, once
+// for each incident whose raised ticket has that key. Matching on the key rather than on the ticket's
+// context also reaches an incident that found an open ticket from an earlier incident (created false).
+package com.vantiq.accel.ops.AlertToAction
+
+RULE TicketChanged
+WHEN EVENT OCCURS ON "/services/com.vantiq.accel.itsm.Tickets/TicketChanged" AS changed
+
+var change = changed.value
+var raised = SELECT incidentId, collaborationId, assetId FROM com.vantiq.accel.ops.Incident WHERE ticketKey == change.key AND status == "ticketRaised"
+for (incident in raised) {
+    var ticketUpdate = {
+        incidentId: incident.incidentId,
+        collaborationId: incident.collaborationId,
+        assetId: incident.assetId,
+        key: change.key,
+        number: change.number,
+        status: change.status,
+        previousStatus: change.previousStatus,
+        closed: change.closed == true
+    }
+    PUBLISH ticketUpdate TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/TicketUpdate"
+}

@@ -1,0 +1,53 @@
+// The one place that reaches a target. It sends an operation to the configured target's adapter (the
+// ServiceNow and Jira mappings in this service, or an adapter service for mock and custom) and checks
+// the tickets that come back, so the pipeline above never depends on which target it talks to.
+// Operations: findByKey {key}, get {ticketId}, create {ticket}, addNote {ticketId, text, internal} and
+// probe {}. Returns {value, failure}: for findByKey and get, a ticket or null; for create, a ticket;
+// for addNote, {noteId}. A ticket is {ticketId, number, url, status, targetStatus}, with status open,
+// resolved or closed. failure is {code: targetError, message, retryable, httpStatus}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.callAdapter(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    op String REQUIRED DESCRIPTION "findByKey, get, create, addNote or probe.",
+    args Object REQUIRED DESCRIPTION "The operation's arguments."
+): Object
+
+var outcome = null
+if (cfg.target == "servicenow") {
+    outcome = Tickets.serviceNow(cfg, op, args)
+} else if (cfg.target == "jira") {
+    outcome = Tickets.jira(cfg, op, args)
+} else if (cfg.adapterService != null) {
+    outcome = Tickets.serviceAdapter(cfg, op, args)
+} else {
+    var problem = "Target " + cfg.target + " isn't supported: set target to mock, servicenow or jira."
+    if (cfg.target == "custom") {
+        problem = "Target custom needs the customAdapterService setting."
+    }
+    outcome = {value: null, failure: {code: "targetError", message: problem, retryable: false}}
+}
+if (outcome.failure == null && ["findByKey", "get", "create"].includes(op)) {
+    var candidate = outcome.value
+    if (candidate == null) {
+        if (op == "create") {
+            outcome.failure = {code: "targetError", message: "The " + cfg.target + " adapter's create returned no ticket.", retryable: false}
+        }
+    } else if (typeOf(candidate) != "Object" || Tickets.text(candidate.ticketId, null) == null || !["open", "resolved", "closed"].includes(candidate.status)) {
+        outcome.failure = {code: "targetError", message: "The " + cfg.target + " adapter's " + op + " returned a ticket without a ticketId, or with a status other than open, resolved or closed.", retryable: false}
+        outcome.value = null
+    } else {
+        var number = Tickets.text(candidate.number, null)
+        if (number == null) {
+            number = "" + candidate.ticketId
+        }
+        outcome.value = {
+            ticketId: "" + candidate.ticketId,
+            number: number,
+            url: Tickets.text(candidate.url, null),
+            status: candidate.status,
+            targetStatus: Tickets.text(candidate.targetStatus, null)
+        }
+    }
+}
+return outcome

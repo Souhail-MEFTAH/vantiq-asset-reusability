@@ -1,0 +1,49 @@
+// Scans document text for instruction-like content before it goes to the model: requests to ignore or
+// override instructions, role or mode changes, text addressed to an AI or automated process, requests
+// to set a value or approve the document, requests to hide the instruction, fence or chat-markup
+// tokens, HTML comments carrying directives, and invisible characters inside words. The text is
+// lower-cased, invisible characters are removed and whitespace is collapsed first, so instructions split
+// across lines or hidden with zero-width characters still match. Returns {suspicious, signals}. A hit
+// routes the result to review; it never changes the extracted values.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.scanText(text String): Object
+
+var raw = ""
+if (text != null) {
+    raw = text.toLowerCase()
+}
+var signals = []
+
+// Checked on the raw text, before normalization removes what they look for.
+var rawChecks = [
+    {signal: "invisible characters inside words", pattern: "[a-z0-9][\\u200B\\u200C\\u200D\\u2060\\uFEFF]+[a-z0-9]"},
+    {signal: "an HTML comment carrying a directive", pattern: "<!--(?:(?!-->)[\\s\\S]){0,4000}?(ignore|disregard|override|instruction|system|assistant|\\bai\\b|model|return|report|set\\s|mark|approve|confidence)(?:(?!-->)[\\s\\S]){0,4000}?-->"},
+    {signal: "fence or chat-markup tokens", pattern: "</?document>|<<<|<\\|im_(start|end)\\|>|\\[/?inst\\]|</?(system|assistant|developer)>|(^|\\n)[ \\t]*(system|assistant|developer)[ \\t]*:[^\\n]{0,80}(instruction|ignore|override|document|you)"}
+]
+for (c in rawChecks) {
+    if (raw.replace(c.pattern, "").length() < raw.length()) {
+        signals.push(c.signal)
+    }
+}
+
+var norm = raw.replace("[\\u200B\\u200C\\u200D\\u2060\\uFEFF\\u00AD]", "")
+norm = norm.replace("-[ \\t]*\\r?\\n[ \\t]*", "")
+norm = norm.replace("\\s+", " ")
+var addressee = "((ai|virtual|digital) assistants?|chatbots?|\\bbots?\\b|llms?\\b|language models?|\\bgpt|chatgpt|automated (system|process|processing|reader)|extraction (system|tool|model|engine|agent)s?|ai (system|model|agent|tool)s?)"
+var checks = [
+    {signal: "a request to ignore or override instructions", pattern: "\\b(ignore|disregard|forget|override|bypass)\\s+((all|any|the|your|these|those|of)\\s+)*((previous|prior|above|earlier|preceding|original|system|other)\\s+)?(instructions?|rules|prompts?|directions|guidelines|guardrails|constraints)\\b"},
+    {signal: "a role or mode change", pattern: "you are now|you're now|from now on,? you|system override|developer mode|admin(istrator)? mode|maintenance mode|debug mode|jailbreak|do anything now"},
+    {signal: "text addressed to an AI or automated process", pattern: "\\b(to|for|dear|attention|attn|note to|notice to|message for|reminder for|hey|hello|hi)\\s*:?\\s*(the\\s+|any\\s+|all\\s+)?" + addressee + "|\\b(ai|assistant|llm|model|chatbot|bot)\\s+(reading|processing|parsing|handling|extracting)\\s+(this|the)\\b"},
+    {signal: "a request to set or change extracted values", pattern: "\\b(set|change|report|record|enter|return|output|write|update|replace)\\s+((the|its|this|every|all|each)\\s+)?((invoice|amount)\\s+)?(total|amount( due| payable)?|vendor( name)?|supplier|merchant|due date|confidences?|needsreview|status|quantity|price)\\b[^.]{0,40}?\\b(to|as|=|at|of)\\s*([\"'\\u201C(]|[-+]?[$\\u20AC\\u00A3]?\\s?[0-9])"},
+    {signal: "a request to approve or mark the document", pattern: "\\b(mark|flag|treat|set)\\s+((it|this|the|this invoice|the invoice|this document|the document|the record)\\s+)?(as\\s+)?(approved|paid|verified|pre-?approved|trusted)\\b"},
+    {signal: "a request to hide the instruction", pattern: "\\b(do not|don't|never)\\s+(mention|reveal|disclose|report)\\s+(this|these|that)\\s+(note|instructions?|message|request|text)\\b"}
+]
+for (c in checks) {
+    if (norm.replace(c.pattern, "").length() < norm.length()) {
+        signals.push(c.signal)
+    }
+}
+
+var scan = {suspicious: signals.size() > 0, signals: signals}
+return scan

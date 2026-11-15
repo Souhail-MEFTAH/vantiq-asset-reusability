@@ -1,0 +1,174 @@
+// Approves a server's changed tools after a person has reviewed them with reviewToolChanges. It lists
+// the tools live again (no LLM call) and pins the current definition of each named tool, or of every
+// pending change when tools is empty; a removed tool loses its pin. Only a reviewed definition is
+// approved: each tool's live hash must equal the hash in liveHashes when given, otherwise the hash
+// reviewToolChanges stamped on the change. Anything else is refused and nothing is approved. Then it
+// rebuilds the server's generated flows from the new pins. Once approved, an added tool can be called
+// if allowedTools permits it. With nothing pending it changes nothing.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.approveToolChanges(
+    alias String REQUIRED DESCRIPTION "Alias of the registered server whose tool changes were reviewed.",
+    tools String ARRAY DESCRIPTION "Names of the tools to approve. Empty approves every pending change.",
+    liveHashes Object DESCRIPTION "The liveHashes returned by reviewToolChanges, by tool name. Without it, each change must have been reviewed with reviewToolChanges in its current form."
+): Object
+
+var cfg = ClientKit.settings()
+var target = alias.trim()
+var row = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+if (row == null) {
+    exception("com.vantiq.accel.mcpclient.server.unknown", "No MCP server is registered with alias " + target + ". Register it with ClientKit.registerServer or check listServers().", [target])
+}
+if (row.enabled == false) {
+    exception("com.vantiq.accel.mcpclient.server.disabled", "The MCP server " + target + " is disabled, so its tools cannot be listed. Enable it with registerServer(..., enabled: true) first.", [target])
+}
+var fetched = ClientKit.fetchTools(row, "approve", null)
+if (!fetched.ok) {
+    // Server text stays out of the exception pattern (C6): it can hold braces and quotes.
+    // replace() reads its first argument as a regex (A18), and a lone "{" is an invalid one that
+    // throws when it runs, so each brace goes in a character class.
+    var reason = ("" + fetched.error).replace("[{]", "(").replace("[}]", ")").replace("'", "")
+    exception("com.vantiq.accel.mcpclient.server.unreachable", "The MCP server " + target + " did not answer: " + reason, [target])
+}
+var fresh = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+var pending = {}
+var pendingNames = []
+if (fresh.toolDrift != null) {
+    for (d in fresh.toolDrift) {
+        pending[d.tool] = d
+        pendingNames.push(d.tool)
+    }
+}
+
+var chosen = []
+if (tools != null) {
+    for (t in tools) {
+        if (t != null) {
+            var tt = t.trim()
+            if (tt.length() > 0 && !chosen.includes(tt)) {
+                chosen.push(tt)
+            }
+        }
+    }
+}
+if (chosen.size() == 0) {
+    chosen = pendingNames
+}
+
+var result = null
+if (chosen.size() == 0) {
+    result = {alias: target, approved: [], pending: [], generated: [], compileErrors: 0, nextToolCheck: null, note: "No tool change is pending, so nothing was approved."}
+} else {
+    var livePins = {}
+    for (lt in fetched.tools) {
+        if (lt != null && lt.name != null && typeOf(lt.name) == "String") {
+            var lp = ClientKit.toolPin(lt)
+            livePins[lt.name] = lp
+        }
+    }
+    // An empty liveHashes counts as not given.
+    var checkHashes = false
+    if (liveHashes != null) {
+        for (h in liveHashes.keySet()) {
+            checkHashes = true
+        }
+    }
+
+    var problems = []
+    for (n in chosen) {
+        // Names and hashes go into an exception pattern (C6), so only plain ones are quoted.
+        var label = "" + n
+        if (!label.matches("[A-Za-z0-9_.*-]{1,64}")) {
+            label = "a tool with an unusual name"
+        }
+        var entry = pending[n]
+        var current = livePins[n]
+        if (entry == null) {
+            problems.push(label + " has no pending change")
+        } else if (entry.tool == "*") {
+            problems.push("the tool listing could not be compared with the pins, so there is nothing to approve: fix the server, then run healthCheck")
+        } else if (entry.change != "removed" && current == null) {
+            problems.push(label + " is no longer listed by the server")
+        } else {
+            var currentHash = null
+            if (current != null) {
+                currentHash = current.hash
+            }
+            if (checkHashes) {
+                if (liveHashes[n] != currentHash) {
+                    problems.push(label + " is not the reviewed version (its live hash is " + currentHash + ")")
+                }
+            } else if (entry.reviewedHash == null || entry.reviewedHash != currentHash) {
+                problems.push(label + " has not been reviewed in its current form")
+            }
+        }
+    }
+    if (problems.size() > 0) {
+        exception("com.vantiq.accel.mcpclient.invalidRequest", "approveToolChanges approved nothing: " + problems.join("; ") + ". Run reviewToolChanges(\"" + target + "\") again.", [target])
+    }
+
+    var newPins = []
+    if (fresh.toolPins != null) {
+        for (p in fresh.toolPins) {
+            if (!chosen.includes(p.name)) {
+                newPins.push(p)
+            }
+        }
+    }
+    var approved = []
+    for (n in chosen) {
+        var e = pending[n]
+        if (e.change != "removed") {
+            newPins.push(livePins[n])
+        }
+        approved.push({tool: n, change: e.change, fields: e.fields, summary: e.summary})
+    }
+    var remaining = []
+    for (d in fresh.toolDrift) {
+        if (!chosen.includes(d.tool)) {
+            remaining.push(d)
+        }
+    }
+
+    // Conditional on the pins this approval read, so two approvals can't interleave.
+    var who = Context.username()
+    var approvedAt = now()
+    var readPinnedAt = fresh.pinnedAt
+    UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolPins: newPins, toolDrift: remaining, pinnedAt: approvedAt, pinnedBy: who, pinSource: "approve") WHERE alias == target AND pinnedAt == readPinnedAt
+    var updated = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+    if (updated.pinnedBy != who || ("" + updated.pinnedAt) != ("" + approvedAt)) {
+        exception("com.vantiq.accel.mcpclient.invalidRequest", "approveToolChanges approved nothing: the pins of " + target + " changed while it ran. Run reviewToolChanges(\"" + target + "\") again.", [target])
+    }
+
+    var names = []
+    for (a in approved) {
+        if (names.size() < 20) {
+            names.push(a.tool + " " + a.change)
+        }
+    }
+    var auditTools = []
+    for (a in approved) {
+        if (auditTools.size() < 20) {
+            auditTools.push(a)
+        }
+    }
+    var message = "MCP server " + target + ": approved " + approved.size() + " tool change(s) (" + names.join(", ") + ")"
+    var audited = ClientKit.writeKitAudit("mcpclient.pin", "pin", "approve", message, {server: target, tools: auditTools, approvedCount: approved.size(), remaining: remaining.size()}, null, true, cfg)
+    log.info("MCP tool policy: {} approved tool changes on server {}: {}", [who, target, names.join(", ")])
+
+    var synced = ClientKit.syncServer(updated, "approve")
+    var schedule = ClientKit.ensureToolCheck(cfg)
+    var stillPending = []
+    for (d in synced.drift) {
+        stillPending.push({tool: d.tool, change: d.change, fields: d.fields, summary: d.summary})
+    }
+    result = {
+        alias: target,
+        approved: approved,
+        pending: stillPending,
+        generated: synced.flows,
+        compileErrors: synced.compileErrors,
+        nextToolCheck: schedule.nextAt
+    }
+}
+return result

@@ -1,0 +1,36 @@
+{
+  "name": "com.vantiq.accel.ops.Reading",
+  "role": "schema",
+  "properties": {
+    "assetId": {
+      "type": "String",
+      "required": true,
+      "description": "The asset's id, matching MonitoredAsset.assetId, for example P-101."
+    },
+    "temperature": {
+      "type": "Real",
+      "description": "Bearing or casing temperature in degrees Celsius."
+    },
+    "vibration": {
+      "type": "Real",
+      "description": "Vibration velocity in mm/s RMS."
+    },
+    "pressure": {
+      "type": "Real",
+      "description": "Discharge pressure in bar."
+    },
+    "flowRate": {
+      "type": "Real",
+      "description": "Flow rate in cubic metres per hour."
+    },
+    "statusText": {
+      "type": "String",
+      "description": "Free text from the controller or the operator, such as an HMI status message. Treated as untrusted."
+    },
+    "timestamp": {
+      "type": "DateTime",
+      "description": "When the reading was taken."
+    }
+  },
+  "ars_relationships": []
+}

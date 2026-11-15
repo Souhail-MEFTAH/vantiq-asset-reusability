@@ -1,0 +1,22 @@
+// The stop criteria of the demo manual's centrifugal pump, from its section "When to stop the pump at once",
+// in the form addStopCriteria takes. startDemo loads them, and a customer's own class is written the same
+// way from its own manual. Has no side effects.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.demoStopCriteria(): Object
+
+var result = {
+    assetClass: "centrifugal-pump",
+    limits: {temperature: 95, vibration: 7.1},
+    rises: {temperature: {amount: 5, minutes: 10}},
+    observations: [
+        {name: "smoke", pattern: "\\bsmok(e|es|ing|y)\\b"},
+        // An oil sample that smells burnt is a lubrication check in this manual, not a reason to stop.
+        {name: "a burning smell", pattern: "\\b(burn(ing|t|ed)?|scorch(ed|ing)?|sing(e|ed|eing))\\b.{0,25}\\b(smell|stink|stench|odou?r|reek)|\\b(smell(s|ing)?|stink(s|ing)?|stench|odou?r|reek(s|ing)?)\\b.{0,25}\\b(burn(ing|t|ed)?|scorch(ed|ing)?|sing(e|ed|eing))\\b", unless: "\\boil\\b"},
+        {name: "sparks", pattern: "\\b(sparks?|sparking)\\b"},
+        {name: "a spraying seal", pattern: "\\bspray(s|ed|ing)?\\b"},
+        {name: "a hard knock or grinding noise", pattern: "\\b(knock(s|ing)?|grind(s|ing)?|banging)\\b"}
+    ],
+    source: "CP-400 manual, When to stop the pump at once"
+}
+return result

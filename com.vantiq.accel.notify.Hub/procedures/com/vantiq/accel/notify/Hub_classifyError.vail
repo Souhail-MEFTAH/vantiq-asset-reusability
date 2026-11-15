@@ -1,0 +1,49 @@
+// Classifies a send failure as transient (worth retrying) or permanent. HTTP 408, 425, 429 and 5xx
+// statuses, timeouts, refused or reset connections, rate limits and Slack's temporary error codes are
+// transient. An inactive source, an unknown host and every other error are permanent.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.classifyError(
+    failure Object REQUIRED DESCRIPTION "The exception caught from the send."
+): Object
+
+var code = "unknown"
+if (failure.code != null) {
+    code = failure.code
+}
+var message = ""
+if (failure.message != null) {
+    message = failure.message
+}
+var statusCode = null
+if (failure.params != null) {
+    for (param in failure.params) {
+        // Only HTTP error statuses count: other numbers in the params, such as an SMTP port (587),
+        // aren't statuses.
+        if (typeOf(param) == "Integer") {
+            if ((param >= 400 && param <= 451) || (param >= 500 && param <= 511)) {
+                statusCode = param
+            }
+        }
+    }
+}
+var isTransient = false
+if (statusCode != null) {
+    isTransient = [408, 425, 429, 500, 502, 503, 504].includes(statusCode)
+} else {
+    var text = (code + " " + message).toLowerCase()
+    var markers = ["timeout", "timed out", "connection refused", "connection reset", "connectexception",
+                   "temporarily", "temporary", "service unavailable", "ratelimited", "rate limit",
+                   "too many requests", "internal_error", "fatal_error", "service_unavailable",
+                   "request_timeout", "try again"]
+    for (marker in markers) {
+        if (text.includes(marker)) {
+            isTransient = true
+        }
+    }
+    if (text.includes("not.active") || text.includes("unknownhost") || text.includes("failed to resolve")) {
+        isTransient = false
+    }
+}
+var result = {transient: isTransient, code: code, message: message, statusCode: statusCode}
+return result

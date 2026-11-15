@@ -1,0 +1,62 @@
+// Moves a pending approval to a final status (approved, rejected, decided, expired, cancelled or
+// undeliverable) with an optimistic-concurrency update, so two replies that arrive together can't both
+// decide it. When this call wins, it publishes the ApprovalDecided event and answers every caller
+// waiting in awaitApproval. Returns the approval summary with applied: true when this call made the
+// change, or false when another one got there first.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.finishApproval(
+    approval Object REQUIRED DESCRIPTION "The approval record as read, including ars_version.",
+    status String REQUIRED DESCRIPTION "The final status.",
+    decision String DESCRIPTION "The chosen option, for approved, rejected and decided.",
+    decidedBy String DESCRIPTION "Who answered: the sender's address, the sender's chat from.id, or the canceller.",
+    comment String DESCRIPTION "The approver's comment or the reason.",
+    step Object DESCRIPTION "History entry to record with the change."
+): Object
+
+var id = approval.approvalId
+var at = now()
+var history = []
+if (approval.history != null) {
+    history = approval.history
+}
+var entry = {at: at, event: status}
+if (step != null) {
+    for (field in step) {
+        entry[field.key] = field.value
+    }
+}
+history.push(entry)
+var changes = {status: status, updatedAt: at, decidedAt: at, history: history, ars_version: approval.ars_version}
+if (decision != null) {
+    changes.decision = decision
+}
+if (decidedBy != null) {
+    changes.decidedBy = decidedBy
+    // A chat reply's from.name, kept as a readable label beside the id.
+    if (step != null) {
+        if (step.fromName != null) {
+            changes.decidedByName = step.fromName
+        }
+    }
+}
+if (comment != null) {
+    if (comment != "") {
+        changes.comment = comment
+    }
+}
+var won = false
+try {
+    UPDATE com.vantiq.accel.notify.Approval(changes) WHERE approvalId == id
+    won = true
+} catch (conflict) {
+    log.debug("Hub: approval {} changed concurrently: {}", [id, conflict.message])
+}
+var latest = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == id
+var summary = Hub.approvalSummary(latest)
+if (won) {
+    PUBLISH summary TO SERVICE EVENT "com.vantiq.accel.notify.Hub/ApprovalDecided"
+    Hub.respondWaiters(id, summary)
+}
+summary.applied = won
+return summary

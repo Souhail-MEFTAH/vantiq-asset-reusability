@@ -1,0 +1,13 @@
+// Test material. Records a failed check: when ok is false, the message is added to failures, which the
+// caller passes by reference.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.expect(
+    failures String ARRAY REQUIRED DESCRIPTION "The test's failure messages.",
+    ok Boolean REQUIRED DESCRIPTION "Whether the check passed.",
+    message String REQUIRED DESCRIPTION "What was expected, and what was seen."
+)
+
+if (ok != true) {
+    failures.push(message)
+}

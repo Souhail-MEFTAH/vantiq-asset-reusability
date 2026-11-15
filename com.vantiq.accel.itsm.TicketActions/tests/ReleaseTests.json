@@ -1,0 +1,15 @@
+{
+  "name": "com.vantiq.accel.itsm.tests.ReleaseTests",
+  "description": "Test material for com.vantiq.accel.itsm.TicketActions, not part of the assembly: the release suite's test procedures, an approval stub for the custom-target run, and cleanup. Load it into the namespace under test with tests/run_release.py.",
+  "eventTypes": {
+    "RaiseResult": {
+      "description": "One result of the concurrent-raise test: {testRun, ok, created, ticketId, status, error}.",
+      "direction": "OUTBOUND",
+      "isReliable": false
+    }
+  },
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "ars_relationships": []
+}

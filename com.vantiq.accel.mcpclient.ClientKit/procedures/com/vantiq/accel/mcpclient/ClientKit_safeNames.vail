@@ -1,0 +1,38 @@
+// Turns names a server chose (schema properties, annotation keys) into short text that is safe for
+// audit records, events and logs: at most five names, each shown only if it is a plain identifier of
+// up to 40 characters (letters, digits, _ . -). Other names are counted, not shown.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.safeNames(
+    names String ARRAY REQUIRED DESCRIPTION "The names to show."
+): String
+
+var shown = []
+var hidden = 0
+var more = 0
+for (n in names) {
+    var text = "" + n
+    if (!text.matches("[A-Za-z0-9_.-]{1,40}")) {
+        hidden = hidden + 1
+    } else if (shown.size() < 5) {
+        shown.push(text)
+    } else {
+        more = more + 1
+    }
+}
+var parts = []
+if (shown.size() > 0) {
+    parts.push(shown.join(", "))
+}
+if (more > 0) {
+    parts.push(more + " more")
+}
+if (hidden > 0) {
+    var word = "names"
+    if (hidden == 1) {
+        word = "name"
+    }
+    parts.push(hidden + " unusual " + word)
+}
+var result = parts.join(", ")
+return result

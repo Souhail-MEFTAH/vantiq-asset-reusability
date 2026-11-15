@@ -1,0 +1,28 @@
+// Release test: an approval that expired unanswered, an approved one past its own expiresAt, and an
+// approved one decided longer ago than approvalMaxAgeSeconds are refused with approvalInvalid; a fresh
+// approval for the same key then works.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.approvalExpired(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("expired")
+var req = ReleaseTests.request(key, "Release test: expired approval")
+var maxAge = ReleaseTests.setting("approvalMaxAgeSeconds", 3600)
+var expired = ReleaseTests.approval("expired", 300, key)
+var lapsed = com.vantiq.accel.itsm.Tickets.tryRaise(req, expired)
+ReleaseTests.expect(failures, !lapsed.ok && lapsed.error.name == "approvalInvalid" && lapsed.error.message.includes("its status is expired"),
+    "An expired approval should give approvalInvalid: " + stringify(lapsed))
+var lapsedApproval = ReleaseTests.approval("approved", 60, key, -60)
+var pastExpiry = com.vantiq.accel.itsm.Tickets.tryRaise(req, lapsedApproval)
+ReleaseTests.expect(failures, !pastExpiry.ok && pastExpiry.error.name == "approvalInvalid" && pastExpiry.error.message.includes("it expired at"),
+    "An approved approval past its expiresAt should give approvalInvalid: " + stringify(pastExpiry))
+var stale = ReleaseTests.approval("approved", maxAge + 1800, key)
+var old = com.vantiq.accel.itsm.Tickets.tryRaise(req, stale)
+ReleaseTests.expect(failures, !old.ok && old.error.name == "approvalInvalid" && old.error.message.includes("approvalMaxAgeSeconds"),
+    "An approval older than approvalMaxAgeSeconds should give approvalInvalid: " + stringify(old))
+var fresh = ReleaseTests.approval("approved", 60, key)
+var ok = com.vantiq.accel.itsm.Tickets.tryRaise(req, fresh)
+ReleaseTests.expect(failures, ok.ok && ok.ticket.created == true, "A fresh approval should open the ticket: " + stringify(ok))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

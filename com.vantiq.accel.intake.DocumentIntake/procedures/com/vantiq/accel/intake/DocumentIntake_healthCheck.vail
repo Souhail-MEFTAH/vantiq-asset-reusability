@@ -1,0 +1,89 @@
+// Checks that the Extraction Review Queue can extract data: whether the intake record type exists, how
+// many records wait for review, whether the extractFields GenAI procedure and its ExtractedField output
+// type are installed, and whether AI Foundation reaches its generative LLM with the configured key (one
+// five-token call). Returns healthy: true when all are fine, plus the effective settings, the document
+// limits and a list of issues.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.healthCheck(): Object
+
+var cfg = DocumentIntake.settings()
+var issues = []
+
+var recordType = cfg.recordType
+var typeDef = SELECT ONE name FROM system.types WHERE name == recordType
+var typeExists = typeDef != null
+var records = {pending: null, total: null}
+if (typeExists) {
+    var pendingRows = SELECT count = count() FROM com.vantiq.accel.intake.IntakeRecord WHERE status == "needsReview"
+    var totalRows = SELECT count = count() FROM com.vantiq.accel.intake.IntakeRecord
+    records.pending = 0
+    records.total = 0
+    if (pendingRows.size() > 0) {
+        records.pending = pendingRows[0].count
+    }
+    if (totalRows.size() > 0) {
+        records.total = totalRows[0].count
+    }
+    if (records.pending > 0) {
+        issues.push(records.pending + " record(s) wait for review. Run listPending().")
+    }
+} else {
+    issues.push("The type " + recordType + " does not exist. Reinstall the assembly.")
+}
+
+// The extraction GenAI procedure and the Type its structured output is held to.
+var svcName = cfg.serviceName
+var flowDef = SELECT ONE name FROM system.genaiflows WHERE serviceName == svcName AND name == "extractFields"
+var outputTypeName = "com.vantiq.accel.intake.ExtractedField"
+var outputTypeDef = SELECT ONE name FROM system.types WHERE name == outputTypeName
+var extractor = {flow: svcName + ":extractFields", exists: flowDef != null, outputType: outputTypeName + "[]", outputTypeExists: outputTypeDef != null}
+var extractorOk = extractor.exists && extractor.outputTypeExists
+if (!extractorOk) {
+    issues.push("The extraction GenAI procedure " + extractor.flow + " or its output type " + outputTypeName + " is missing. Reinstall the assembly.")
+}
+
+// AI Foundation's health check sends a five-token prompt to the generative LLM.
+var ai = null
+try {
+    ai = com.vantiq.accel.ai.Models.healthCheck()
+} catch (aiError) {
+    ai = {healthy: false, error: aiError.message}
+}
+if (ai == null) {
+    ai = {healthy: false, error: "com.vantiq.accel.ai.Models.healthCheck returned nothing."}
+}
+var aiHealthy = ai.healthy == true
+if (!aiHealthy) {
+    var reason = ai.error
+    if (ai.generative != null) {
+        if (ai.generative.error != null) {
+            reason = ai.generative.error
+        }
+    }
+    issues.push("AI Foundation is not healthy, so documents can't be extracted: " + reason + " After changing the key, reinstall AI Foundation if this still shows the old key.")
+}
+
+var result = {
+    checkedAt: now(),
+    healthy: typeExists && extractorOk && aiHealthy,
+    version: cfg.version,
+    recordType: {name: recordType, exists: typeExists},
+    extractor: extractor,
+    records: records,
+    aiFoundation: ai,
+    settings: {
+        reviewThreshold: cfg.reviewThreshold,
+        defaultInstructions: cfg.defaultInstructions,
+        maxDocumentBytes: cfg.maxDocumentBytes,
+        maxOutputTokens: cfg.maxOutputTokens,
+        reviewUntrustedFiles: cfg.reviewUntrustedFiles,
+        generativeLlm: cfg.generativeLlm
+    },
+    limits: {
+        contentTypes: "PDF, PNG, JPEG, GIF, WebP, and text (text/*, JSON, XML, YAML)",
+        documentExpansion: "Documents referenced in one call can total about 3.75 MB while the organization's documentExpansion quota is unset (5 MB default), and Temp Blobs (for example email attachments) need the quota set. Only a system administrator can change it."
+    },
+    issues: issues
+}
+return result

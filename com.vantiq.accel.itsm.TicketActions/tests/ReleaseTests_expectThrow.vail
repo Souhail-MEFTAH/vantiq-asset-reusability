@@ -1,0 +1,23 @@
+// Test material. Records a failed throw check: the call should have thrown com.vantiq.accel.itsm.<name>,
+// with a message starting with prefix when one is given.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.expectThrow(
+    failures String ARRAY REQUIRED DESCRIPTION "The check's failure messages.",
+    label String REQUIRED DESCRIPTION "What was called.",
+    thrown Object DESCRIPTION "The exception caught, or null when none was thrown.",
+    name String REQUIRED DESCRIPTION "The expected error name, for example invalidRequest.",
+    prefix String DESCRIPTION "The start the message must have, or null."
+)
+
+var ok = thrown != null && thrown.code == "com.vantiq.accel.itsm." + name
+if (ok && prefix != null) {
+    ok = thrown.message.startsWith(prefix)
+}
+if (!ok) {
+    var seen = "nothing thrown"
+    if (thrown != null) {
+        seen = thrown.code + ": " + thrown.message
+    }
+    failures.push(label + " should throw com.vantiq.accel.itsm." + name + ", but gave " + seen)
+}

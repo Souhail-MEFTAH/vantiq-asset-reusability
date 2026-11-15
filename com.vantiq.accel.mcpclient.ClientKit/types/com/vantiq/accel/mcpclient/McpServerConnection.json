@@ -1,0 +1,86 @@
+{
+  "name": "com.vantiq.accel.mcpclient.McpServerConnection",
+  "role": "standard",
+  "properties": {
+    "alias": {
+      "type": "String",
+      "required": true
+    },
+    "url": {
+      "type": "String",
+      "required": true
+    },
+    "transport": {
+      "type": "String"
+    },
+    "description": {
+      "type": "String"
+    },
+    "tokenSecret": {
+      "type": "String"
+    },
+    "headers": {
+      "type": "Object"
+    },
+    "allowedTools": {
+      "type": "String",
+      "multi": true
+    },
+    "writeTools": {
+      "type": "String",
+      "multi": true
+    },
+    "enabled": {
+      "type": "Boolean"
+    },
+    "toolCatalog": {
+      "type": "Object",
+      "multi": true
+    },
+    "catalogRefreshedAt": {
+      "type": "DateTime"
+    },
+    "lastCheck": {
+      "type": "Object"
+    },
+    "registeredBy": {
+      "type": "String"
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    },
+    "toolPins": {
+      "type": "Object",
+      "multi": true
+    },
+    "pinnedAt": {
+      "type": "DateTime"
+    },
+    "pinnedBy": {
+      "type": "String"
+    },
+    "pinSource": {
+      "type": "String"
+    },
+    "toolDrift": {
+      "type": "Object",
+      "multi": true
+    }
+  },
+  "naturalKey": [
+    "alias"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "alias"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

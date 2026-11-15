@@ -1,0 +1,299 @@
+{
+  "name": "com.vantiq.accel.mcpclient.ClientKit",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**MCP tool policy** (formerly MCP Client Kit): one registry and one tool policy for the external MCP servers (ServiceNow, Jira, GitHub, another Vantiq namespace) your GenAI flows, procedures and agents use. The interface service `com.vantiq.accel.mcpclient.ClientKit` registers servers (alias, URL, token Secret name, allowedTools, writeTools) and, for each one, generates GenAI procedures in `com.vantiq.accel.mcpclient.McpServers` (`<alias>_ask`, `<alias>_askWrites`, `<alias>_listTools`, `<alias>_listResources`, `<alias>_listPrompts`, `<alias>_readResource`, `<alias>_renderPrompt`) built on Vantiq's Tool, McpList, McpResource and PromptFromMcp components, with the connection and Secret reference in their saved configuration. Every tool call passes the kit's authorizer (`authorizeTool`, `authorizeWriteTool`, and in the generated ask flows `authorizeAskTool`, `authorizeAskWriteTool`), which writes native audit records tagged with the A2A `contextId` and `taskId` callers pass in, `checkTool` explains decisions, it pins every tool's definition and blocks tools that change after approval (`reviewToolChanges`, `approveToolChanges`, `ToolDrift` event), `regenerate` rebuilds the flows, `removeGenerated` deletes them, and `healthCheck()` checks servers, Secrets and drift. Default LLM from AI Foundation. Optional settings: `answerInstructions`, `askLlm`, `invocationLimit`, `allowedUrlPrefixes`, `writeApprovalProcedure`, `auditRecords`, `onToolDrift`, `toolCheckMinutes`, `checkToolsOnAsk`. See `com/vantiq/accel/mcpclient/ClientKit/README.md`. Version 0.3.1.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/types/com.vantiq.accel.mcpclient.McpServerConnection"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.mcpclient.McpAskRun"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcpclient.ClientKit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.registerServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.removeServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.listServers"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.regenerate"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.removeGenerated"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.checkTool"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.reviewToolChanges"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.approveToolChanges"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.authorizeTool"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.authorizeWriteTool"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.authorizeAskTool"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.authorizeAskWriteTool"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.askBegin"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.askEnd"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.cleanError"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.connectionFor"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.toolPolicy"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.toolDecision"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.decideAndAudit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.runIds"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.writeAudit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.canonical"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.toolPin"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.diffSummary"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.safeNames"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.toolCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.writeKitAudit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.announceDrift"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.ensureToolCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.scheduledToolCheck"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.mcpclient.ClientKit.ToolCheckDue"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.fetchTools"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.shapeServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.policyText"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.buildFlows"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.isOwned"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.hostService"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.foreignFlows"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.writeFlows"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.deleteFlows"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.syncServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcpclient.ClientKit.driftReport"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcpclient/ClientKit/README.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcpclient.ClientKit",
+      "description": "Interface: registerServer, removeServer, listServers, regenerate, removeGenerated, checkTool, reviewToolChanges, approveToolChanges, authorizeTool, authorizeWriteTool, healthCheck; event ToolDrift. The generated ask flows use authorizeAskTool, authorizeAskWriteTool, askBegin and askEnd."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/mcpclient/ClientKit/README.md",
+      "description": "What the MCP tool policy does, the generated procedures, configuration, tool pinning, audit records, recipes, upgrading, evaluation and how to verify it."
+    }
+  ],
+  "configurationProperties": {
+    "answerInstructions": {
+      "type": "String",
+      "required": false,
+      "default": "You answer the user's request with the tools of the connected MCP server. Call a tool whenever the answer depends on data or an action that a tool provides, and base the answer on the tool results. Use only the tools in the allowed list below. If none of them can help, say so instead of guessing, and never invent tool results. Keep answers short and factual.",
+      "description": "System prompt baked into the generated <alias>_ask and <alias>_askWrites flows. The list of tools the flow may use is appended to it. Run ClientKit.regenerate() after changing it."
+    },
+    "askLlm": {
+      "type": "String",
+      "required": false,
+      "default": "com.vantiq.accel.ai.Generative",
+      "description": "LLM the generated ask flows use. Defaults to AI Foundation's generative LLM. Run ClientKit.regenerate() after changing it."
+    },
+    "invocationLimit": {
+      "type": "Integer",
+      "required": false,
+      "default": 3,
+      "description": "Maximum tool invocations per call of a generated ask flow, from 1 to 10. Run ClientKit.regenerate() after changing it."
+    },
+    "allowedUrlPrefixes": {
+      "type": "String",
+      "required": false,
+      "default": [],
+      "description": "When set, registerServer only accepts server URLs starting with one of these prefixes, for example https://acme.atlassian.net/. Empty means any http or https URL.",
+      "multi": true
+    },
+    "writeApprovalProcedure": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Optional public procedure (alias String, tool String, arguments Object): Boolean that approves every call of a tool that changes state. Empty means the write authorizer alone decides."
+    },
+    "auditRecords": {
+      "type": "String",
+      "required": false,
+      "default": "tagged",
+      "description": "Native audit records for authorizer decisions: tagged (default) writes one per tool call that can be tied to an A2A contextId, all also writes untagged ones, off writes none. Callers pass contextId and taskId in the input of <alias>_ask and <alias>_askWrites."
+    },
+    "onToolDrift": {
+      "type": "String",
+      "required": false,
+      "default": "block",
+      "description": "What happens when a registered server's tool no longer matches its pin (description, input schema or annotations changed, or a tool was added): block (default) denies the tool and refuses the server's generated ask flows until approveToolChanges; warn records and reports the drift and lets calls go on. An unknown value counts as block."
+    },
+    "toolCheckMinutes": {
+      "type": "Integer",
+      "required": false,
+      "default": 60,
+      "description": "Minutes between scheduled checks of every enabled server's tools against their pins, from 0 to 1440. 0 turns the scheduled check off; ask runs, healthCheck, regenerate and registerServer still check."
+    },
+    "checkToolsOnAsk": {
+      "type": "Boolean",
+      "required": false,
+      "default": true,
+      "description": "true lists the server's tools (no LLM call) at the start of every generated ask run and compares them with the pins before the model sees them. false skips that listing to save latency and relies on the other checks."
+    }
+  },
+  "configurationMappings": {
+    "answerInstructions": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "answerInstructions"
+      }
+    ],
+    "askLlm": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "askLlm"
+      }
+    ],
+    "invocationLimit": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "invocationLimit"
+      }
+    ],
+    "allowedUrlPrefixes": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "allowedUrlPrefixes"
+      }
+    ],
+    "writeApprovalProcedure": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "writeApprovalProcedure"
+      }
+    ],
+    "auditRecords": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "auditRecords"
+      }
+    ],
+    "onToolDrift": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "onToolDrift"
+      }
+    ],
+    "toolCheckMinutes": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "toolCheckMinutes"
+      }
+    ],
+    "checkToolsOnAsk": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.mcpclient.ClientKit.settings",
+        "property": "checkToolsOnAsk"
+      }
+    ]
+  },
+  "dependentAssemblies": [
+    {
+      "name": "com.vantiq.accel.ai.Foundation",
+      "catalog": "AssetReusability_Catalog"
+    }
+  ],
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.3.1",
+    "tags": "#accelerator\n#ai\n#mcp\n#mcp-client\n#tool-policy\n#tools\n#integration"
+  },
+  "ars_relationships": []
+}

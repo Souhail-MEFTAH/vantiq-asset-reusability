@@ -1,0 +1,15 @@
+// Returns one intake record by its recordId, in full: status, current data, the original model output
+// (extractedData), any reviewer corrections, the schema used, validation results and review details.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.getRecord(
+    recordId String REQUIRED DESCRIPTION "The recordId returned by submit, listPending or an event."
+): Object
+
+var wanted = recordId
+var row = SELECT ONE * FROM com.vantiq.accel.intake.IntakeRecord WHERE recordId == wanted
+if (row == null) {
+    exception("com.vantiq.accel.intake.record.notFound", "There is no intake record with recordId {0}.", [wanted])
+}
+var result = DocumentIntake.recordView(row, true)
+return result

@@ -1,0 +1,43 @@
+// Creates a work item (a task, ticket, action item or to-do) and saves it against the current
+// discussion. Dispatch to this skill when the user asks to 'create', 'add', 'open', 'log', 'record'
+// or 'track' a work item, task, ticket, action item or to-do. Input: a short title, optional details,
+// and an optional priority of low, medium or high. When the priority is missing, the skill asks the
+// user for it. Returns: the saved work item as an Object with itemId, title, details, priority,
+// status ("open") and contextId.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE TemplateAgent.createWorkItem(
+    title String REQUIRED DESCRIPTION "A short title for the work item, for example 'Renew the TLS certificate'. Use the user's own words.",
+    details String DESCRIPTION "Optional longer description: context, links or acceptance criteria, copied from what the user wrote. Leave it out when the user gave none; never make details up.",
+    priority String DESCRIPTION "Optional priority: low, medium or high. Pass it only when the user stated one; otherwise leave it out and the skill asks."
+): Object
+
+// 1. Tasks: which A2A task and discussion is this call part of?
+var context = TemplateAgent.taskContext()
+
+// 2. Human in the loop: ask the original requester for a missing value. requestUserInput blocks
+//    until the requester answers, even when this agent was called by another agent.
+var level = TemplateAgent.normalizePriority(priority)
+if (level == null && context.inTask) {
+    var answer = io.vantiq.ai.Agent.requestUserInput("What priority should the work item '" + title + "' have: low, medium or high?")
+    level = TemplateAgent.normalizePriority(answer.toString())
+}
+if (level == null) {
+    level = "medium"
+}
+
+// 3. Domain state: persist the entity, keyed by its own id, with the discussion id as a foreign key
+//    so later requests in the same discussion can find it.
+var item = {
+    itemId: uuid(),
+    title: title,
+    details: details,
+    priority: level,
+    status: "open",
+    contextId: context.contextId,
+    taskId: context.taskId,
+    createdAt: now()
+}
+INSERT com.vantiq.accel.agents.WorkItem(item)
+log.info("TemplateAgent: created work item {} in context {}", [item.itemId, context.contextId])
+return item

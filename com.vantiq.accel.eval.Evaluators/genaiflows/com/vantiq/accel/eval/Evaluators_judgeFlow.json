@@ -1,0 +1,27 @@
+{
+  "name": "judgeFlow",
+  "serviceName": "com.vantiq.accel.eval.Evaluators",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "LLM judge call with native structured output: the LLM component (com.vantiq.accel.ai.Generative) returns a com.vantiq.accel.eval.JudgeVerdict {score 1 to 5, reason}. Input: the chat messages built by Evaluators.judgeScore (grading instructions with examples, then the rubric, question, reference and fenced answer). Runtime config: temperature.",
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Judge"
+      ]
+    },
+    "Judge": {
+      "component": "io.vantiq.ai.components.LLM",
+      "configuration": {
+        "llm": "com.vantiq.accel.ai.Generative",
+        "outputType": "Json",
+        "outputTypeSchema": "com.vantiq.accel.eval.JudgeVerdict"
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

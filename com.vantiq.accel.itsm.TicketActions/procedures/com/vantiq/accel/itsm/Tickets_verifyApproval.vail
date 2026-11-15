@@ -1,0 +1,120 @@
+// Checks, on the server, that an approval authorizes opening the ticket for this key. The approval is
+// read through the approvalProcedure setting (Reliable outbound delivery's Hub.getApproval by default),
+// which is called by name so that the Hub stays an optional dependency, and any other approval source
+// can be plugged in. It must be approved, not past its own expiresAt, decided within
+// approvalMaxAgeSeconds (and not in the future), carry this key as context.ticketKey, and not have been
+// used before.
+// Use is tracked under two ids (useIds), never the string the caller gave: the approvalId the source
+// returns, because the Hub also finds an approval by its code in any case and with or without APR-; and
+// a fingerprint of the key and the decision time, because a custom source might return a different id
+// for the same approval. An approval whose create failed with an unknown outcome is reserved for a retry
+// of the same key (reserved true).
+// Returns {approval: {approvalId, decidedBy, decidedAt, useIds, reserved}, presentedId, failure}:
+// presentedId is the caller's id when it is well formed (for the audit record), and failure is {code:
+// approvalRequired or approvalInvalid, message, retryable}. Only reads: raise records the use once it
+// holds the key.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.verifyApproval(
+    approvalId String DESCRIPTION "The approval the caller passed to raise.",
+    key String REQUIRED DESCRIPTION "The request's ticket key.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Object
+
+var result = {approval: null, presentedId: null, failure: null}
+var id = Tickets.text(approvalId, null)
+var reason = null
+if (id == null) {
+    result.failure = {
+        code: "approvalRequired",
+        message: "Opening a ticket for key " + key + " needs an approval. Ask for one with context.ticketKey set to " + key + ", then pass its approvalId.",
+        retryable: false
+    }
+} else if (!id.matches(regExp("^[A-Za-z0-9._:~-]{1,100}$"))) {
+    // Not echoed: the id is the caller's text, and the failure goes to the permanent audit record.
+    result.failure = {code: "approvalInvalid", message: "The approvalId isn't an approval id: use the one the approval source returned.", retryable: false}
+} else {
+    result.presentedId = id
+    var found = null
+    try {
+        found = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: cfg.approvalProcedure, object: {approvalId: id}})
+    } catch (lookupError) {
+        reason = "it couldn't be read through " + cfg.approvalProcedure + ": " + lookupError.message
+    }
+    if (reason == null) {
+        if (found == null || typeOf(found) != "Object") {
+            reason = cfg.approvalProcedure + " has no such approval."
+        } else {
+            var canonical = Tickets.text(found.approvalId, null)
+            var boundKey = null
+            if (found.context != null && typeOf(found.context) == "Object") {
+                if (found.context.ticketKey != null) {
+                    boundKey = ("" + found.context.ticketKey).toUpperCase()
+                }
+            }
+            // Text is read as ISO-8601; anything but text or a DateTime is unreadable, not compared.
+            var times = {decidedAt: found.decidedAt, expiresAt: found.expiresAt}
+            for (field in ["decidedAt", "expiresAt"]) {
+                var value = times[field]
+                if (value != null && typeOf(value) == "String") {
+                    try {
+                        times[field] = toDate(value)
+                    } catch (dateError) {
+                        times[field] = "unreadable"
+                    }
+                } else if (value != null && typeOf(value) != "DateTime") {
+                    times[field] = "unreadable"
+                }
+            }
+            var at = now()
+            var oldest = at.minusMillis(cfg.approvalMaxAgeSeconds * 1000)
+            // A minute of slack for clocks; a decision further ahead could outlive ApprovalUse's expiry.
+            var newest = at.plusMillis(60000)
+            var useIds = []
+            var used = null
+            var reserved = false
+            if (canonical != null && times.decidedAt != null && times.decidedAt != "unreadable") {
+                useIds = [canonical, "fp~" + key + "~" + times.decidedAt]
+                var wantedIds = useIds
+                var uses = SELECT key, usedAt, outcome FROM com.vantiq.accel.itsm.ApprovalUse WHERE approvalId in wantedIds
+                // Reserved only when every record is an unknown-outcome use for this same key.
+                reserved = uses.size() > 0
+                for (use in uses) {
+                    if (use.outcome != "unknown" || use.key != key) {
+                        reserved = false
+                    }
+                    if (used == null || use.outcome != "unknown") {
+                        used = use
+                    }
+                }
+            }
+            if (canonical == null) {
+                reason = cfg.approvalProcedure + " returned it without an approvalId."
+            } else if (found.status != "approved") {
+                reason = "its status is " + found.status + ", not approved."
+            } else if (times.expiresAt == "unreadable" || times.decidedAt == "unreadable") {
+                reason = "its decidedAt or expiresAt isn't a date-time."
+            } else if (times.expiresAt != null && times.expiresAt < at) {
+                reason = "it expired at " + times.expiresAt + "."
+            } else if (boundKey == null) {
+                reason = "it has no context.ticketKey, so it isn't bound to a ticket."
+            } else if (boundKey != key) {
+                reason = "it is bound to ticket key " + boundKey + ", not " + key + "."
+            } else if (times.decidedAt == null) {
+                reason = "it has no decidedAt date-time."
+            } else if (times.decidedAt < oldest) {
+                reason = "it was decided at " + times.decidedAt + ", more than " + cfg.approvalMaxAgeSeconds + " seconds ago (approvalMaxAgeSeconds)."
+            } else if (times.decidedAt > newest) {
+                reason = "its decidedAt, " + times.decidedAt + ", is in the future."
+            } else if (used != null && !reserved) {
+                reason = "it was already used, for ticket key " + used.key + " at " + used.usedAt + "."
+            } else {
+                result.approval = {approvalId: canonical, decidedBy: found.decidedBy, decidedAt: times.decidedAt, useIds: useIds, reserved: reserved}
+            }
+        }
+    }
+}
+if (reason != null) {
+    result.failure = {code: "approvalInvalid", message: "Approval " + id + " can't be used: " + reason, retryable: false}
+}
+return result

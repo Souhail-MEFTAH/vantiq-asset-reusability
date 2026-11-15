@@ -1,0 +1,82 @@
+// Turns a failed target call into a targetError failure: {code, message, retryable, httpStatus}. The
+// message names the target, the request line and the target's own explanation (ServiceNow's
+// error.message and error.detail, Jira's errorMessages and errors), cut to 300 characters. HTTP 408,
+// 425, 429 and 5xx, timeouts and refused or reset connections are retryable; an inactive source, an
+// unknown host and every other answer are not.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.callFailure(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    doc Object REQUIRED DESCRIPTION "The request document that failed.",
+    status Integer DESCRIPTION "The HTTP status, when the target answered.",
+    detail Any DESCRIPTION "The response body the target answered with, as text or an object.",
+    errorText String DESCRIPTION "The exception code and message, when the call itself failed."
+): Object
+
+var explained = null
+if (status != null) {
+    var answer = detail
+    if (answer != null && typeOf(answer) == "String") {
+        try {
+            answer = parse(answer)
+        } catch (notJson) {
+            answer = detail
+        }
+    }
+    if (answer != null && typeOf(answer) == "Object") {
+        var said = []
+        if (answer.error != null && typeOf(answer.error) == "Object") {
+            if (answer.error.message != null) {
+                said.push("" + answer.error.message)
+            }
+            if (answer.error.detail != null) {
+                said.push("" + answer.error.detail)
+            }
+        }
+        if (answer.errorMessages != null) {
+            for (text in answer.errorMessages) {
+                said.push("" + text)
+            }
+        }
+        if (answer.errors != null && typeOf(answer.errors) == "Object") {
+            for (field in answer.errors) {
+                said.push(field.key + ": " + field.value)
+            }
+        }
+        if (said.size() > 0) {
+            explained = said.join("; ")
+        } else {
+            explained = stringify(answer)
+        }
+    } else if (answer != null) {
+        explained = "" + answer
+    }
+} else {
+    explained = errorText
+}
+var message = cfg.target + " " + doc.method + " " + doc.path + " failed"
+if (status != null) {
+    message = message + " with HTTP " + status
+}
+if (explained != null) {
+    if (explained.length() > 300) {
+        explained = explained.substring(0, 300) + "..."
+    }
+    message = message + ": " + explained
+}
+var retryable = false
+if (status != null) {
+    retryable = [408, 425, 429, 500, 502, 503, 504].includes(status)
+} else if (errorText != null) {
+    var lowered = errorText.toLowerCase()
+    for (marker in ["timeout", "timed out", "connection refused", "connection reset", "connectexception", "temporarily", "service unavailable"]) {
+        if (lowered.includes(marker)) {
+            retryable = true
+        }
+    }
+    if (lowered.includes("not.active") || lowered.includes("unknownhost") || lowered.includes("failed to resolve")) {
+        retryable = false
+    }
+}
+var failure = {code: "targetError", message: message, retryable: retryable, httpStatus: status}
+return failure

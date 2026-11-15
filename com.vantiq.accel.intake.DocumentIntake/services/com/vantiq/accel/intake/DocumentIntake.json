@@ -1,0 +1,270 @@
+{
+  "name": "com.vantiq.accel.intake.DocumentIntake",
+  "description": "Extraction Review Queue interface (formerly Document Intake). Extracts structured data from documents (PDF, images, text) into a schema the caller chooses (a Vantiq Type name or a JSON-schema-like object) through the private GenAI procedure extractFields, whose LLM task returns native structured output; validates and scores the result, stores intake records with a human review queue (submit, listPending, approve, reject), and publishes Extracted events with trusted data for downstream assets.",
+  "eventTypes": {
+    "Extracted": {
+      "direction": "OUTBOUND",
+      "description": "Trusted extracted data is ready: a submitted record passed every check (status extracted) or a reviewer approved it (status approved). Payload: {recordId, schemaName, status, reviewed, data, confidence, missingFields, trustedSource, documentRef, metadata, occurredAt}.",
+      "isReliable": false
+    },
+    "ReviewRequired": {
+      "direction": "OUTBOUND",
+      "description": "A submitted record needs human review before its data can be used, including every record whose document contained instructions (injectionSuspected) and, while reviewUntrustedFiles is on, every PDF or image the caller didn't mark as trusted. Payload: {recordId, schemaName, confidence, missingFields, validationErrors, reviewReasons, injectionSuspected, trustedSource, documentRef, metadata, occurredAt}.",
+      "isReliable": false
+    }
+  },
+  "interface": [
+    {
+      "name": "extract",
+      "description": "Extracts structured data from a document (PDF, image or text) into the schema you choose, validates it and scores it. Returns {data, missingFields, validationErrors, confidence, needsReview} plus reviewReasons, injectionSuspected, injectionSignals, fieldConfidence, emptyFields, notes, schemaName, documentRef and contentType. Document content is treated as data: when it contains instructions (found by a text scan or reported by the model), injectionSuspected is true, needsReview is true and confidence is at most 0.5. A PDF or image result also needs review while the reviewUntrustedFiles setting is on (the default), unless trustedSource is true. Nothing is stored; use submit to keep a record and route it through review. Documents are limited to the maxDocumentBytes setting and to the organization's documentExpansion quota (about 3.75 MB per call when the quota is unset).",
+      "parameters": [
+        {
+          "name": "documentRef",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The document to read: system.documents/<name> for a Vantiq document (PDF, PNG, JPEG, GIF, WebP, or text such as Markdown, CSV or JSON), system.tempblobs/<id> for a Temp Blob such as an email attachment (needs the documentExpansion quota set), or an https URL of an image."
+        },
+        {
+          "name": "schema",
+          "type": null,
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "What to extract: the name of a Vantiq Type (its properties, required flags and nested types are used), or a JSON schema object ({type: object, properties, required}), or a field map such as {invoiceNumber: \"string\", total: \"number\", dueDate: {type: \"date\", required: true}}."
+        },
+        {
+          "name": "instructions",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Extra guidance for this document type, for example which of several dates is the invoice date. Defaults to the defaultInstructions setting."
+        },
+        {
+          "name": "trustedSource",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Set to true only when you vouch for where the PDF or image came from, for example your own scanner. It skips the reviewUntrustedFiles rule, and the risk of an injected document then moves to you; the injection checks still apply. Default false."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "extractText",
+      "description": "Extracts structured data from text you already have, such as an email body or OCR output, into the schema you choose. Works like extract and returns the same result, with documentRef null: the text is treated as data, and instructions found in it set injectionSuspected and route the result to review. The text is limited to maxDocumentBytes characters.",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The text to extract from, for example the body of an email."
+        },
+        {
+          "name": "schema",
+          "type": null,
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "What to extract: the name of a Vantiq Type, a JSON schema object, or a field map such as {invoiceNumber: \"string\", total: \"number\"}. Same forms as extract."
+        },
+        {
+          "name": "instructions",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Extra guidance for this kind of text. Defaults to the defaultInstructions setting."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "submit",
+      "description": "Extracts data from a document like extract, then stores an intake record (com.vantiq.accel.intake.IntakeRecord). The record's status is extracted when the result passes every check, which publishes the Extracted event at once, or needsReview, which publishes ReviewRequired and puts the record in the review queue (listPending, then approve or reject). A result with injectionSuspected (instructions found in the document) is always needsReview, never published as Extracted before a reviewer approves it, and so is a PDF or image result while the reviewUntrustedFiles setting is on (the default), unless trustedSource is true. Returns the record, including its recordId.",
+      "parameters": [
+        {
+          "name": "documentRef",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The document to read: system.documents/<name>, system.tempblobs/<id> or an https image URL. Same forms as extract."
+        },
+        {
+          "name": "schema",
+          "type": null,
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "What to extract: the name of a Vantiq Type, a JSON schema object, or a field map. Same forms as extract."
+        },
+        {
+          "name": "instructions",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Extra guidance for this document type. Defaults to the defaultInstructions setting."
+        },
+        {
+          "name": "metadata",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Your own key/value pairs stored with the record and copied into its events, for example {source: \"email\", messageId: \"...\"}."
+        },
+        {
+          "name": "trustedSource",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Set to true only when you vouch for where the PDF or image came from, for example your own scanner. It skips the reviewUntrustedFiles rule, and the risk of an injected document then moves to you; the injection checks still apply. The record keeps trustedSource and your username (trustedBy). Default false."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listPending",
+      "description": "Lists intake records waiting for review (status needsReview), oldest first, so a reviewer works through them in arrival order. Each record has the extracted data, the review reasons, missing fields, validation errors and confidence. Approve or reject each one by its recordId.",
+      "parameters": [
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "default": 50,
+          "description": "Most records to return, 1 to 500. Defaults to 50."
+        },
+        {
+          "name": "schemaName",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Only records extracted with this schema: a Type name, a JSON schema title, or inline."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "getRecord",
+      "description": "Returns one intake record by its recordId, in full: status, current data, the original model output (extractedData), any reviewer corrections, the schema used, validation results and review details.",
+      "parameters": [
+        {
+          "name": "recordId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The recordId returned by submit, listPending or an event."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "approve",
+      "description": "Approves an intake record waiting for review, optionally with corrections, and publishes the Extracted event with status approved. Corrections replace whole top-level fields of the data (pass the complete value for nested objects and lists). The corrected data is validated against the record's schema again: approval fails while any value is invalid, but a reviewer may approve with required fields still empty.",
+      "parameters": [
+        {
+          "name": "recordId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The recordId of a record with status needsReview, from listPending or a ReviewRequired event."
+        },
+        {
+          "name": "corrections",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Field values that replace the extracted ones, for example {dueDate: \"2026-10-14\", total: 1284.19}. Keys must be top-level fields of the schema."
+        },
+        {
+          "name": "reviewer",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Who reviewed the record, for example an email address. Defaults to the caller's username."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "reject",
+      "description": "Rejects an intake record waiting for review, for example a wrong document type or an illegible scan. The record keeps its data and gets status rejected with the reason; no event is published.",
+      "parameters": [
+        {
+          "name": "recordId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "The recordId of a record with status needsReview, from listPending or a ReviewRequired event."
+        },
+        {
+          "name": "reason",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "default": null,
+          "description": "Why the record is rejected, for example: not an invoice, or the total is illegible."
+        },
+        {
+          "name": "reviewer",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "default": null,
+          "description": "Who reviewed the record, for example an email address. Defaults to the caller's username."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks that the Extraction Review Queue can extract data: whether the intake record type exists, how many records wait for review, whether the extractFields GenAI procedure and its ExtractedField output type are installed, and whether AI Foundation reaches its generative LLM with the configured key (one five-token call). Returns healthy: true when all are fine, plus the effective settings, the document limits and a list of issues.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "ars_relationships": []
+}

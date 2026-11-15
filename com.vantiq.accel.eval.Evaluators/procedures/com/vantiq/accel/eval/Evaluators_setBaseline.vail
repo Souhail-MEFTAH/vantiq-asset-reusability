@@ -1,0 +1,33 @@
+// Saves the scorecard of a complete suite run as a named regression baseline in
+// com.vantiq.accel.eval.Baseline (replacing a baseline of the same name): its aggregate metrics and each
+// test's outcome and score. Compare later runs with compareToBaseline. Returns {baseline, suite,
+// suiteRunId, metrics}.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.setBaseline(
+    baseline String REQUIRED DESCRIPTION "Baseline name, for example guardrails-categorize-v1.",
+    suite String REQUIRED DESCRIPTION "The native suite, by full or short name.",
+    suiteRunId String DESCRIPTION "The suite run to save. Defaults to the latest run.",
+    note String DESCRIPTION "Optional note, for example the model, prompt or asset version measured."
+): Object
+
+var card = Evaluators.scorecard(suite, suiteRunId)
+if (!card.complete) {
+    exception("com.vantiq.accel.eval.baseline.incomplete", "Suite run {0} still has {1} pending tests; set the baseline when it is complete.", [card.suiteRunId, card.pending])
+}
+var metrics = {tests: card.tests, passed: card.passed, failed: card.failed, passRate: card.passRate, meanScore: card.meanScore, minScore: card.minScore}
+if (card.classification != null) {
+    metrics.precision = card.classification.precision
+    metrics.recall = card.classification.recall
+    metrics.accuracy = card.classification.accuracy
+    metrics.falsePositives = card.classification.falsePositives
+    metrics.falseNegatives = card.classification.falseNegatives
+}
+var outcomes = []
+for (c in card.cases) {
+    outcomes.push({testName: c.testName, caseId: c.caseId, passed: c.state == "passed", score: c.score})
+}
+var bn = baseline.trim()
+UPSERT com.vantiq.accel.eval.Baseline(name: bn, suite: card.suite, suiteRunId: card.suiteRunId, createdAt: now(), note: note, metrics: metrics, cases: outcomes)
+var result = {baseline: bn, suite: card.suite, suiteRunId: card.suiteRunId, metrics: metrics}
+return result

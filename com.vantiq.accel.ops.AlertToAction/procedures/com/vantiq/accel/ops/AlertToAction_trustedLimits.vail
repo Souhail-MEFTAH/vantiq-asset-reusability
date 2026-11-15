@@ -1,0 +1,46 @@
+// The limits to act on for an alert: what the asset model says wins over what the alert reports, because
+// an outside system could otherwise report a limit of 1000 and hide an alarm from the approver. A limit
+// the asset model doesn't set keeps the alert's value, except that a stop limit the alert reports can only
+// be tighter than the one in the asset class's StopCriteria row: an outside system's trip setting above
+// the manual's would otherwise keep the code from stopping. Returns {limits, differing}: the merged limits
+// and the names whose reported value was overridden.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.trustedLimits(
+    alert Object REQUIRED DESCRIPTION "The alert.",
+    asset Object DESCRIPTION "The asset's MonitoredAsset row, if any."
+): Object
+
+var limits = {}
+if (alert.limits != null) {
+    for (entry in alert.limits) {
+        limits[entry.key] = entry.value
+    }
+}
+var differing = []
+if (asset != null) {
+    for (name in ["temperatureMax", "temperatureStop", "temperatureRiseStop", "temperatureRiseMinutes", "vibrationMax", "vibrationStop", "dwellSeconds"]) {
+        if (asset[name] != null) {
+            if (limits[name] != null && limits[name] != asset[name]) {
+                differing.push(name)
+            }
+            limits[name] = asset[name]
+        }
+    }
+}
+if (asset != null && asset.assetClass != null) {
+    var wantedClass = asset.assetClass
+    var criteria = SELECT ONE limits FROM com.vantiq.accel.ops.StopCriteria WHERE assetClass == wantedClass
+    if (criteria != null && criteria.limits != null) {
+        for (entry in criteria.limits) {
+            var stopName = entry.key + "Stop"
+            var reported = limits[stopName]
+            if (asset[stopName] == null && reported != null && ("" + reported).matches("^-?[0-9]+([.][0-9]+)?$") && toReal(reported) > toReal(entry.value)) {
+                limits[stopName] = entry.value
+                differing.push(stopName)
+            }
+        }
+    }
+}
+var result = {limits: limits, differing: differing}
+return result

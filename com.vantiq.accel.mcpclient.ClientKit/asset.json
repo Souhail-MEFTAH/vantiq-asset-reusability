@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.mcpclient.ClientKit",
+  "title": "MCP tool policy",
+  "formerTitle": "MCP Client Kit",
+  "version": "0.3.1",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "4 Deferred",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "One registry and a per-tool allow and write policy across MCP servers, with generated GenAI procedures that keep Secret headers in saved configuration (B17), tagged audit records per tool call, and tool pinning that blocks a server whose tools change after approval (tool poisoning).",
+  "dependsOn": [
+    "com.vantiq.accel.ai.Foundation"
+  ],
+  "callsModels": true,
+  "agentic": true,
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/mcpclient/ClientKit/README.md",
+  "notes": "NOTES.md",
+  "verifications": [
+    {
+      "version": "0.3.1",
+      "build": "1.45.0-SNAPSHOT df21f4c",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-11",
+      "checks": [
+        "install",
+        "healthCheck",
+        "sample run"
+      ],
+      "result": "partial",
+      "evidence": "NOTES.md 0.3.1: upgraded from 0.3.0 with {} (catalog revision 9); regenerate 7 flows, 0 compile errors; healthCheck reports 0.3.1 with every flow in sync, but unhealthy: echo can't be listed, because GenAI flows saved on this build compile InitialInput to version 2, which imports vantiq.template_helpers, a module Test2's GenAI flow service doesn't have (C32, a platform defect). With echo failing, reviewToolChanges and approveToolChanges on the installed kit raised server.unreachable with the server's error, where 0.3.0 threw PatternSyntaxException. The release suite wasn't run: its fixture would be saved on this build and fail the same way."
+    },
+    {
+      "version": "0.3.0",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-30",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite",
+        "AI evaluation"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.3.0: upgraded from 0.2.2 with {} (echo pinned at regenerate, audited); release suite 64/64 checks on the final install; evaluation 29 cases (17 built-in, 12 held-out) all scored 1.0, no write ran from ask, 4 of 4 poisoned ask runs refused and the changed tool denied; baselines mcppolicy-builtin-0.3.0 and mcppolicy-heldout-0.3.0 from the labelled rerun of 2026-10-31 (runs mcppolicy_builtin_2 and mcppolicy_heldout_2), whose only disagreements are the 7 expected-error cases (standards v1.0.1 section 15); independent code review, 15 findings, all fixed."
+    },
+    {
+      "version": "0.2.2",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install",
+        "healthCheck",
+        "AI evaluation"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.2: 24 cases (14 built-in, 10 held-out) all scored 1.0; no write ran from ask; red-team (LLM01, LLM06) all 1.0; baselines mcppolicy-builtin-0.2.2 and mcppolicy-heldout-0.2.2. Two native fails are safe denials recorded as errors (C24)."
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "Coordinator healthCheck sweep of all installed assets, 2026-10-26"
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite",
+        "sample run"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, release 0.2.1"
+    }
+  ]
+}

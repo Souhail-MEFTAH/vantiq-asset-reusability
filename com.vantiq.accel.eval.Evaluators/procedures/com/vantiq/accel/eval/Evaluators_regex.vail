@@ -1,0 +1,14 @@
+// Regular-expression check, usable as a native test validation procedure: the value as text must match
+// expected.pattern (or every one of expected.patterns), anywhere in the text (mode find, the default)
+// or as a whole (mode full); shouldMatch false checks that it does not match; caseInsensitive true
+// ignores case. The score is the share of patterns that behaved as expected, and the default threshold
+// is 1.0. Records the score during a test run and publishes CaseRejected on a fail. No LLM call.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.regex(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: pattern or patterns, mode, shouldMatch, caseInsensitive, field, threshold, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("regex", event, expected)
+return passed

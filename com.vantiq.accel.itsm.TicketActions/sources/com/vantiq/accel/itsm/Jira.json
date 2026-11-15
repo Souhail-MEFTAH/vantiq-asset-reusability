@@ -1,0 +1,21 @@
+{
+  "name": "com.vantiq.accel.itsm.Jira",
+  "type": "REMOTE",
+  "active": false,
+  "config": {
+    "uri": "https://jira.notconfigured.invalid/",
+    "username": "notconfigured",
+    "password": "/system.secrets/com.vantiq.accel.itsm.JiraApiToken",
+    "passwordType": "secret",
+    "requestDefaults": {
+      "requestTimeout": "30 seconds",
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "ars_relationships": []
+}

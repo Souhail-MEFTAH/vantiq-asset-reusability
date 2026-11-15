@@ -1,0 +1,111 @@
+// Checks that PII Redaction and Safety Screen can screen text: the effective settings, whether the
+// classifier GenAI procedures and the ScreenText component are installed, a self-test of the
+// personal-data patterns (no LLM call), and whether AI Foundation reaches its LLM with the configured
+// key. Returns healthy: true when everything the configured engine needs is in place, plus issues and
+// configuration warnings (for example an engine of nemo, removed in 0.2.0, that now runs as categorize).
+// The patterns engine does not need AI Foundation. settings.auditRecords shows the audit-record mode.
+package com.vantiq.accel.guardrails
+
+STATELESS PROCEDURE Guardrails.healthCheck(): Object
+
+var cfg = Guardrails.settings()
+var issues = []
+for (w in cfg.warnings) {
+    issues.push(w)
+}
+
+// GenAI procedures and the flow-author component.
+var service = "com.vantiq.accel.guardrails.Guardrails"
+var expectedFlows = ["classifyInput", "classifyOutput"]
+var flowRows = SELECT name FROM system.genaiflows WHERE serviceName == service
+var flowNames = []
+for (f in flowRows) {
+    flowNames.push(f.name)
+}
+var missingFlows = []
+for (name in expectedFlows) {
+    if (!flowNames.includes(name)) {
+        missingFlows.push(name)
+    }
+}
+var screenTextFlow = SELECT ONE name FROM system.genaiflows WHERE name == "com.vantiq.accel.guardrails.ScreenText"
+var flows = {expected: expectedFlows, missing: missingFlows, screenTextComponent: screenTextFlow != null}
+var categorizeReady = !missingFlows.includes("classifyInput") && !missingFlows.includes("classifyOutput")
+if (missingFlows.size() > 0) {
+    issues.push("Missing GenAI procedures: " + missingFlows.join(", ") + ". Reinstall the assembly.")
+}
+if (screenTextFlow == null) {
+    issues.push("The GenAI component com.vantiq.accel.guardrails.ScreenText is missing. Reinstall the assembly.")
+}
+
+// Personal-data self-test with synthetic values, no LLM call.
+var sample = "Mail jane.doe@example.com or call +1 415-555-0132. Card 4111 1111 1111 1111, SSN 123-45-6789, IBAN GB82 WEST 1234 5698 7654 32."
+var pii = Guardrails.detectPii(sample)
+var expectedTypes = ["email", "phone", "card", "national_id", "iban"]
+var missedTypes = []
+for (t in expectedTypes) {
+    if (!pii.types.includes(t)) {
+        missedTypes.push(t)
+    }
+}
+var piiSelfTest = {ok: missedTypes.size() == 0, detected: pii.types, missed: missedTypes, redacted: pii.redactedText}
+if (missedTypes.size() > 0) {
+    issues.push("The personal-data self-test missed: " + missedTypes.join(", ") + ".")
+}
+
+// AI Foundation's health check sends a five-token prompt to the generative LLM.
+var ai = null
+try {
+    ai = com.vantiq.accel.ai.Models.healthCheck()
+} catch (aiError) {
+    ai = {healthy: false, error: aiError.message}
+}
+if (ai == null) {
+    ai = {healthy: false, error: "com.vantiq.accel.ai.Models.healthCheck returned nothing."}
+}
+var aiHealthy = ai.healthy == true
+var aiRequired = cfg.engine != "patterns"
+if (!aiHealthy) {
+    var reason = ai.error
+    if (ai.generative != null) {
+        if (ai.generative.error != null) {
+            reason = ai.generative.error
+        }
+    }
+    if (aiRequired) {
+        issues.push("AI Foundation is not healthy, so the " + cfg.engine + " engine can't classify text: " + reason + " After changing your key, run healthCheck again; if it still shows the old key, reinstall AI Foundation.")
+    } else {
+        issues.push("AI Foundation is not healthy (" + reason + "). The patterns engine doesn't need it, but categorize does.")
+    }
+}
+
+var engineReady = true
+if (cfg.engine == "categorize") {
+    engineReady = categorizeReady
+}
+
+var settings = {
+    engine: cfg.engine,
+    allowedTopics: cfg.allowedTopics,
+    blockedCategories: cfg.blockedCategories,
+    piiAction: cfg.piiAction,
+    confidenceThreshold: cfg.confidenceThreshold,
+    failOpen: cfg.failOpen,
+    blockedMessage: cfg.blockedMessage,
+    auditRecords: cfg.auditRecords,
+    generativeLlm: cfg.generativeLlm
+}
+
+var result = {
+    checkedAt: now(),
+    healthy: engineReady && piiSelfTest.ok && (aiHealthy || !aiRequired),
+    version: cfg.version,
+    settings: settings,
+    engines: {categorize: categorizeReady, patterns: true},
+    flows: flows,
+    piiSelfTest: piiSelfTest,
+    aiFoundation: ai,
+    issues: issues,
+    warnings: cfg.warnings
+}
+return result

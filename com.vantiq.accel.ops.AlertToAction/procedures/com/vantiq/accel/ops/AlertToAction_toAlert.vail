@@ -1,0 +1,43 @@
+// Turns a reading that tripped a detector into an Alert: the measurements, the temperature rise when the
+// asset has a rise limit, the limits from the asset model that were in force, the controller's note and
+// when it happened.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.toAlert(
+    reading Object REQUIRED DESCRIPTION "The Reading that met the condition.",
+    asset Object DESCRIPTION "The MonitoredAsset record the reading was enriched with.",
+    condition String REQUIRED DESCRIPTION "temperatureHigh, temperatureRising or vibrationHigh.",
+    detectedBy String REQUIRED DESCRIPTION "dwell or threshold."
+): Object
+
+var readings = {}
+for (name in ["temperature", "vibration", "pressure", "flowRate"]) {
+    if (reading[name] != null) {
+        readings[name] = reading[name]
+    }
+}
+if (reading.recent != null && reading.recent.temperatureRise != null) {
+    readings.temperatureRise = reading.recent.temperatureRise
+}
+var limits = {}
+if (asset != null) {
+    for (name in ["temperatureMax", "temperatureStop", "temperatureRiseStop", "temperatureRiseMinutes", "vibrationMax", "vibrationStop", "dwellSeconds"]) {
+        if (asset[name] != null) {
+            limits[name] = asset[name]
+        }
+    }
+}
+var observedAt = reading.timestamp
+if (observedAt == null) {
+    observedAt = now()
+}
+var alert = {
+    assetId: reading.assetId,
+    condition: condition,
+    detectedBy: detectedBy,
+    readings: readings,
+    limits: limits,
+    statusText: reading.statusText,
+    observedAt: observedAt
+}
+return alert

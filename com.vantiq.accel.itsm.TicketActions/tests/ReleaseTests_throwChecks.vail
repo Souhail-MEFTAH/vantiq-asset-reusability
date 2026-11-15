@@ -1,0 +1,76 @@
+// Test material, run by run_release.py after the native suite rather than as a native test, because a
+// native test fails whenever a public procedure throws during it (TA1). It checks what the throwing
+// procedures raise: raise's four error codes, the [retryable] and [not retryable] prefixes, and the
+// invalidRequest of addNote, getTicket, listTickets and ticketKey. Returns {passed, failures, checked}.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.throwChecks(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("throws")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var invalidThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.raise({key: key, title: "Release test throw check", severity: 9, context: {releaseTest: true}}, approvalId)
+} catch (invalidError) {
+    invalidThrown = invalidError
+}
+ReleaseTests.expectThrow(failures, "raise with severity 9", invalidThrown, "invalidRequest", null)
+var requiredThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.raise({key: key, title: "Release test throw check", context: {releaseTest: true}}, null)
+} catch (requiredError) {
+    requiredThrown = requiredError
+}
+ReleaseTests.expectThrow(failures, "raise without an approval", requiredThrown, "approvalRequired", null)
+var unknownThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.raise({key: key, title: "Release test throw check", context: {releaseTest: true}}, "RT-NO-SUCH-APPROVAL")
+} catch (unknownError) {
+    unknownThrown = unknownError
+}
+ReleaseTests.expectThrow(failures, "raise with an unknown approval", unknownThrown, "approvalInvalid", null)
+var transientThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.raise({key: key, title: "Release test [mock:itsm-fail-transient] with 'quotes' and {braces}", context: {releaseTest: true}}, approvalId)
+} catch (transientError) {
+    transientThrown = transientError
+}
+ReleaseTests.expectThrow(failures, "raise against a transient failure", transientThrown, "targetError", "[retryable] ")
+var permanentThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.raise({key: key, title: "Release test [mock:itsm-fail-permanent]", context: {releaseTest: true}}, approvalId)
+} catch (permanentError) {
+    permanentThrown = permanentError
+}
+ReleaseTests.expectThrow(failures, "raise against a permanent failure", permanentThrown, "targetError", "[not retryable] ")
+var noteThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.addNote("RT-NEVER-RAISED", "A note")
+} catch (noteError) {
+    noteThrown = noteError
+}
+ReleaseTests.expectThrow(failures, "addNote for an unknown key", noteThrown, "invalidRequest", null)
+var getThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.getTicket("  ")
+} catch (getError) {
+    getThrown = getError
+}
+ReleaseTests.expectThrow(failures, "getTicket with a blank key", getThrown, "invalidRequest", null)
+var listThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.listTickets("bogus")
+} catch (listError) {
+    listThrown = listError
+}
+ReleaseTests.expectThrow(failures, "listTickets with an unknown status", listThrown, "invalidRequest", null)
+var keyThrown = null
+try {
+    com.vantiq.accel.itsm.Tickets.ticketKey("release-test", " ", null)
+} catch (keyError) {
+    keyThrown = keyError
+}
+ReleaseTests.expectThrow(failures, "ticketKey without an asset", keyThrown, "invalidRequest", null)
+var result = {passed: failures.size() == 0, failures: failures, checked: 9}
+return result

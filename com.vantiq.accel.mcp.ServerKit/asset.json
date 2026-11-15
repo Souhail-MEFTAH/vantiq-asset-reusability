@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.mcp.ServerKit",
+  "title": "MCP short-name shim",
+  "formerTitle": "MCP Server Kit",
+  "version": "0.1.4",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "4 Deferred",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "exposeService turns a Vantiq service into an MCP server with short tool names, annotations, resources and prompts, working around B3 and B5 until product ships tool naming.",
+  "dependsOn": [],
+  "callsModels": false,
+  "agentic": false,
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "expected"
+  },
+  "readme": "documents/com/vantiq/accel/mcp/ServerKit/README.md",
+  "notes": "NOTES.md",
+  "assistantContext": "AGENTS.md",
+  "verifications": [
+    {
+      "version": "0.1.4",
+      "build": "1.45.0-SNAPSHOT 11bf5b9",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-15",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.4: docs-only; plain reinstall with its configuration (catalog revision 5); healthCheck healthy with EchoToolsMcp kept; configuration by name unchanged ({}); all 58 GenAI flow imports in Test2 unchanged; AGENTS.md check passed"
+    },
+    {
+      "version": "0.1.3",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.3 security review: in Test2, the installed service interface and procedure list, exposeService refusing three blocked services, and listServers. No healthCheck run was recorded"
+    },
+    {
+      "version": "0.1.2",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "Coordinator healthCheck sweep of all installed assets, 2026-10-26"
+    },
+    {
+      "version": "0.1.2",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-25",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite",
+        "MCP protocol"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, release 0.1.2"
+    }
+  ]
+}

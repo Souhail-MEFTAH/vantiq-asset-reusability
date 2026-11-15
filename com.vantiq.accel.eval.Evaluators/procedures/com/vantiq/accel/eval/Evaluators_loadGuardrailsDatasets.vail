@@ -1,0 +1,14 @@
+// Loads the PII Redaction and Safety Screen evaluation as two golden datasets: guardrails.builtin (the
+// 15 built-in synthetic cases) and guardrails.heldout (the 10 held-out cases), replacing earlier copies.
+// It only writes data; generateGuardrailsSuites turns them into native tests. Returns the two
+// loadDataset results.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.loadGuardrailsDatasets(): Object
+
+var builtinCases = Evaluators.guardrailsCases("builtin")
+var heldoutCases = Evaluators.guardrailsCases("heldout")
+var builtin = Evaluators.loadDataset("guardrails.builtin", builtinCases, true)
+var heldout = Evaluators.loadDataset("guardrails.heldout", heldoutCases, true)
+var result = {builtin: builtin, heldout: heldout}
+return result

@@ -1,0 +1,20 @@
+// Release-suite step (test material, not shipped): makes the coming escalation's cancel fail by pointing the
+// asset's waiting incident at an approval that doesn't exist. Its real approval is cancelled, after the
+// incident stops pointing at it, so the decision event that follows is ignored. Throws when no incident
+// of the asset is waiting.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.breakApproval(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-ESCALATE3."
+): Object
+
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+if (waiting.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
+}
+var id = waiting[0].incidentId
+var real = waiting[0].approvalId
+UPDATE com.vantiq.accel.ops.Incident(approvalId: "no-such-approval") WHERE incidentId == id
+com.vantiq.accel.notify.Hub.cancelApproval(real, "Release test: the escalation's cancel is made to fail.")
+var result = {broken: true}
+return result

@@ -1,0 +1,23 @@
+// Removes a server from the registry and deletes its generated GenAI procedures. Afterwards the
+// authorizer denies its tools and calls to its generated procedures fail as undefined. Secrets the
+// registration referenced are left in place.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.removeServer(
+    alias String REQUIRED DESCRIPTION "Alias of the registered server to remove."
+): Object
+
+var target = ""
+if (alias != null) {
+    target = alias.trim()
+}
+var existing = SELECT ONE alias FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+var deleted = []
+if (target.length() > 0) {
+    deleted = ClientKit.deleteFlows(target)
+}
+if (existing != null) {
+    DELETE com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == target
+}
+var result = {alias: target, removed: existing != null, flowsRemoved: deleted}
+return result

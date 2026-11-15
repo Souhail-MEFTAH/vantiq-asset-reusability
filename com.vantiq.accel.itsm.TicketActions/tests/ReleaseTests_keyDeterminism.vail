@@ -1,0 +1,37 @@
+// Release test: ticketKey gives the same 20-character key whatever the case and spacing of its inputs,
+// different keys for different alerts (including a separator moved between parts), the same key as
+// before (the algorithm is part of the contract), and raise derives the same key. Every key it makes is
+// VQ and 18 letters or digits, with no hyphen, so it can never carry the RT- prefix that the suite's
+// fixture approvals are bound to.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.keyDeterminism(): Object
+
+var failures = []
+var base = com.vantiq.accel.itsm.Tickets.ticketKey("vibration-monitor", "PUMP-101", "HIGH_VIBRATION")
+var spaced = com.vantiq.accel.itsm.Tickets.ticketKey("  Vibration-Monitor ", "pump-101", "high_vibration  ")
+var otherAsset = com.vantiq.accel.itsm.Tickets.ticketKey("vibration-monitor", "PUMP-102", "HIGH_VIBRATION")
+var noSource = com.vantiq.accel.itsm.Tickets.ticketKey(null, "PUMP-101", "HIGH_VIBRATION")
+var blankSource = com.vantiq.accel.itsm.Tickets.ticketKey("", "PUMP-101", "HIGH_VIBRATION")
+var innerSpaces = com.vantiq.accel.itsm.Tickets.ticketKey("vibration   monitor", "PUMP-101", "HIGH VIBRATION")
+var innerSpace = com.vantiq.accel.itsm.Tickets.ticketKey("vibration monitor", "PUMP-101", "high  vibration")
+var splitLeft = com.vantiq.accel.itsm.Tickets.ticketKey("a|b", "c", "d")
+var splitRight = com.vantiq.accel.itsm.Tickets.ticketKey("a", "b|c", "d")
+ReleaseTests.expect(failures, base == "VQKGAARV24U7F2EVV4L5", "The key for vibration-monitor, PUMP-101, HIGH_VIBRATION changed: " + base)
+ReleaseTests.expect(failures, base.matches(regExp("^VQ[A-Z0-9]{18}$")), "The key isn't VQ and 18 letters or digits: " + base)
+ReleaseTests.expect(failures, spaced == base, "Case and outer spacing changed the key: " + spaced)
+ReleaseTests.expect(failures, innerSpaces == innerSpace, "Inner spacing changed the key.")
+ReleaseTests.expect(failures, otherAsset != base, "Two assets got the same key.")
+ReleaseTests.expect(failures, noSource == blankSource && noSource != base, "A missing source should equal a blank one and differ from a named one.")
+ReleaseTests.expect(failures, splitLeft != splitRight, "Moving a separator between parts gave the same key.")
+for (i in range(0, 20, 1)) {
+    var sampled = com.vantiq.accel.itsm.Tickets.ticketKey("RT-" + uuid(), "RT-" + uuid(), "RT-" + i)
+    ReleaseTests.expect(failures, sampled.matches(regExp("^VQ[A-Z0-9]{18}$")) && !sampled.startsWith("RT-"), "A key could carry the fixture prefix: " + sampled)
+}
+// raise derives the key the same way; without an approval it names the key in its refusal.
+var asset = "RT-ASSET-" + uuid().substring(0, 8)
+var expected = com.vantiq.accel.itsm.Tickets.ticketKey("release-test", asset, "KEY_CHECK")
+var outcome = com.vantiq.accel.itsm.Tickets.tryRaise({source: " Release-Test", assetId: asset.toLowerCase(), condition: "key_check", title: "Release test: key check", context: {releaseTest: true}}, null)
+ReleaseTests.expect(failures, !outcome.ok && outcome.error.message.includes(expected), "raise didn't derive " + expected + ": " + stringify(outcome))
+var result = {passed: failures.size() == 0, failures: failures, key: base}
+return result

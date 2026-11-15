@@ -1,0 +1,39 @@
+// Test material. Inserts a creating claim for a key, as a raise still in progress leaves it, or as one
+// that stopped half-way leaves it when secondsOld exceeds claimTimeoutSeconds. The claim belongs to the
+// configuration (its targetRef), and with approvalId it also gets the ApprovalUse row that raise wrote.
+// Returns the claim's ticketRef.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.insertClaim(
+    key String REQUIRED DESCRIPTION "An RT- key.",
+    secondsOld Integer REQUIRED DESCRIPTION "How long ago the claim was last touched.",
+    approvalId String DESCRIPTION "The approval the claiming raise used, or null."
+): String
+
+var target = ReleaseTests.setting("target", "mock")
+var emulated = ReleaseTests.setting("testMode", false) == true && ["servicenow", "jira"].includes(target)
+var at = now().minusMillis(secondsOld * 1000)
+var ref = uuid()
+var targetRef = ReleaseTests.targetRef()
+var claim = {
+    ticketRef: ref,
+    key: key,
+    openKey: key,
+    target: target,
+    emulated: emulated,
+    targetRef: targetRef,
+    status: "creating",
+    title: "A raise in progress elsewhere",
+    context: {releaseTest: true},
+    createdAt: at,
+    updatedAt: at,
+    history: []
+}
+if (approvalId != null) {
+    claim.approvalId = approvalId
+}
+INSERT com.vantiq.accel.itsm.Ticket(claim)
+if (approvalId != null) {
+    INSERT com.vantiq.accel.itsm.ApprovalUse(approvalId: approvalId, key: key, ticketRef: ref, usedBy: "release-test", usedAt: at)
+}
+return ref

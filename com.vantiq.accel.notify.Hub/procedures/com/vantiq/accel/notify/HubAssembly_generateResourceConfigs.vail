@@ -1,0 +1,124 @@
+// Configuration generator for the hub assembly (its customGenerationProcedure). It runs when the hub is
+// installed or reconfigured. A source credential must be written as a /system.secrets/<name> or
+// @secrets(<name>) reference, but a Secret-typed configuration property only supplies the bare Secret
+// name, so this procedure builds each channel source's complete config (email with its optional IMAP
+// block, Teams, Slack, SMS and the chatbot) from the channel settings and Secret names. It then
+// generates the resource configurations exactly as the platform's
+// AssemblyGeneration.generateAssemblyResourceConfigs does.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE HubAssembly.generateResourceConfigs(
+    assemblyName String REQUIRED DESCRIPTION "Name of the assembly being configured: com.vantiq.accel.notify.Hub."
+)
+
+SELECT ONE FROM system.projects AS assembly WHERE name == assemblyName AND isAssembly == true
+SELECT EXACTLY ONE FROM system.assemblyconfigs AS assemblyconfig WHERE name == assemblyName
+
+var configValues = assemblyconfig.configuration
+if (configValues == null) {
+    configValues = {}
+}
+var configMappings = assembly.configurationMappings
+if (configMappings == null) {
+    configMappings = {}
+}
+var props = assembly.configurationProperties
+
+// Channel sources: build each config from the settings. Unset values keep the "notconfigured"
+// placeholders, which can never reach a real server, and Hub.healthCheck reports them as missing.
+var timeouts = {requestTimeout: "30 seconds"}
+configValues.derivedEmailConfig = {
+    host: HubAssembly.setting(configValues, props, "emailHost", "smtp.notconfigured.invalid"),
+    port: HubAssembly.setting(configValues, props, "emailPort", 587),
+    ssl: HubAssembly.setting(configValues, props, "emailSsl", false),
+    username: HubAssembly.setting(configValues, props, "emailUsername", "notconfigured"),
+    password: "/system.secrets/" + HubAssembly.setting(configValues, props, "emailPasswordSecret", "com.vantiq.accel.notify.EmailPassword"),
+    passwordType: "secret",
+    from: HubAssembly.setting(configValues, props, "emailFrom", "notifications@notconfigured.invalid")
+}
+configValues.derivedTeamsConfig = {
+    uri: "@secrets(" + HubAssembly.setting(configValues, props, "teamsWebhookSecret", "com.vantiq.accel.notify.TeamsWebhookUrl") + ")",
+    requestDefaults: timeouts
+}
+configValues.derivedSlackConfig = {
+    uri: "https://slack.com/api/",
+    accessToken: "/system.secrets/" + HubAssembly.setting(configValues, props, "slackBotTokenSecret", "com.vantiq.accel.notify.SlackBotToken"),
+    accessTokenType: "secret",
+    realm: "Bearer",
+    requestDefaults: timeouts
+}
+configValues.derivedSmsConfig = {
+    twilioAccountSID: HubAssembly.setting(configValues, props, "twilioAccountSid", "NOTCONFIGURED"),
+    twilioAuthToken: "/system.secrets/" + HubAssembly.setting(configValues, props, "twilioAuthTokenSecret", "com.vantiq.accel.notify.TwilioAuthToken"),
+    twilioAuthTokenType: "secret",
+    twilioFromPhone: HubAssembly.setting(configValues, props, "twilioFromPhone", "NOTCONFIGURED")
+}
+// Approval replies by email: the same mailbox account over IMAP, only when imapHost is set.
+var imapHost = HubAssembly.setting(configValues, props, "imapHost", "")
+if (imapHost != "") {
+    configValues.derivedEmailConfig.imap = {
+        host: imapHost,
+        username: configValues.derivedEmailConfig.username,
+        password: configValues.derivedEmailConfig.password,
+        passwordType: "secret",
+        folder: HubAssembly.setting(configValues, props, "imapFolder", "INBOX"),
+        pollingInterval: HubAssembly.setting(configValues, props, "imapPollingInterval", 60),
+        postProcess: "markSeen"
+    }
+}
+configValues.derivedChatBotConfig = {
+    clientId: HubAssembly.setting(configValues, props, "botAppId", "NOTCONFIGURED"),
+    clientSecret: "/system.secrets/" + HubAssembly.setting(configValues, props, "botAppSecretSecret", "com.vantiq.accel.notify.BotAppSecret"),
+    clientSecretType: "secret",
+    directLineSecret: "@secrets(" + HubAssembly.setting(configValues, props, "botDirectLineSecret", "com.vantiq.accel.notify.BotDirectLineSecret") + ")"
+}
+configMappings.derivedEmailConfig = [{resource: "sources", resourceId: "com.vantiq.accel.notify.EmailChannel", property: "config"}]
+configMappings.derivedChatBotConfig = [{resource: "sources", resourceId: "com.vantiq.accel.notify.ChatBotChannel", property: "config"}]
+configMappings.derivedTeamsConfig = [{resource: "sources", resourceId: "com.vantiq.accel.notify.TeamsChannel", property: "config"}]
+configMappings.derivedSlackConfig = [{resource: "sources", resourceId: "com.vantiq.accel.notify.SlackChannel", property: "config"}]
+configMappings.derivedSmsConfig = [{resource: "sources", resourceId: "com.vantiq.accel.notify.SmsChannel", property: "config"}]
+
+// Standard generation, as in AssemblyGeneration.generateAssemblyResourceConfigs.
+for (configProperty in props) {
+    if (configProperty.value.required == true && configValues[configProperty.key] == null) {
+        exception("io.vantiq.resource.configuration.missing.required.property",
+            "The Configuration Property {0} in Assembly {1} was marked as required but no value was provided",
+            [configProperty.key, assembly.name])
+    }
+}
+// Remove this assembly's earlier overlays first, so a mapping dropped by a newer version (0.1.x mapped
+// the retry settings to Hub.retryPolicy) doesn't linger.
+var ownName = assemblyconfig.name
+DELETE system.resourceconfigs WHERE name == ownName
+var resourceConfigurations = {}
+for (mapping in configMappings) {
+    var configurationProperty = mapping.key
+    for (resourceProperty in mapping.value) {
+        var resourceRef = "/" + resourceProperty.resource + "/" + resourceProperty.resourceId
+        if (resourceConfigurations[resourceRef] == null) {
+            resourceConfigurations[resourceRef] = {}
+        }
+        var configuredProperty = resourceConfigurations[resourceRef]
+        if (configValues[configurationProperty] != null) {
+            configuredProperty[resourceProperty.property] = configValues[configurationProperty]
+        } else if (props[configurationProperty] != null) {
+            if (props[configurationProperty].has("default")) {
+                configuredProperty[resourceProperty.property] = props[configurationProperty].default
+            }
+        }
+    }
+}
+for (config in resourceConfigurations) {
+    var resourceConfig = {
+        name: assemblyconfig.name,
+        resource: config.key,
+        properties: [],
+        ars_properties: {category: "assemblyConfiguration"},
+        ars_dependentResource: "/system.assemblyconfigs/" + assemblyconfig.name
+    }
+    for (configured in config.value) {
+        resourceConfig.properties.push({name: configured.key, value: configured.value})
+    }
+    UPSERT system.resourceconfigs(resourceConfig)
+}
+log.debug("Hub: generated {} resource configurations for {}", [resourceConfigurations.size(), assemblyName])

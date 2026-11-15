@@ -1,0 +1,31 @@
+// Starts a native test suite run, the same way the IDE does: inserts a system.testreports record for
+// the suite's first test. The suite runs in the background, one test after another, and each test
+// writes its own report tagged with the suite run id. Returns {suite, suiteRunId, tests, firstReport}.
+// Call scorecard with the suiteRunId when complete is true. A namespace runs one test at a time, so this
+// fails while another test is running.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.runSuite(
+    suite String REQUIRED DESCRIPTION "The native suite, by full name or by the short name given to generateTests."
+): Object
+
+var suiteFull = Evaluators.suiteName(suite)
+var suiteRow = SELECT ONE name, tests FROM system.testsuites WHERE name == suiteFull
+if (suiteRow == null) {
+    exception("com.vantiq.accel.eval.suite.missing", "There is no native test suite {0}.", [suiteFull])
+}
+if (suiteRow.tests == null || suiteRow.tests.size() == 0) {
+    exception("com.vantiq.accel.eval.suite.empty", "The native test suite {0} has no tests.", [suiteFull])
+}
+var busy = SELECT ONE id, name FROM system.testreports WHERE status == "executing"
+if (busy != null) {
+    exception("com.vantiq.accel.eval.suite.busy", "Another native test is running ({0}); a namespace runs one test at a time. Try again when it has finished.", [busy.name])
+}
+var first = suiteRow.tests[0]
+var report = INSERT system.testreports(name: first, testSuiteName: suiteFull)
+var suiteRunId = null
+if (report.ars_properties != null) {
+    suiteRunId = report.ars_properties.testSuiteId
+}
+var result = {suite: suiteFull, suiteRunId: suiteRunId, tests: suiteRow.tests.size(), firstReport: report.id, status: report.status}
+return result

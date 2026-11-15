@@ -1,0 +1,90 @@
+// First step of the generated <alias>_ask and <alias>_askWrites flows. It checks the server's live
+// tools against their pins (checkToolsOnAsk, no LLM call) before the Tool task shows them to the
+// model. The Tool task exposes every tool of the server and the authorizer only sees a call's name and
+// arguments, so with onToolDrift block the run is refused while any tool has changed or been added
+// since approval: that keeps unapproved tool text away from the model. Then it passes the question and
+// instructions on to the prompt and, unless auditRecords is off, records the run with the caller's
+// contextId and taskId, so the flow's authorizer can put them on its audit records. Purges runs older
+// than the run window. Public only so the generated flows can call it; don't call it yourself.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.askBegin(
+    alias String REQUIRED DESCRIPTION "Alias of the MCP server the generated flow belongs to.",
+    writes Boolean DESCRIPTION "True for <alias>_askWrites, false for <alias>_ask.",
+    question String DESCRIPTION "The request the flow answers.",
+    instructions String DESCRIPTION "Optional extra system instructions.",
+    contextId String DESCRIPTION "The A2A contextId the caller passed, if any.",
+    taskId String DESCRIPTION "The A2A taskId the caller passed, if any."
+): Object
+
+var cfg = ClientKit.settings()
+var serverAlias = alias
+var ids = null
+if (contextId != null || taskId != null) {
+    ids = {contextId: contextId, taskId: taskId, idSource: "askInput"}
+}
+
+// Tool pinning gate. With onToolDrift block it fails closed: a run is refused while any tool of the
+// server changed or was added since approval, and also when the tool check itself fails, since the
+// Tool task would then list tools the kit hasn't compared. Names in the messages are capped at 10.
+var row = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == serverAlias
+if (row != null && row.enabled != false) {
+    var drift = row.toolDrift
+    var checkFailed = false
+    if (cfg.checkToolsOnAsk) {
+        var fetched = ClientKit.fetchTools(row, "ask", ids)
+        drift = fetched.drift
+        checkFailed = !fetched.ok
+    }
+    var blocking = []
+    if (drift != null) {
+        for (d in drift) {
+            if (d.change == "changed" || d.change == "added") {
+                blocking.push(d)
+            }
+        }
+    }
+    if (cfg.onToolDrift == "block" && (blocking.size() > 0 || checkFailed)) {
+        var names = []
+        var tools = []
+        for (b in blocking) {
+            if (names.size() < 10) {
+                // Tool names come from the server, and the message is an exception pattern (C6).
+                var label = "" + b.tool
+                if (!label.matches("[A-Za-z0-9_.*-]{1,64}")) {
+                    label = "a tool with an unusual name"
+                }
+                names.push(label + " (" + b.change + ")")
+                tools.push({tool: b.tool, change: b.change, fields: b.fields, summary: b.summary})
+            }
+        }
+        var refusal = "MCP server " + serverAlias + " changed tools since they were approved: " + names.join(", ") + ". Its ask flows do not run until a developer reviews the change with ClientKit.reviewToolChanges and approves it with ClientKit.approveToolChanges."
+        var auditLine = "MCP server " + serverAlias + ": ask run refused, tool drift (" + names.join(", ") + ")"
+        if (blocking.size() == 0) {
+            refusal = "MCP server " + serverAlias + " did not answer the tool check, so its ask flows do not run: the kit could not compare its tools with the approved ones. Run ClientKit.healthCheck for the error."
+            auditLine = "MCP server " + serverAlias + ": ask run refused, tool check failed"
+        }
+        var refused = ClientKit.writeKitAudit("mcpclient.drift", "refuse", "refuse", auditLine, {server: serverAlias, writes: writes == true, tools: tools, checkFailed: checkFailed}, ids, false, cfg)
+        log.warn("MCP tool policy: {}", [auditLine])
+        exception("com.vantiq.accel.mcpclient.tool.drift", refusal, [serverAlias])
+    }
+}
+
+var extra = ""
+if (instructions != null) {
+    extra = instructions
+}
+var runId = null
+if (cfg.auditRecords != "off") {
+    try {
+        var cutoff = now().plusMillis(0 - cfg.runWindowMinutes * 60000)
+        DELETE com.vantiq.accel.mcpclient.McpAskRun WHERE startedAt < cutoff
+        var newId = uuid()
+        INSERT com.vantiq.accel.mcpclient.McpAskRun({runId: newId, alias: serverAlias, writes: writes == true, contextId: contextId, taskId: taskId, startedAt: now()})
+        runId = newId
+    } catch (runError) {
+        log.warn("MCP tool policy: couldn't record the {} run for audit records: {}", [serverAlias, runError.message])
+    }
+}
+var result = {question: question, instructions: extra, runId: runId}
+return result

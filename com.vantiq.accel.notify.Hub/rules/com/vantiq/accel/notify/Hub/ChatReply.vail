@@ -1,0 +1,9 @@
+// Treats messages the bot receives on Teams and Slack (CHATBOT source events) as possible approval
+// replies. Bot Framework delivers only message activities to the source, so a reply must be a text
+// message or a card submit that arrives as a message; Action.Execute card clicks never reach it.
+package com.vantiq.accel.notify.Hub
+
+RULE ChatReply
+WHEN EVENT OCCURS ON "/sources/com.vantiq.accel.notify.ChatBotChannel" AS chatEvent
+
+com.vantiq.accel.notify.Hub.handleChatReply(chatEvent.value)

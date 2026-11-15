@@ -1,0 +1,95 @@
+// Sends one notification on one channel: creates the delivery log records (one for all recipients on
+// email and teams, one per recipient on slack and sms), attempts each one, and returns the channel's
+// overall status, counts by status and the delivery summaries. Email recipients are reduced to their bare
+// addresses (Hub.parseAddress), without duplicates; when any was written differently, the record keeps
+// the original entries in recipientsAsWritten. Display names are dropped from the To header.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.dispatch(
+    notificationId String REQUIRED DESCRIPTION "Id shared by every delivery of this notification.",
+    entry Object REQUIRED DESCRIPTION "The channel registry entry.",
+    recipients String ARRAY DESCRIPTION "Validated recipients for this channel.",
+    subject String DESCRIPTION "Subject or title.",
+    message String DESCRIPTION "Message body.",
+    data Object DESCRIPTION "Channel extras and caller metadata, kept in the delivery log."
+): Object
+
+var policy = Hub.retryPolicy()
+var cleaned = []
+var asWritten = []
+var rewritten = false
+if (recipients != null) {
+    for (recipient in recipients) {
+        var value = recipient.trim()
+        if (entry.channel == "email") {
+            asWritten.push(value)
+            var parsedAddress = Hub.parseAddress(value)
+            if (parsedAddress.address != null) {
+                if (parsedAddress.address != value) {
+                    rewritten = true
+                }
+                value = parsedAddress.address
+            }
+            if (cleaned.includes(value)) {
+                rewritten = true
+            } else {
+                cleaned.push(value)
+            }
+        } else {
+            cleaned.push(value)
+        }
+    }
+}
+var groups = []
+if (entry.delivery == "perRecipient") {
+    for (recipient in cleaned) {
+        groups.push([recipient])
+    }
+} else {
+    groups.push(cleaned)
+}
+var deliveries = []
+var counts = {sent: 0, retrying: 0, failed: 0, skipped: 0}
+for (group in groups) {
+    var created = now()
+    var record = {
+        deliveryId: uuid(),
+        notificationId: notificationId,
+        channel: entry.channel,
+        sourceName: entry.source,
+        recipients: group,
+        message: message,
+        status: "pending",
+        mocked: false,
+        attempts: 0,
+        maxAttempts: policy.maxAttempts,
+        transientFailure: false,
+        history: [],
+        createdAt: created,
+        updatedAt: created
+    }
+    if (rewritten) {
+        record.recipientsAsWritten = asWritten
+    }
+    if (subject != null) {
+        record.subject = subject
+    }
+    if (data != null) {
+        record.data = data
+    }
+    INSERT com.vantiq.accel.notify.DeliveryLog(record)
+    var done = Hub.attempt(record)
+    var summary = Hub.summarize(done)
+    deliveries.push(summary)
+    if (counts.has(summary.status)) {
+        counts[summary.status] = counts[summary.status] + 1
+    }
+}
+var result = {
+    notificationId: notificationId,
+    channel: entry.channel,
+    status: Hub.overallStatus(counts),
+    counts: counts,
+    deliveries: deliveries
+}
+return result

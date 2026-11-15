@@ -1,0 +1,32 @@
+// Lists tickets, newest first, as getTicket shows them. Filter by status (creating, open, resolved or
+// closed), or leave it empty for all. limit defaults to 50, at most 500. Throws
+// com.vantiq.accel.itsm.invalidRequest for an unknown status.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.listTickets(
+    status String DESCRIPTION "creating, open, resolved or closed. Empty lists every status.",
+    limit Integer DESCRIPTION "How many to return, 1 to 500. Defaults to 50."
+): Object Array
+
+var wantedStatus = Tickets.text(status, null)
+if (wantedStatus != null) {
+    wantedStatus = wantedStatus.toLowerCase()
+    if (!["creating", "open", "resolved", "closed"].includes(wantedStatus)) {
+        exception("com.vantiq.accel.itsm.invalidRequest", "listTickets: status must be creating, open, resolved or closed, not " + status + ".", [])
+    }
+}
+var maxRows = 50
+if (limit != null) {
+    maxRows = Math.min(Math.max(limit, 1), 500)
+}
+var rows = []
+if (wantedStatus == null) {
+    rows = SELECT FROM com.vantiq.accel.itsm.Ticket WITH LIMIT = maxRows ORDER BY createdAt DESC
+} else {
+    rows = SELECT FROM com.vantiq.accel.itsm.Ticket WITH LIMIT = maxRows WHERE status == wantedStatus ORDER BY createdAt DESC
+}
+var views = []
+for (row in rows) {
+    views.push(Tickets.view(row))
+}
+return views

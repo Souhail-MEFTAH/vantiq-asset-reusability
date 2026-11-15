@@ -1,0 +1,25 @@
+// Does exactly what raise does, but returns a refusal or a target failure instead of throwing it:
+// {ok: true, ticket} or {ok: false, error: {code, name, message, retryable, httpStatus}}, where code is
+// the full error code (com.vantiq.accel.itsm.approvalRequired) and name its last part (approvalRequired).
+// Use it where an exception would stop the flow: a VEH Procedure task, or a GenAI tool, whose exception
+// aborts the whole flow instead of reaching the model.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.tryRaise(
+    request Object REQUIRED DESCRIPTION "The same request as raise: {key?, source?, assetId?, condition?, title, description?, severity?, category?, assignmentGroup?, fields?, context?}.",
+    approvalId String DESCRIPTION "The approval for this ticket, as for raise."
+): Object
+
+var outcome = Tickets.raiseCore(request, approvalId)
+var result = {ok: outcome.failure == null, ticket: outcome.ticket, error: null}
+if (outcome.failure != null) {
+    var failure = outcome.failure
+    result.error = {
+        code: "com.vantiq.accel.itsm." + failure.code,
+        name: failure.code,
+        message: failure.message,
+        retryable: failure.retryable == true,
+        httpStatus: failure.httpStatus
+    }
+}
+return result

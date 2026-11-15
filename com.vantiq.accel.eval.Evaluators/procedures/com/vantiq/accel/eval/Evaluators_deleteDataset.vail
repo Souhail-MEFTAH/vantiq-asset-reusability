@@ -1,0 +1,16 @@
+// Deletes the cases of one golden dataset. Generated tests and suites, their native reports, recorded
+// scores and baselines are kept; delete generated tests with deleteTests. Returns {dataset, deleted}.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.deleteDataset(
+    dataset String REQUIRED DESCRIPTION "Dataset name."
+): Object
+
+var ds = dataset
+var count = 0
+for (row in SELECT caseId FROM com.vantiq.accel.eval.Case WHERE dataset == ds) {
+    count = count + 1
+}
+DELETE com.vantiq.accel.eval.Case WHERE dataset == ds
+var result = {dataset: dataset, deleted: count}
+return result

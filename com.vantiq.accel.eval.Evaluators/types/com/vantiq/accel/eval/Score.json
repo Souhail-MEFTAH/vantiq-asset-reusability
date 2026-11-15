@@ -1,0 +1,109 @@
+{
+  "name": "com.vantiq.accel.eval.Score",
+  "role": "standard",
+  "properties": {
+    "runId": {
+      "type": "String",
+      "required": true,
+      "description": "The system.testreports id of the test run."
+    },
+    "testName": {
+      "type": "String",
+      "description": "The native test name."
+    },
+    "suite": {
+      "type": "String",
+      "description": "The native test suite, when the test ran as part of one."
+    },
+    "suiteRunId": {
+      "type": "String",
+      "description": "The suite run id (the report's ars_properties.testSuiteId), for example com.vantiq.accel.eval.tests.my_suite_3."
+    },
+    "dataset": {
+      "type": "String",
+      "description": "Dataset of the case, for generated tests."
+    },
+    "caseId": {
+      "type": "String",
+      "description": "Case id, for generated tests."
+    },
+    "evaluator": {
+      "type": "String",
+      "description": "judge, similarity, regex, schema, contains or label."
+    },
+    "score": {
+      "type": "Real",
+      "description": "Score from 0 to 1."
+    },
+    "threshold": {
+      "type": "Real",
+      "description": "The pass threshold from 0 to 1."
+    },
+    "passed": {
+      "type": "Boolean",
+      "description": "Whether score reached threshold."
+    },
+    "predicted": {
+      "type": "String",
+      "description": "Label evaluator: the predicted label."
+    },
+    "expectedLabel": {
+      "type": "String",
+      "description": "Label evaluator: the expected label."
+    },
+    "positiveLabels": {
+      "type": "String",
+      "multi": true,
+      "description": "Label evaluator: the labels counted as positive for precision and recall."
+    },
+    "labels": {
+      "type": "String",
+      "multi": true,
+      "description": "The case's tags."
+    },
+    "reason": {
+      "type": "String",
+      "description": "Why the case passed or failed, in one sentence."
+    },
+    "detail": {
+      "type": "Object",
+      "description": "Evaluator details: per-check results, a short preview of the output, and the target's own llmCalls when it reports them."
+    },
+    "at": {
+      "type": "DateTime",
+      "description": "When the score was recorded."
+    }
+  },
+  "naturalKey": [
+    "runId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "runId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "suiteRunId"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "testName"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

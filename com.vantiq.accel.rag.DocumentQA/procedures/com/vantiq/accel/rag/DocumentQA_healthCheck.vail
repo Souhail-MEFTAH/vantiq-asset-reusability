@@ -1,0 +1,95 @@
+// Checks that Document Q&A can answer questions: whether the knowledge base index exists, how many
+// sources are loaded, loading or failed, and whether AI Foundation reaches its LLM with the configured
+// key. Returns healthy: true when the index exists and AI Foundation is healthy, plus the effective
+// settings and a list of issues.
+package com.vantiq.accel.rag
+import type ArsSemanticIndexEntry
+
+STATELESS PROCEDURE DocumentQA.healthCheck(): Object
+
+var version = "0.1.0"
+var cfg = DocumentQA.settings()
+var idx = cfg.indexName
+var issues = []
+
+var index = {name: idx, exists: false}
+var def = SELECT ONE name, embeddingModel, defaultQAModel FROM system.semanticindexes WHERE name == idx
+if (def != null) {
+    index.exists = true
+    index.embeddingModel = def.embeddingModel
+    index.qaModel = def.defaultQAModel
+} else {
+    issues.push("The semantic index " + idx + " does not exist. Reinstall the assembly.")
+}
+
+var entries = {total: 0, loaded: 0, loading: 0, uploadPending: 0, empty: 0, failed: 0, other: 0}
+var rows = SELECT status FROM ArsSemanticIndexEntry WHERE indexName == idx
+for (r in rows) {
+    entries.total = entries.total + 1
+    if (r.status == "loaded") {
+        entries.loaded = entries.loaded + 1
+    } else if (r.status == "loading") {
+        entries.loading = entries.loading + 1
+    } else if (r.status == "uploadPending") {
+        entries.uploadPending = entries.uploadPending + 1
+    } else if (r.status == "empty") {
+        entries.empty = entries.empty + 1
+    } else if (r.status == "failed") {
+        entries.failed = entries.failed + 1
+    } else {
+        entries.other = entries.other + 1
+    }
+}
+if (entries.total == 0) {
+    issues.push("The knowledge base is empty. Add sources with ingestText, ingestUrl or ingestDocument.")
+}
+if (entries.failed > 0) {
+    issues.push(entries.failed + " source(s) failed to load. Run listSources(status: \"failed\") to see why.")
+}
+if (entries.empty > 0) {
+    issues.push(entries.empty + " source(s) contained no text that could be indexed.")
+}
+
+// AI Foundation's health check sends a five-token prompt to the generative LLM.
+var ai = null
+try {
+    ai = com.vantiq.accel.ai.Models.healthCheck()
+} catch (aiError) {
+    ai = {healthy: false, error: aiError.message}
+}
+if (ai == null) {
+    ai = {healthy: false, error: "com.vantiq.accel.ai.Models.healthCheck returned nothing."}
+}
+var aiHealthy = ai.healthy == true
+if (!aiHealthy) {
+    var reason = ai.error
+    if (ai.generative != null) {
+        if (ai.generative.error != null) {
+            reason = ai.generative.error
+        }
+    }
+    issues.push("AI Foundation is not healthy, so questions can't be embedded or answered: " + reason)
+}
+
+var settings = {
+    maxChunks: cfg.maxChunks,
+    minSimilarity: cfg.minSimilarity,
+    maxAnswerTokens: cfg.maxAnswerTokens,
+    rerankChunks: cfg.rerankChunks,
+    allowedUrlPrefixes: cfg.allowedUrlPrefixes,
+    noAnswerText: cfg.noAnswerText,
+    answerInstructions: cfg.answerInstructions,
+    generativeLlm: cfg.generativeLlm
+}
+
+var result = {
+    checkedAt: now(),
+    healthy: index.exists && aiHealthy,
+    version: version,
+    index: index,
+    entries: entries,
+    aiFoundation: ai,
+    settings: settings,
+    issues: issues
+}
+return result

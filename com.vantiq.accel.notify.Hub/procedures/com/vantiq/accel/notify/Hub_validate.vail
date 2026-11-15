@@ -1,0 +1,78 @@
+// Checks a send request for one channel and returns the problems found, or an empty array. The
+// message must not be blank, and every channel except teams needs between 1 and 100 recipients written
+// in the channel's format (see Hub.registry). Email addresses, including data.from, are read by
+// Hub.parseAddress, so a display name such as Jane Doe <jane@example.com> is accepted.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.validate(
+    entry Object REQUIRED DESCRIPTION "A channel registry entry from Hub.registry.",
+    recipients String ARRAY DESCRIPTION "The recipients for this channel.",
+    message String DESCRIPTION "The message body.",
+    data Object DESCRIPTION "The send's extras. For email, data.from is checked as an address."
+): String Array
+
+var errors = []
+var blankMessage = true
+if (message != null) {
+    if (message.trim() != "") {
+        blankMessage = false
+    }
+}
+if (blankMessage) {
+    errors.push("message is required.")
+}
+var list = []
+if (recipients != null) {
+    list = recipients
+}
+if (list.size() == 0) {
+    if (entry.channel != "teams") {
+        errors.push("Channel " + entry.channel + " needs at least one recipient: " + entry.recipientFormat + ".")
+    }
+}
+if (list.size() > 100) {
+    errors.push("Channel " + entry.channel + " got " + list.size() + " recipients; the limit is 100 per call.")
+}
+var phonePattern = regExp("^\\+[1-9][0-9]{6,14}$")
+var slackPattern = regExp("^[#@]?[A-Za-z0-9._-]+$")
+var chatbotPattern = regExp("^[A-Za-z]+:\\S.*$")
+var pushPattern = regExp("^(group:)?[A-Za-z0-9._@+-]+$")
+for (recipient in list) {
+    var value = ""
+    if (recipient != null) {
+        value = recipient.trim()
+    }
+    if (value == "") {
+        errors.push("Channel " + entry.channel + " has an empty recipient.")
+    } else if (entry.channel == "email") {
+        var parsedAddress = Hub.parseAddress(value)
+        if (parsedAddress.error != null) {
+            errors.push(parsedAddress.error)
+        }
+    } else if (entry.channel == "sms") {
+        if (!value.matches(phonePattern)) {
+            errors.push("'" + value + "' is not a phone number in E.164 format, for example +14155550123.")
+        }
+    } else if (entry.channel == "slack") {
+        if (!value.matches(slackPattern)) {
+            errors.push("'" + value + "' is not a Slack channel ID, channel name or user ID.")
+        }
+    } else if (entry.channel == "chatbot") {
+        if (!value.matches(chatbotPattern)) {
+            errors.push("'" + value + "' is not a service:channel pair, for example msteams:Approvals or slack:#ops-approvals.")
+        }
+    } else if (entry.channel == "push") {
+        if (!value.matches(pushPattern)) {
+            errors.push("'" + value + "' is not a Vantiq user name or group:<name>.")
+        }
+    }
+}
+if (entry.channel == "email" && data != null) {
+    if (data.from != null) {
+        var sender = Hub.parseAddress("" + data.from)
+        if (sender.error != null) {
+            errors.push("data.from: " + sender.error)
+        }
+    }
+}
+return errors

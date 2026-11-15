@@ -1,0 +1,22 @@
+{
+  "name": "com.vantiq.accel.notify.SlackChannel",
+  "type": "REMOTE",
+  "active": false,
+  "config": {
+    "uri": "https://slack.com/api/",
+    "accessToken": "/system.secrets/com.vantiq.accel.notify.SlackBotToken",
+    "accessTokenType": "secret",
+    "realm": "Bearer",
+    "requestDefaults": {
+      "requestTimeout": "30 seconds"
+    }
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "ars_relationships": []
+}

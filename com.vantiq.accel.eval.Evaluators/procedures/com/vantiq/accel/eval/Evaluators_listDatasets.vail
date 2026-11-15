@@ -1,0 +1,39 @@
+// Lists the golden datasets in com.vantiq.accel.eval.Case with their case counts and labels, and the
+// generated native suites that use each one.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.listDatasets(): Object ARRAY
+
+var byName = {}
+var order = []
+for (row in SELECT dataset, labels FROM com.vantiq.accel.eval.Case ORDER BY dataset) {
+    var d = byName[row.dataset]
+    if (d == null) {
+        d = {dataset: row.dataset, cases: 0, labels: [], suites: []}
+        byName[row.dataset] = d
+        order.push(row.dataset)
+    }
+    d.cases = d.cases + 1
+    if (row.labels != null) {
+        for (l in row.labels) {
+            if (!d.labels.includes(l)) {
+                d.labels.push(l)
+            }
+        }
+    }
+}
+for (s in SELECT name, ars_properties FROM system.testsuites) {
+    if (s.ars_properties != null) {
+        if (s.ars_properties.generatedBy == "com.vantiq.accel.eval.Evaluators") {
+            var d = byName[s.ars_properties.dataset]
+            if (d != null) {
+                d.suites.push(s.name)
+            }
+        }
+    }
+}
+var result = []
+for (name in order) {
+    result.push(byName[name])
+}
+return result

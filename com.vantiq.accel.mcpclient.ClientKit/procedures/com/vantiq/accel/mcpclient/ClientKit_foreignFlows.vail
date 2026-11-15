@@ -1,0 +1,25 @@
+// Lists the generated-flow names for an alias that are already taken by GenAI flows the kit didn't
+// create. registerServer and regenerate refuse to write while this list isn't empty.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.foreignFlows(alias String REQUIRED): String ARRAY
+
+var cfg = ClientKit.settings()
+var prefix = alias.replace("-", "_")
+var kinds = ["listTools", "listResources", "listPrompts", "readResource", "renderPrompt", "ask", "askWrites"]
+var host = cfg.hostService
+var names = []
+for (k in kinds) {
+    names.push(prefix + "_" + k)
+}
+var taken = []
+var existing = SELECT name, description, ars_properties FROM system.genaiflows WHERE serviceName == host
+for (f in existing) {
+    if (names.includes(f.name)) {
+        var owned = ClientKit.isOwned(f, cfg)
+        if (!owned) {
+            taken.push(host + ":" + f.name)
+        }
+    }
+}
+return taken

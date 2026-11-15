@@ -1,0 +1,23 @@
+// Brings Reliable outbound delivery's approval outcomes for this asset's incidents into the incident loop,
+// as the private ApprovalOutcome event. Approvals other callers asked for are ignored: only those whose
+// context names this asset and an incident pass.
+package com.vantiq.accel.ops.AlertToAction
+
+RULE ApprovalDecided
+WHEN EVENT OCCURS ON "/services/com.vantiq.accel.notify.Hub/ApprovalDecided" AS decided
+
+var summary = decided.value
+if (summary.context != null && summary.context.source == "com.vantiq.accel.ops.AlertToAction" && summary.context.incidentId != null) {
+    var decision = {
+        incidentId: summary.context.incidentId,
+        collaborationId: summary.context.collaborationId,
+        assetId: summary.context.assetId,
+        approvalId: summary.approvalId,
+        status: summary.status,
+        decision: summary.decision,
+        decidedBy: summary.decidedBy,
+        comment: summary.comment,
+        decidedAt: summary.decidedAt
+    }
+    PUBLISH decision TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/ApprovalOutcome"
+}

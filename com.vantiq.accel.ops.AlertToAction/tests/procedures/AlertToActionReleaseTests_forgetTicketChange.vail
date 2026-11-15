@@ -1,0 +1,19 @@
+// Release-suite step (test material, not shipped): makes the asset's incident in ticketRaised record its
+// ticket as open again, the state a missed TicketChanged event leaves when the ticket was resolved in the
+// ITSM system meanwhile. Throws when the asset has no incident in ticketRaised. Returns {status}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.forgetTicketChange(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-RESOLVED."
+): Object
+
+var raised = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "ticketRaised"
+if (raised.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is in ticketRaised.", [])
+}
+var id = raised[0].incidentId
+var ticket = raised[0].ticket
+ticket.status = "open"
+UPDATE com.vantiq.accel.ops.Incident(ticket: ticket) WHERE incidentId == id
+var result = {status: ticket.status}
+return result

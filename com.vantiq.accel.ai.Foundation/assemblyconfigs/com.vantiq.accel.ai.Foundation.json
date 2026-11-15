@@ -1,0 +1,7 @@
+{
+  "name": "com.vantiq.accel.ai.Foundation",
+  "assembly": "com.vantiq.accel.ai.Foundation",
+  "configuration": {
+    "openAIKeySecret": "com.vantiq.accel.ai.OpenAIKey"
+  }
+}

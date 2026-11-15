@@ -1,0 +1,22 @@
+// Release test: an approval bound to another ticket key, or to none, is refused with approvalInvalid,
+// even when it is approved and fresh. Nothing is opened.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.approvalWrongKey(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("wrongkey")
+var otherKey = ReleaseTests.newKey("otherkey")
+var req = ReleaseTests.request(key, "Release test: wrong key")
+var forOther = ReleaseTests.approval("approved", 60, otherKey)
+var wrong = com.vantiq.accel.itsm.Tickets.tryRaise(req, forOther)
+ReleaseTests.expect(failures, !wrong.ok && wrong.error.name == "approvalInvalid" && wrong.error.message.includes("bound to ticket key " + otherKey),
+    "An approval for another key should give approvalInvalid: " + stringify(wrong))
+var unbound = ReleaseTests.approval("approved", 60, null)
+var loose = com.vantiq.accel.itsm.Tickets.tryRaise(req, unbound)
+ReleaseTests.expect(failures, !loose.ok && loose.error.name == "approvalInvalid" && loose.error.message.includes("no context.ticketKey"),
+    "An approval without a ticketKey should give approvalInvalid: " + stringify(loose))
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A refused raise left a ticket.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

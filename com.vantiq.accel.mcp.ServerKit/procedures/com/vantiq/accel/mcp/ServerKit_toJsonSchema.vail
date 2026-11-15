@@ -1,0 +1,41 @@
+// Converts a parameter descriptor from a service interface entry into the JSON Schema
+// property an MCP tool advertises for it. Arrays become {type: array, items: ...};
+// DateTime becomes a string with format date-time; Any gets no type, because it takes a
+// String or an Object (FINDINGS I6); unknown and user-defined types become object.
+package com.vantiq.accel.mcp
+
+PRIVATE STATELESS PROCEDURE ServerKit.toJsonSchema(param Object REQUIRED DESCRIPTION "A parameter descriptor from a service interface entry: {name, type, multi, required, description}."): Object
+
+var baseType = "object"
+var format = null
+var vantiqType = param.type
+if (vantiqType == "Any") {
+    baseType = null
+} else if (vantiqType == "String" || vantiqType == "ResourceReference") {
+    baseType = "string"
+} else if (vantiqType == "Integer") {
+    baseType = "integer"
+} else if (vantiqType == "Real" || vantiqType == "Decimal" || vantiqType == "Currency") {
+    baseType = "number"
+} else if (vantiqType == "Boolean") {
+    baseType = "boolean"
+} else if (vantiqType == "DateTime") {
+    baseType = "string"
+    format = "date-time"
+}
+
+// No null values: on 1.45 a null anywhere in a server definition breaks the endpoint (B5).
+var schema = {}
+if (baseType != null) {
+    schema.type = baseType
+}
+if (format != null) {
+    schema.format = format
+}
+if (param.multi == true) {
+    schema = {type: "array", items: schema}
+}
+if (param.description != null) {
+    schema.description = param.description
+}
+return schema

@@ -1,0 +1,36 @@
+// Closes an open incident whose ticket the ITSM asset already records as resolved or closed, with its
+// collaboration, so the asset's alert on its way opens a new incident instead of being dropped. That
+// happens when the TicketChanged event that should have closed it was missed (the event isn't
+// reliable). A ticket the incident already knew as resolved doesn't count (AlertToAction.ticketDone). Runs on the
+// asset's next alert, before the one-collaboration check. If the collaboration can't be closed here,
+// AlertToAction.releaseOrphans, which runs next, closes it, because its incident is now final. A failure
+// to read the ticket is logged and leaves the incident as it was. Returns true when it closed the
+// incident.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.closeIfTicketDone(
+    incident Object REQUIRED DESCRIPTION "The asset's open incident, as read."
+): Boolean
+
+var closed = false
+if (incident.status == "ticketRaised") {
+    var doneAs = AlertToAction.ticketDone(incident)
+    if (doneAs != null) {
+        var ticket = incident.ticket
+        ticket.status = doneAs
+        var reason = "Ticket " + ticket.number + " was " + doneAs + " in the ITSM system; found when the asset's next alert arrived."
+        var changes = {status: "closed", ticket: ticket, closedAt: now(), closeReason: reason}
+        var updated = AlertToAction.update(incident, changes, "ticketChanged", {number: ticket.number, status: doneAs, closed: true, foundOnAlert: true})
+        if (updated.applied) {
+            closed = true
+            try {
+                AlertToAction.stopTimer(incident.collaborationId)
+                AlertToAction.ActiveCollabsUpdateStatus(incident.collaborationId, "completed")
+                log.info("AlertToAction: closed incident {}, whose ticket {} was {}, on the asset's next alert", [incident.incidentId, ticket.number, doneAs])
+            } catch (closeError) {
+                log.warn("AlertToAction: closed incident {} but not its collaboration {}: {}", [incident.incidentId, incident.collaborationId, closeError.code])
+            }
+        }
+    }
+}
+return closed

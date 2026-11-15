@@ -1,0 +1,640 @@
+{
+  "name": "com.vantiq.accel.ops.AlertToAction.IncidentLoop",
+  "description": "Alert-to-Action's incident loop, on native activity patterns: readings are checked against each asset's limits (SplitByGroup, CachedEnrich, AccumulateState for each asset's temperature rise, Dwell for sustained high temperature, Threshold for high vibration and for a fast rise); an alert for an asset with an open incident is recorded on it, and others open one collaboration per asset; the incident is triaged, screened and sent for approval; a native Escalate task handles the timeout; the decision raises the ticket or closes the incident; a resolved or closed ticket closes the collaboration.",
+  "active": true,
+  "isEventHandler": true,
+  "keyTypes": [
+    "system.collaborations"
+  ],
+  "assembly": {
+    "TelemetryIn": {
+      "pattern": "EventStream",
+      "configuration": {
+        "inboundResource": "services",
+        "inboundResourceId": "com.vantiq.accel.ops.AlertToAction",
+        "eventTypeName": "Telemetry",
+        "schema": "com.vantiq.accel.ops.Reading",
+        "childStreams": [
+          "PerAsset"
+        ],
+        "parentStreams": []
+      },
+      "name": "TelemetryIn",
+      "patternVersion": 5
+    },
+    "WithLimits": {
+      "pattern": "CachedEnrich",
+      "description": "Adds the asset's MonitoredAsset record (limits, dwell time) to each reading as event.MonitoredAsset, cached per asset and refreshed every minute. Readings for assets that aren't in the model carry no limits and never trip a detector.",
+      "configuration": {
+        "associatedType": "com.vantiq.accel.ops.MonitoredAsset",
+        "foreignKeys": {
+          "assetId": {
+            "type": "expression",
+            "expression": "event.assetId"
+          }
+        },
+        "refreshInterval": "1 minute",
+        "childStreams": [
+          "TrackRise"
+        ],
+        "parentStreams": [
+          "PerAsset"
+        ]
+      },
+      "name": "WithLimits",
+      "patternVersion": 5
+    },
+    "PerAsset": {
+      "pattern": "SplitByGroup",
+      "description": "Keeps the cached limits and the detectors' state per asset.",
+      "configuration": {
+        "groupBy": "event.assetId",
+        "childStreams": [
+          "WithLimits"
+        ],
+        "parentStreams": [
+          "TelemetryIn"
+        ]
+      },
+      "name": "PerAsset",
+      "patternVersion": 5
+    },
+    "TemperatureHigh": {
+      "pattern": "Dwell",
+      "description": "Temperature above the asset's temperatureMax for its dwellSeconds (30 seconds when not set).",
+      "configuration": {
+        "condition": "event.MonitoredAsset != null && event.MonitoredAsset.temperatureMax != null && event.temperature != null && event.temperature > event.MonitoredAsset.temperatureMax",
+        "duration": "event.MonitoredAsset.dwellSeconds != null ? event.MonitoredAsset.dwellSeconds * 1000 : 30000",
+        "childStreams": [
+          "TemperatureAlert"
+        ],
+        "parentStreams": [
+          "TrackRise"
+        ]
+      },
+      "name": "TemperatureHigh",
+      "patternVersion": 6
+    },
+    "VibrationHigh": {
+      "pattern": "Threshold",
+      "description": "Vibration crossing above the asset's vibrationMax.",
+      "configuration": {
+        "condition": "event.MonitoredAsset != null && event.MonitoredAsset.vibrationMax != null && event.vibration != null && event.vibration > event.MonitoredAsset.vibrationMax",
+        "direction": "true",
+        "childStreams": [
+          "VibrationAlert"
+        ],
+        "parentStreams": [
+          "TrackRise"
+        ]
+      },
+      "name": "VibrationHigh",
+      "patternVersion": 6
+    },
+    "TemperatureAlert": {
+      "pattern": "Procedure",
+      "description": "Turns the reading into an Alert.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.toAlert",
+        "parameters": {
+          "reading": "event",
+          "asset": "event.MonitoredAsset",
+          "condition": "\"temperatureHigh\"",
+          "detectedBy": "\"dwell\""
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "Incoming"
+        ],
+        "parentStreams": [
+          "TemperatureHigh"
+        ]
+      },
+      "name": "TemperatureAlert",
+      "patternVersion": 5
+    },
+    "VibrationAlert": {
+      "pattern": "Procedure",
+      "description": "Turns the reading into an Alert.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.toAlert",
+        "parameters": {
+          "reading": "event",
+          "asset": "event.MonitoredAsset",
+          "condition": "\"vibrationHigh\"",
+          "detectedBy": "\"threshold\""
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "Incoming"
+        ],
+        "parentStreams": [
+          "VibrationHigh"
+        ]
+      },
+      "name": "VibrationAlert",
+      "patternVersion": 5
+    },
+    "AlertIn": {
+      "pattern": "EventStream",
+      "configuration": {
+        "inboundResource": "services",
+        "inboundResourceId": "com.vantiq.accel.ops.AlertToAction",
+        "eventTypeName": "Alert",
+        "schema": "com.vantiq.accel.ops.Alert",
+        "childStreams": [
+          "ValidAlert"
+        ],
+        "parentStreams": []
+      },
+      "name": "AlertIn",
+      "patternVersion": 5
+    },
+    "ValidAlert": {
+      "pattern": "Filter",
+      "description": "Drops malformed alerts from other systems, with a warning.",
+      "configuration": {
+        "condition": "com.vantiq.accel.ops.AlertToAction.isValidAlert(event)",
+        "childStreams": [
+          "Incoming"
+        ],
+        "parentStreams": [
+          "AlertIn"
+        ]
+      },
+      "name": "ValidAlert",
+      "patternVersion": 5
+    },
+    "Incoming": {
+      "pattern": "Merge",
+      "configuration": {
+        "childStreams": [
+          "RepeatAlert"
+        ],
+        "parentStreams": [
+          "VibrationAlert",
+          "TemperatureAlert",
+          "ValidAlert",
+          "RisingAlert"
+        ]
+      },
+      "name": "Incoming",
+      "patternVersion": 4
+    },
+    "OneIncidentPerAsset": {
+      "pattern": "EstablishCollaboration",
+      "description": "One open collaboration per asset: while it is open, later alerts for the asset are dropped here, so a repeated alarm never asks twice or opens a second ticket; the RepeatAlert task before this one has recorded them. The entity keeps the asset, condition, detector and time only, never the operator note.",
+      "configuration": {
+        "behavior": "Do not open multiple collaborations for one entity",
+        "roleName": "asset",
+        "entityId": "event.assetId",
+        "collaborationName": "\"Alert-to-Action \" + event.assetId + \" \" + event.condition",
+        "entityValue": "{assetId: event.assetId, condition: event.condition, detectedBy: event.detectedBy, observedAt: event.observedAt}",
+        "childStreams": [
+          "Collaboration"
+        ],
+        "parentStreams": [
+          "RepeatAlert"
+        ]
+      },
+      "name": "OneIncidentPerAsset",
+      "patternVersion": 11
+    },
+    "Collaboration": {
+      "pattern": "GetCollaboration",
+      "configuration": {
+        "returnBehavior": "Attach Return Value to returnProperty",
+        "returnProperty": "collaboration",
+        "childStreams": [
+          "OpenIncident"
+        ],
+        "parentStreams": [
+          "OneIncidentPerAsset"
+        ]
+      },
+      "name": "Collaboration",
+      "patternVersion": 5
+    },
+    "OpenIncident": {
+      "pattern": "Procedure",
+      "description": "Records the incident, runs the triage agent, screens the summary, binds the ticket key and asks the approver.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.openIncident",
+        "parameters": {
+          "alert": "event",
+          "collaborationId": "event.collaboration.id"
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "AfterOpen"
+        ],
+        "parentStreams": [
+          "Collaboration"
+        ]
+      },
+      "name": "OpenIncident",
+      "patternVersion": 5
+    },
+    "AfterOpen": {
+      "pattern": "Branch",
+      "description": "A failed opening closes the collaboration as failed.",
+      "configuration": {
+        "conditions": [
+          {
+            "code": "event.closeAs == \"failed\"",
+            "label": "failed",
+            "language": "VAIL"
+          }
+        ],
+        "childStreams": [
+          "RecordIncident"
+        ],
+        "failedStreams": [
+          "CloseFailed"
+        ],
+        "parentStreams": [
+          "OpenIncident"
+        ]
+      },
+      "name": "AfterOpen",
+      "patternVersion": 1
+    },
+    "RecordIncident": {
+      "pattern": "Assign",
+      "configuration": {
+        "roleType": "result",
+        "roleName": "incident",
+        "assignedValue": "{incidentId: event.incidentId}",
+        "childStreams": [
+          "AwaitDecision"
+        ],
+        "parentStreams": [
+          "AfterOpen"
+        ]
+      },
+      "name": "RecordIncident",
+      "patternVersion": 10
+    },
+    "AwaitDecision": {
+      "pattern": "Escalate",
+      "description": "Native escalation timer: escalateAfterSeconds after the request, unless a decision cancels it first. On 1.45 the escalationTime expression is evaluated against the task's internal wrapper, whose event property holds the incoming event, hence event.event.",
+      "configuration": {
+        "escalationTime": "event.event.escalateAfterMs",
+        "outboundBehavior": "Attach results to outboundProperty",
+        "outboundProperty": "escalation",
+        "escalateStreams": [
+          "Escalation"
+        ],
+        "parentStreams": [
+          "RecordIncident"
+        ]
+      },
+      "name": "AwaitDecision",
+      "patternVersion": 4
+    },
+    "Escalation": {
+      "pattern": "Procedure",
+      "description": "Cancels the overdue approval and asks the escalation approver, or closes the incident as expired.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.escalateIncident",
+        "parameters": {
+          "incidentId": "event.incidentId"
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "AfterEscalation"
+        ],
+        "parentStreams": [
+          "AwaitDecision:escalate"
+        ]
+      },
+      "name": "Escalation",
+      "patternVersion": 5
+    },
+    "AfterEscalation": {
+      "pattern": "Branch",
+      "description": "Closes the collaboration when escalation ended the incident.",
+      "configuration": {
+        "conditions": [
+          {
+            "code": "event.closeAs == \"failed\"",
+            "label": "failed",
+            "language": "VAIL"
+          },
+          {
+            "code": "event.closeAs == \"completed\"",
+            "label": "completed",
+            "language": "VAIL"
+          }
+        ],
+        "childStreams": [],
+        "failedStreams": [
+          "CloseFailed"
+        ],
+        "completedStreams": [
+          "CloseCompleted"
+        ],
+        "parentStreams": [
+          "Escalation"
+        ]
+      },
+      "name": "AfterEscalation",
+      "patternVersion": 1
+    },
+    "DecisionIn": {
+      "pattern": "EventStream",
+      "configuration": {
+        "inboundResource": "services",
+        "inboundResourceId": "com.vantiq.accel.ops.AlertToAction",
+        "eventTypeName": "ApprovalOutcome",
+        "schema": "com.vantiq.accel.ops.Decision",
+        "childStreams": [
+          "DecisionCollaboration"
+        ],
+        "parentStreams": []
+      },
+      "name": "DecisionIn",
+      "patternVersion": 5
+    },
+    "DecisionCollaboration": {
+      "pattern": "EstablishCollaboration",
+      "configuration": {
+        "behavior": "Establish existing collaboration",
+        "collaborationId": "event.collaborationId",
+        "childStreams": [
+          "ApplyDecision"
+        ],
+        "parentStreams": [
+          "DecisionIn"
+        ]
+      },
+      "name": "DecisionCollaboration",
+      "patternVersion": 11
+    },
+    "ApplyDecision": {
+      "pattern": "Procedure",
+      "description": "Applies the approver's decision: raises the ticket on approval, closes the incident otherwise.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.applyDecision",
+        "parameters": {
+          "decision": "event"
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "AfterDecision"
+        ],
+        "parentStreams": [
+          "DecisionCollaboration"
+        ]
+      },
+      "name": "ApplyDecision",
+      "patternVersion": 5
+    },
+    "AfterDecision": {
+      "pattern": "Branch",
+      "description": "Closes the collaboration, or records the ticket and stops the escalation timer.",
+      "configuration": {
+        "conditions": [
+          {
+            "code": "event.closeAs == \"failed\"",
+            "label": "failed",
+            "language": "VAIL"
+          },
+          {
+            "code": "event.closeAs == \"completed\"",
+            "label": "completed",
+            "language": "VAIL"
+          },
+          {
+            "code": "event.outcome == \"ticketRaised\"",
+            "label": "ticketRaised",
+            "language": "VAIL"
+          },
+          {
+            "code": "event.outcome == \"ticketFailed\"",
+            "label": "ticketFailed",
+            "language": "VAIL"
+          }
+        ],
+        "childStreams": [],
+        "failedStreams": [
+          "CloseFailed"
+        ],
+        "completedStreams": [
+          "CloseCompleted"
+        ],
+        "ticketRaisedStreams": [
+          "StopEscalation",
+          "RecordTicket"
+        ],
+        "ticketFailedStreams": [
+          "StopEscalation"
+        ],
+        "parentStreams": [
+          "ApplyDecision"
+        ]
+      },
+      "name": "AfterDecision",
+      "patternVersion": 1
+    },
+    "StopEscalation": {
+      "pattern": "EscalateState",
+      "configuration": {
+        "escalateTask": "AwaitDecision",
+        "state": "cancelled",
+        "parentStreams": [
+          "AfterDecision:ticketFailed",
+          "AfterDecision:ticketRaised"
+        ]
+      },
+      "name": "StopEscalation",
+      "patternVersion": 4,
+      "description": "Marks the Escalate task's state cancelled. On 1.45 this doesn't remove its scheduled trigger, so applyDecision and closeIncident call stopTimer as well (NOTES, A14)."
+    },
+    "RecordTicket": {
+      "pattern": "Assign",
+      "description": "Writes the ticket number and link into the collaboration.",
+      "configuration": {
+        "roleType": "result",
+        "roleName": "ticket",
+        "assignedValue": "{key: event.ticket.key, number: event.ticket.number, url: event.ticket.url, target: event.ticket.target}",
+        "parentStreams": [
+          "AfterDecision:ticketRaised"
+        ]
+      },
+      "name": "RecordTicket",
+      "patternVersion": 10
+    },
+    "TicketIn": {
+      "pattern": "EventStream",
+      "configuration": {
+        "inboundResource": "services",
+        "inboundResourceId": "com.vantiq.accel.ops.AlertToAction",
+        "eventTypeName": "TicketUpdate",
+        "schema": "com.vantiq.accel.ops.TicketUpdate",
+        "childStreams": [
+          "TicketCollaboration"
+        ],
+        "parentStreams": []
+      },
+      "name": "TicketIn",
+      "patternVersion": 5
+    },
+    "TicketCollaboration": {
+      "pattern": "EstablishCollaboration",
+      "configuration": {
+        "behavior": "Establish existing collaboration",
+        "collaborationId": "event.collaborationId",
+        "childStreams": [
+          "RecordTicketChange"
+        ],
+        "parentStreams": [
+          "TicketIn"
+        ]
+      },
+      "name": "TicketCollaboration",
+      "patternVersion": 11
+    },
+    "RecordTicketChange": {
+      "pattern": "Procedure",
+      "description": "Records the ticket's new status; a resolved or closed ticket closes the incident.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.recordTicketChange",
+        "parameters": {
+          "change": "event"
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "TicketClosed"
+        ],
+        "parentStreams": [
+          "TicketCollaboration"
+        ]
+      },
+      "name": "RecordTicketChange",
+      "patternVersion": 5
+    },
+    "TicketClosed": {
+      "pattern": "Filter",
+      "configuration": {
+        "condition": "event.closeAs == \"completed\"",
+        "childStreams": [
+          "CloseCompleted"
+        ],
+        "parentStreams": [
+          "RecordTicketChange"
+        ]
+      },
+      "name": "TicketClosed",
+      "patternVersion": 5
+    },
+    "CloseCompleted": {
+      "pattern": "CloseCollaboration",
+      "configuration": {
+        "status": "completed",
+        "parentStreams": [
+          "AfterEscalation:completed",
+          "AfterDecision:completed",
+          "TicketClosed"
+        ]
+      },
+      "name": "CloseCompleted",
+      "patternVersion": 2
+    },
+    "CloseFailed": {
+      "pattern": "CloseCollaboration",
+      "configuration": {
+        "status": "failed",
+        "parentStreams": [
+          "AfterEscalation:failed",
+          "AfterOpen:failed",
+          "AfterDecision:failed"
+        ]
+      },
+      "name": "CloseFailed",
+      "patternVersion": 2
+    },
+    "RepeatAlert": {
+      "pattern": "Procedure",
+      "description": "Records an alarm that joins an open incident and tells the people working on it when it is new or past a stop limit, because the next task drops it without a trace. First it closes an open incident whose ticket the ITSM asset already records as resolved or closed, so the alarm opens a new one.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.noteRepeatAlert",
+        "parameters": {
+          "alert": "event"
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "OneIncidentPerAsset"
+        ],
+        "parentStreams": [
+          "Incoming"
+        ]
+      },
+      "name": "RepeatAlert",
+      "patternVersion": 5
+    },
+    "TrackRise": {
+      "pattern": "AccumulateState",
+      "description": "Tracks each asset's temperature rise over its temperatureRiseMinutes, for assets with a temperatureRiseStop.",
+      "configuration": {
+        "procedure": {
+          "vailScript": "// Keeps one temperature sample every 20 seconds per asset, only for assets with a rise limit, so the state\n// stays small. The rise is the current temperature above the lowest one in the period.\nif (state == null) {\n    state = {samples: [], temperatureRise: null}\n}\nvar asset = event.MonitoredAsset\nif (asset != null && asset.temperatureRiseStop != null && event.temperature != null) {\n    var minutes = 10\n    if (asset.temperatureRiseMinutes != null) {\n        minutes = asset.temperatureRiseMinutes\n    }\n    var at = now()\n    var kept = []\n    var lowest = event.temperature\n    for (sample in state.samples) {\n        if (sample.at.plusMillis(minutes * 60000) >= at) {\n            kept.push(sample)\n            if (sample.value < lowest) {\n                lowest = sample.value\n            }\n        }\n    }\n    if (kept.size() == 0 || kept[kept.size() - 1].at.plusMillis(20000) <= at) {\n        kept.push({at: at, value: event.temperature})\n    }\n    state.samples = kept\n    state.temperatureRise = event.temperature - lowest\n}"
+        },
+        "outboundProperty": "recent",
+        "childStreams": [
+          "TemperatureHigh",
+          "VibrationHigh",
+          "TemperatureRising"
+        ],
+        "parentStreams": [
+          "WithLimits"
+        ]
+      },
+      "name": "TrackRise"
+    },
+    "TemperatureRising": {
+      "pattern": "Threshold",
+      "description": "The temperature rise crossing above the asset's temperatureRiseStop, even under the alarm limit.",
+      "configuration": {
+        "condition": "event.MonitoredAsset != null && event.MonitoredAsset.temperatureRiseStop != null && event.recent != null && event.recent.temperatureRise != null && event.recent.temperatureRise > event.MonitoredAsset.temperatureRiseStop",
+        "direction": "true",
+        "childStreams": [
+          "RisingAlert"
+        ],
+        "parentStreams": [
+          "TrackRise"
+        ]
+      },
+      "name": "TemperatureRising",
+      "patternVersion": 6
+    },
+    "RisingAlert": {
+      "pattern": "Procedure",
+      "description": "Turns the reading into an Alert.",
+      "configuration": {
+        "procedure": "com.vantiq.accel.ops.AlertToAction.toAlert",
+        "parameters": {
+          "reading": "event",
+          "asset": "event.MonitoredAsset",
+          "condition": "\"temperatureRising\"",
+          "detectedBy": "\"threshold\""
+        },
+        "returnBehavior": "Use Return Value as Outbound event",
+        "childStreams": [
+          "Incoming"
+        ],
+        "parentStreams": [
+          "TemperatureRising"
+        ]
+      },
+      "name": "RisingAlert",
+      "patternVersion": 5
+    }
+  },
+  "disableBadging": false,
+  "isComponent": false,
+  "ars_properties": {
+    "isHidden": false
+  },
+  "ars_relationships": []
+}

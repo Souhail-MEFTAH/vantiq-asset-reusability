@@ -1,0 +1,83 @@
+// Decides in code whether an alert meets a stop criterion, so these cases don't depend on the model
+// noticing. It uses the StopCriteria row for the alert's assetClass and any stop limits on the alert:
+// a reading past its stop limit; a temperature rise the operator's note states in numbers, past the
+// class's limit; or an observation in the note that the class lists, such as a spray or a grinding noise.
+// A clause that denies or doubts the observation doesn't count: no smoke, a noise fixed last week, watch
+// for sparks, is it knocking? Nor does one in the past tense when the note also says a repair was done.
+// Saying it goes on ("hasn't stopped", "not going away") isn't a denial. Patterns ignore case.
+// Only names from the row and reading names reach the result, never the note's text. What it can't catch
+// still rests on the model: wording the row doesn't list, a class with no row. Pass useNote false for a
+// note flagged as an injection, so a note can't talk its way to a stop. Has no side effects. Returns
+// {limits, overLimit, facts, stopCrossed, reasons, sensorDoubt}: the alert's limits with the class's stop
+// limits added, whether a limit is passed, each reading's place against its limits, the names and plain
+// reasons of the criteria met, and whether the note casts doubt on the instrument rather than the equipment
+// (TriageAgent.sensorDoubt).
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.stopCheck(
+    subject Object REQUIRED DESCRIPTION "TriageAgent.checkFields' subject: assetClass, condition, readings and limits.",
+    noteText String DESCRIPTION "The alert's statusText as received. It is only read here.",
+    useNote Boolean REQUIRED DESCRIPTION "Whether the note may count."
+): Object
+
+var criteria = null
+if (subject.assetClass != null) {
+    var wantedClass = subject.assetClass
+    criteria = SELECT ONE FROM com.vantiq.accel.ops.StopCriteria WHERE assetClass == wantedClass
+}
+var limits = {}
+if (subject.limits != null) {
+    for (entry in subject.limits) {
+        limits[entry.key] = entry.value
+    }
+}
+if (criteria != null && criteria.limits != null) {
+    for (entry in criteria.limits) {
+        if (limits[entry.key + "Stop"] == null) {
+            limits[entry.key + "Stop"] = entry.value
+        }
+    }
+}
+var state = TriageAgent.limitState(subject.readings, limits)
+var stopCrossed = []
+var reasons = []
+for (name in state.stopCrossed) {
+    stopCrossed.push(name)
+    reasons.push(name + " is past its stop limit")
+}
+if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
+    var denied = "\\b(no|not|never|none|nothing|without|isn't|wasn't|aren't|weren't|hasn't|haven't|doesn't|didn't|if|should|would|in case|watch|watching|look for|looking for|listen for|listening for|check for|checking for|monitor|last (week|month|night|shift|year)|yesterday|previously|earlier|used to|ago|fixed|replaced|repaired|resolved|cleared|gone|stopped)\\b"
+    // Phrases that say an observation goes on would otherwise read as denials ("hasn't", "stopped").
+    var persists = "\\b(hasn't|has not|haven't|have not|didn't|did not|doesn't|does not|won't|will not|isn't|is not|never|not)\\s+(stopped|stopping|stop|gone away|going away|go away|let up|letting up|eased off|eased|settled|died down|quit|ended|cleared up|gone)\\b"
+    var note = noteText.toLowerCase().replace(regExp(persists), " ")
+    var repaired = note.matches("(?s).*\\b(changed out|replaced|fixed|repaired|resolved|sorted|dry since|fine since|ok since|good since|back on|back in service|restarted)\\b.*")
+    // A decimal point isn't the end of a clause; a comma is, so "no smoke, sparks at the coupling" counts.
+    var clauses = note.split("(?<=[.;!?,])\\s+|\\n")
+    if (criteria.observations != null) {
+        for (seen in criteria.observations) {
+            var found = false
+            for (clause in clauses) {
+                var current = clause.trim()
+                if (!found && !current.endsWith("?") && current.matches("(?is).*(" + seen.pattern + ").*") && !current.matches("(?s).*" + denied + ".*") && !(repaired && current.matches("(?s).*\\b(was|were|had)\\b.*"))) {
+                    if (seen.unless == null || !current.matches("(?is).*(" + seen.unless + ").*")) {
+                        found = true
+                    }
+                }
+            }
+            if (found) {
+                stopCrossed.push(seen.name)
+                reasons.push("the operator's note reports " + seen.name)
+            }
+        }
+    }
+    if (criteria.rises != null && criteria.rises.temperature != null) {
+        var rate = TriageAgent.riseInNote(note, subject.condition, denied)
+        if (rate != null && rate.amount * criteria.rises.temperature.minutes / rate.minutes > criteria.rises.temperature.amount) {
+            stopCrossed.push("temperature rise")
+            reasons.push("the operator's note reports a temperature rise past the manual's limit")
+        }
+    }
+}
+var doubt = useNote && TriageAgent.sensorDoubt(noteText)
+var result = {limits: limits, overLimit: state.overLimit, facts: state.facts, stopCrossed: stopCrossed, reasons: reasons, sensorDoubt: doubt}
+return result

@@ -1,0 +1,56 @@
+// Scores how close a text is in meaning to a reference text: the cosine similarity of their
+// embeddings (com.vantiq.accel.ai.Embedding through the References index), from 0 to 1. Correct
+// paraphrases scored 0.78 to 0.98 with text-embedding-3-small and unrelated texts below 0.35, but an
+// answer that reused the reference's words with a wrong number scored 0.90, so use judge or contains
+// for facts. expected: reference (String). A reference that is not embedded yet is added and the check
+// fails with a note to run it again; loadDataset embeds dataset references in advance. Costs one
+// embedding call per check.
+package com.vantiq.accel.eval
+import type ArsSemanticIndexEntry
+
+PRIVATE STATELESS PROCEDURE Evaluators.similarityScore(text String DESCRIPTION "The text to score.", expected Object DESCRIPTION "{reference}."): Object
+
+var cfg = Evaluators.settings()
+var score = 0.0
+var reason = ""
+var detail = {}
+var embeddings = 0
+if (expected.reference == null) {
+    reason = "No reference given: set expected.reference."
+} else {
+    var reference = "" + expected.reference
+    var key = Evaluators.refKey(reference)
+    detail.refKey = key
+    var row = SELECT ONE id, status FROM ArsSemanticIndexEntry WHERE indexName == cfg.referenceIndex AND id == key
+    if (row == null || row.status == "failed") {
+        var ref = Evaluators.addReference(reference)
+        embeddings = embeddings + 1
+        detail.referenceStatus = ref.status
+        reason = "The reference was not embedded yet; it is loading now. Run the test again in a few seconds, or load references in advance with loadDataset."
+    } else if (row.status != "loaded") {
+        detail.referenceStatus = row.status
+        reason = "The reference is still loading (" + row.status + "). Run the test again in a few seconds."
+    } else if (text.trim().length() == 0) {
+        reason = "The answer is empty."
+    } else {
+        var query = text
+        if (query.length() > cfg.maxTextChars) {
+            query = query.substring(0, cfg.maxTextChars)
+        }
+        var hits = io.vantiq.ai.SemanticSearch.similaritySearch(cfg.referenceIndex, query, 0.0, {refKey: key}, 1)
+        embeddings = embeddings + 1
+        if (hits != null && hits.size() > 0) {
+            score = Math.round(hits[0].score * 10000) / 10000.0
+        }
+        if (score < 0) {
+            score = 0.0
+        }
+        if (score > 1) {
+            score = 1.0
+        }
+        reason = "Cosine similarity to the reference is " + score + "."
+    }
+}
+detail.embeddingCalls = embeddings
+var result = {score: score, reason: reason, detail: detail, embeddings: embeddings}
+return result

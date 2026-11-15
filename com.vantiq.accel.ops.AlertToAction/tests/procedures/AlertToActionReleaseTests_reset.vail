@@ -1,0 +1,46 @@
+// Release-suite setup (test material, not shipped): withdraws any open incident of the release-test
+// assets (RT-...), so each scenario starts with no collaboration for its asset, and writes their
+// MonitoredAsset rows. RT-ITSM-DOWN carries the ITSM mock's [mock:itsm-fail-transient] marker in its name,
+// which reaches the ticket title through the screened headline; RT-HUB-DOWN carries the hub's
+// [mock:fail-permanent] marker, which reaches the approval request. RT-PII has an email address and a
+// phone number in its name, which reach the outbound headline and must be redacted there. RT-REPEAT and
+// RT-VIBRATION have a vibration stop limit their tests' readings pass. RT-STOPLIMIT has no stop limit of
+// its own, so the class's applies. The demo pump's stop criteria are written for the class each time, so a
+// scenario doesn't depend on an earlier startDemo.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.reset(): Object
+
+var assets = [
+    {assetId: "RT-HAPPY", name: "Release test pump A"},
+    {assetId: "RT-REJECT", name: "Release test pump B"},
+    {assetId: "RT-ESCALATE", name: "Release test pump C"},
+    {assetId: "RT-REPEAT", name: "Release test pump D", vibrationStop: 5.0},
+    {assetId: "RT-PII", name: "Release test pump E, owner jane.roe@example.com +1 415 555 0199"},
+    {assetId: "RT-INJECT", name: "Release test pump F"},
+    {assetId: "RT-ITSM-DOWN", name: "Release test pump G [mock:itsm-fail-transient]"},
+    {assetId: "RT-HUB-DOWN", name: "Release test pump H [mock:fail-permanent]"},
+    {assetId: "RT-OFFLINE", name: "Release test pump I"},
+    {assetId: "RT-VIBRATION", name: "Release test pump J", vibrationStop: 5.0},
+    {assetId: "RT-INVALID", name: "Release test pump K"},
+    {assetId: "RT-ESCALATE2", name: "Release test pump L"},
+    {assetId: "RT-ESCALATE3", name: "Release test pump M"},
+    {assetId: "RT-RISING", name: "Release test pump N", temperatureRiseStop: 5.0},
+    {assetId: "RT-LABEL", name: "Release test pump O"},
+    {assetId: "RT-RESOLVED", name: "Release test pump P"},
+    {assetId: "RT-STOPLIMIT", name: "Release test pump Q"},
+    {assetId: "RT-RACE", name: "Release test pump R"}
+]
+var criteria = com.vantiq.accel.ops.AlertToAction.demoStopCriteria()
+com.vantiq.accel.ops.AlertToAction.addStopCriteria(criteria.assetClass, criteria.limits, criteria.rises, criteria.observations, criteria.source)
+var withdrawn = []
+for (asset in assets) {
+    UPSERT com.vantiq.accel.ops.MonitoredAsset(assetId: asset.assetId, name: asset.name, assetClass: "centrifugal-pump", temperatureMax: 80.0, vibrationMax: 4.5, vibrationStop: asset.vibrationStop, temperatureRiseStop: asset.temperatureRiseStop, dwellSeconds: 5)
+    var openOne = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset.assetId AND status != "closed" AND status != "rejected" AND status != "expired" AND status != "failed" AND status != "withdrawn"
+    if (openOne.size() > 0) {
+        com.vantiq.accel.ops.AlertToAction.closeIncident(openOne[0].incidentId, "release suite reset")
+        withdrawn.push(openOne[0].incidentId)
+    }
+}
+var result = {assets: assets.size(), withdrawn: withdrawn}
+return result

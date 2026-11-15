@@ -1,0 +1,9 @@
+// Test material. The configuration's targetRef, as healthCheck reports it, so inserted claims and
+// tickets can belong to the configuration, or deliberately not.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.targetRef(): String
+
+var health = com.vantiq.accel.itsm.Tickets.healthCheck()
+var ref = health.adapter.targetRef
+return ref

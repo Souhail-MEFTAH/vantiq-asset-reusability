@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.ai.Foundation",
+  "title": "Accelerator LLM bindings",
+  "formerTitle": "AI Foundation",
+  "version": "0.1.2",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "0 Harden",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "The two named LLMs (generative and embedding) every AI asset references, with the API key Secret chosen at install and a healthCheck. A prerequisite rather than an accelerator.",
+  "dependsOn": [],
+  "callsModels": true,
+  "agentic": false,
+  "evaluationExempt": "Model bindings with no prompt of their own; healthCheck is the check (standards section 15).",
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/ai/Foundation/README.md",
+  "notes": "NOTES.md",
+  "assistantContext": "AGENTS.md",
+  "verifications": [
+    {
+      "version": "0.1.2",
+      "build": "1.45.0-SNAPSHOT 11bf5b9",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-15",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.2: docs-only; plain reinstall with its configuration (catalog revision 3); healthCheck healthy; configuration by name unchanged (openAIKeySecret OpenAIKey); all 58 GenAI flow imports in Test2 unchanged; dependents' health checks run; AGENTS.md check passed"
+    },
+    {
+      "version": "0.1.1",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.1: reinstalled with its configuration, healthCheck healthy"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "Coordinator healthCheck sweep of all installed assets, 2026-10-26"
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-19",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "docs/FINDINGS-1.45.md (F1 to F21), release 0.1.0"
+    }
+  ]
+}

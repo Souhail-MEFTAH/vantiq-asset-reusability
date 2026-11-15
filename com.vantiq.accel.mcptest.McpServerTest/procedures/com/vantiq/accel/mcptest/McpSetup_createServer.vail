@@ -1,0 +1,34 @@
+// Creates or updates the com.vantiq.accel.mcptest.TestServer MCP server in the current namespace
+// and returns its definition. Safe to run more than once. 1.45.0-SNAPSHOT can't install an
+// assembly that contains a system.mcpservers resource, so the definition ships as code.
+package com.vantiq.accel.mcptest
+
+STATELESS PROCEDURE McpSetup.createServer(): Object
+
+var serverName = "com.vantiq.accel.mcptest.TestServer"
+var serverDef = {
+    name: serverName,
+    serverName: "Vantiq Accelerator MCP Test",
+    version: "0.0.2",
+    instructions: "/documents/com/vantiq/accel/mcptest/instructions.md",
+    tools: [{tool: "/services/com.vantiq.accel.mcptest.EchoTools"}],
+    resources: [{
+        name: "guide",
+        title: "MCP Test Guide",
+        description: "Background on how Vantiq-hosted MCP servers map services, documents and prompt templates to MCP tools, resources and prompts.",
+        resource: "/documents/com/vantiq/accel/mcptest/guide.md"
+    }],
+    prompts: [{
+        name: "summarize",
+        description: "Summarizes what this test server offers for a given topic, within a word limit.",
+        prompt: "/documents/com.vantiq.accel.mcptest.summarize-prompt.md",
+        arguments: [
+            {name: "topic", description: "The area the reader cares about, for example 'field service'.", required: true},
+            {name: "maxWords", description: "Maximum length of the summary in words.", required: false}
+        ]
+    }]
+}
+
+UPSERT system.mcpservers(serverDef)
+var result = SELECT ONE FROM system.mcpservers WHERE name == serverName
+return result

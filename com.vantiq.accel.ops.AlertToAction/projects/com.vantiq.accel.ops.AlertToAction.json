@@ -1,0 +1,471 @@
+{
+ "name": "com.vantiq.accel.ops.AlertToAction",
+ "type": "dev",
+ "isAssembly": true,
+ "options": {
+  "description": "**Alert-to-Action**: an equipment alert becomes an approved ITSM ticket, on Vantiq's own patterns. It supersedes the PumpAITroubleshooting sample: native Dwell and Threshold detection on `Telemetry` (or an `Alert` from another system) opens one collaboration per asset; the native agent `TriageAgent` proposes a diagnosis from the equipment manuals with AI Foundation's model; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM ticket actions raise the ticket, whose closure closes the incident. Set `approver` (and optionally `escalationApprover`, `technicians`) at install, or `demoMode: true` for an offline demo with `startDemo()`. Depends on AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions. `healthCheck()` reports what is missing. See `com/vantiq/accel/ops/AlertToAction/README.md`. Version 0.2.0.",
+  "layoutStyle": "flex"
+ },
+ "ars_properties": {
+  "importedProject": true,
+  "accelVersion": "0.2.0",
+  "tags": "#accelerator\n#solution-accelerator\n#alert-to-action\n#field-kit\n#agents\n#approvals\n#itsm\n#collaboration"
+ },
+ "resources": [
+  {
+   "resourceReference": "/services/com.vantiq.accel.ops.AlertToAction"
+  },
+  {
+   "resourceReference": "/services/com.vantiq.accel.ops.TriageAgent"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.addManual"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.addStopCriteria"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.applyDecision"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIfTicketDone"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIncident"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.compose"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.demoCloseTicket"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.demoDecide"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.demoStopCriteria"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.escalateIncident"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.findIncident"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.getIncident"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.headline"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.healthCheck"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.isValidAlert"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.latestOpen"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.listIncidents"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.noteRepeatAlert"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.notifyRepeat"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.notifyTechnicians"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.offlineProblems"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.openIncident"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.raiseTicket"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.recordTicketChange"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.releaseOrphans"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.requestDecision"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.retryTicket"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.screenSummary"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.settings"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.startDemo"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.stopTimer"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.ticketDone"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.toAlert"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.trustedLimits"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.update"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.view"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.writeAudit"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.buildPrompt"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.checkFields"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.checkResult"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.dataBlock"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.errorSummary"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.findPassages"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.finishTriage"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.flagging"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.knownLabels"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.limitState"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.noteFlags"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.riseInNote"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.screenLabels"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.screenNote"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.sensorDoubt"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.settings"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.stopCheck"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.stopRule"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.triageAlert"
+  },
+  {
+   "resourceReference": "/system.genaiflows/com.vantiq.accel.ops.TriageAgent:triageFlow"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Reading"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Alert"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.MonitoredAsset"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.StopCriteria"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Incident"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.TriageResult"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Decision"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.TicketUpdate"
+  },
+  {
+   "resourceReference": "/collaborationtypes/com.vantiq.accel.ops.AlertToAction.IncidentLoop"
+  },
+  {
+   "resourceReference": "/rules/com.vantiq.accel.ops.AlertToAction.ApprovalDecided"
+  },
+  {
+   "resourceReference": "/rules/com.vantiq.accel.ops.AlertToAction.TicketChanged"
+  },
+  {
+   "resourceReference": "/rules/com.vantiq.accel.ops.AlertToAction.SimulatedReading"
+  },
+  {
+   "resourceReference": "/topics/com.vantiq.accel.ops.AlertToAction/simulatedReadings"
+  },
+  {
+   "resourceReference": "/eventgenerators/com.vantiq.accel.ops.PumpSimulation"
+  },
+  {
+   "resourceReference": "/semanticindexes/com.vantiq.accel.ops.EquipmentManuals"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/README.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/AGENTS.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md"
+  }
+ ],
+ "visibleResources": [
+  {
+   "resourceReference": "/services/com.vantiq.accel.ops.AlertToAction",
+   "description": "Interface: healthCheck, getIncident, listIncidents, closeIncident, retryTicket, addManual, addStopCriteria, demoStopCriteria, compose, and in demo mode startDemo, demoDecide and demoCloseTicket. Events: Telemetry and Alert (inbound), IncidentChanged (outbound)."
+  },
+  {
+   "resourceReference": "/services/com.vantiq.accel.ops.TriageAgent",
+   "description": "Native agent with one skill, triageAlert: a diagnosis, a recommended action and a severity for an equipment alert, from the equipment manuals. It proposes only."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.MonitoredAsset",
+   "description": "The asset model: one row per monitored asset with its limits, dwell time, equipment class, and optional approver, technicians and assignment group."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.StopCriteria",
+   "description": "One row per equipment class: what its manual says means stop at once, in a form the code can check. Set it with addStopCriteria."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Incident",
+   "description": "One record per incident: triage, screening decisions, the summary sent, the approval, the ticket and the history. Expires after 90 days."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Reading",
+   "description": "The Telemetry event's schema."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Alert",
+   "description": "The Alert event's schema."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/README.md",
+   "description": "What Alert-to-Action adds to Vantiq's own patterns, how to install and configure it, privileges and data, Responsible AI, evaluation and limits."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md",
+   "description": "Field kit: setup in minutes, the demo script with its talk track, customization points and troubleshooting."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/AGENTS.md",
+   "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+  }
+ ],
+ "configurationProperties": {
+  "demoMode": {
+   "type": "Boolean",
+   "required": false,
+   "default": false,
+   "description": "Runs the whole loop offline for demos: startDemo plays simulated pump readings, demoDecide and demoCloseTicket stand in for the example.com approver and the technician, approvals go by email to approver@example.com and escalate to supervisor@example.com after 120 seconds. It refuses to send anything unless Reliable outbound delivery is in testMode and the ITSM asset uses its mock target, or ServiceNow or Jira in testMode."
+  },
+  "approvalChannel": {
+   "type": "String",
+   "required": false,
+   "default": "email",
+   "description": "Where approvals are asked: email, teams or slack (Reliable outbound delivery's approval channels)."
+  },
+  "approver": {
+   "type": "String",
+   "required": false,
+   "default": "",
+   "description": "Who approves tickets: an email address, or a Teams or Slack user id for those channels. MonitoredAsset.approver overrides it per asset. Required outside demo mode."
+  },
+  "approvalTarget": {
+   "type": "String",
+   "required": false,
+   "default": "",
+   "description": "For teams and slack: the channel or conversation the bot posts approval requests in."
+  },
+  "escalationApprover": {
+   "type": "String",
+   "required": false,
+   "default": "",
+   "description": "Who is asked when the approver gives no decision within escalateAfterSeconds. Empty: the incident closes as expired instead."
+  },
+  "escalateAfterSeconds": {
+   "type": "Integer",
+   "required": false,
+   "default": 900,
+   "description": "Seconds to wait for the approver before escalating, 60 to 86400. Demo mode uses 120."
+  },
+  "technicianChannel": {
+   "type": "String",
+   "required": false,
+   "default": "email",
+   "description": "How technicians hear about a raised ticket: email, teams, slack, sms, chatbot or push."
+  },
+  "technicians": {
+   "type": "String",
+   "required": false,
+   "default": [],
+   "description": "Who hears about a raised ticket, in the channel's format. MonitoredAsset.technicians overrides it per asset.",
+   "multi": true
+  },
+  "assignmentGroup": {
+   "type": "String",
+   "required": false,
+   "default": "",
+   "description": "The ITSM assignment group for tickets. MonitoredAsset.assignmentGroup overrides it per asset."
+  },
+  "auditRecords": {
+   "type": "String",
+   "required": false,
+   "default": "tagged",
+   "description": "Native audit records for triage, approval, escalation, ticket and demo decisions: tagged (default) or all write them, each tagged with its incident id; off writes none except the records of simulated demo actions, which are always written."
+  },
+  "acceptUnknownAssets": {
+   "type": "Boolean",
+   "required": false,
+   "default": false,
+   "description": "Whether Alert events for assets that have no MonitoredAsset row open incidents. Off by default, so the asset model bounds how many incidents, model calls and approval requests another system can cause."
+  },
+  "minSimilarity": {
+   "type": "Real",
+   "required": false,
+   "default": 0.3,
+   "description": "The lowest similarity a manual passage needs to reach the triage model, 0 to 0.95. About 0.3 suits text-embedding-3-small."
+  }
+ },
+ "configurationMappings": {
+  "demoMode": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "demoMode"
+   }
+  ],
+  "approvalChannel": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "approvalChannel"
+   }
+  ],
+  "approver": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "approver"
+   }
+  ],
+  "approvalTarget": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "approvalTarget"
+   }
+  ],
+  "escalationApprover": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "escalationApprover"
+   }
+  ],
+  "escalateAfterSeconds": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "escalateAfterSeconds"
+   }
+  ],
+  "technicianChannel": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "technicianChannel"
+   }
+  ],
+  "technicians": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "technicians"
+   }
+  ],
+  "assignmentGroup": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "assignmentGroup"
+   }
+  ],
+  "auditRecords": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "auditRecords"
+   }
+  ],
+  "acceptUnknownAssets": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "acceptUnknownAssets"
+   }
+  ],
+  "minSimilarity": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.TriageAgent.settings",
+    "property": "minSimilarity"
+   }
+  ]
+ },
+ "dependentAssemblies": [
+  {
+   "name": "com.vantiq.accel.ai.Foundation",
+   "catalog": "AssetReusability_Catalog"
+  },
+  {
+   "name": "com.vantiq.accel.guardrails.Guardrails",
+   "catalog": "AssetReusability_Catalog"
+  },
+  {
+   "name": "com.vantiq.accel.notify.Hub",
+   "catalog": "AssetReusability_Catalog"
+  },
+  {
+   "name": "com.vantiq.accel.itsm.TicketActions",
+   "catalog": "AssetReusability_Catalog"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+// Retries a hub delivery when the retry event scheduled for it fires. The event carries
+// the deliveryId. Deliveries that are no longer waiting for a retry are left alone.
+package com.vantiq.accel.notify.Hub
+
+RULE RetryDue
+WHEN EVENT OCCURS ON "/topics/retry" AS retryEvent
+
+var dueId = retryEvent.value.deliveryId
+if (dueId != null) {
+    com.vantiq.accel.notify.Hub.processRetry(dueId, false)
+}

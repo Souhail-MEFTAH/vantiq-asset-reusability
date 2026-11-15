@@ -1,0 +1,13 @@
+// Phrase check, usable as a native test validation procedure: the value as text must contain every
+// phrase in expected.contains and none in expected.excludes, ignoring case unless caseSensitive is
+// true. The score is the share of conditions met, and the default threshold is 1.0. Records the score
+// during a test run and publishes CaseRejected on a fail. No LLM call.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.contains(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: contains, excludes, caseSensitive, field, threshold, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("contains", event, expected)
+return passed

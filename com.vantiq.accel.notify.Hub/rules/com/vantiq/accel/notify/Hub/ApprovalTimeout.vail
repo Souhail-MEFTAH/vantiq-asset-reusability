@@ -1,0 +1,11 @@
+// Expires an approval when the timeout event scheduled by requestApproval fires. The topic is package
+// qualified: /com.vantiq.accel.notify.Hub/approvalTimeout.
+package com.vantiq.accel.notify.Hub
+
+RULE ApprovalTimeout
+WHEN EVENT OCCURS ON "/topics/approvalTimeout" AS timeoutEvent
+
+var dueId = timeoutEvent.value.approvalId
+if (dueId != null) {
+    com.vantiq.accel.notify.Hub.expireApproval(dueId)
+}

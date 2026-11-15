@@ -1,0 +1,27 @@
+// Lists intake records waiting for review (status needsReview), oldest first, so a reviewer works through
+// them in arrival order. Each record has the extracted data, the review reasons, missing fields,
+// validation errors and confidence. Approve or reject each one by its recordId.
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.listPending(
+    limit Integer DEFAULT 50 DESCRIPTION "Most records to return, 1 to 500. Defaults to 50.",
+    schemaName String DESCRIPTION "Only records extracted with this schema: a Type name, a JSON schema title, or inline."
+): Object Array
+
+var max = 50
+if (limit != null) {
+    max = Math.min(Math.max(limit, 1), 500)
+}
+var qual = {status: "needsReview"}
+if (schemaName != null) {
+    if (schemaName.trim().length() > 0) {
+        qual.schemaName = schemaName.trim()
+    }
+}
+var rows = SELECT * FROM com.vantiq.accel.intake.IntakeRecord WITH LIMIT = max WHERE qual ORDER BY createdAt ASC
+var records = []
+for (row in rows) {
+    var view = DocumentIntake.recordView(row, false)
+    records.push(view)
+}
+return records

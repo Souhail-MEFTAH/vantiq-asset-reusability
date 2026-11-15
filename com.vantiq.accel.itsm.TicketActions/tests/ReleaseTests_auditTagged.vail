@@ -1,0 +1,32 @@
+// Release test: with auditRecords tagged, a raise whose context carries a contextId writes one native
+// audit record (op itsm.raise) with the decision, the ids and the approval, and never the title; a
+// refused raise is audited as denied with its error code.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.auditTagged(): Object
+
+var failures = []
+var contextId = "rt-ctx-" + uuid()
+var key = ReleaseTests.newKey("audit")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var req = {key: key, title: "Release test audit SENTINELTITLEWORD", context: {releaseTest: true, contextId: contextId, taskId: "rt-task"}}
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+var wantedContext = contextId
+var records = SELECT FROM audits WHERE op == "itsm.raise" AND ars_properties.contextId == wantedContext
+ReleaseTests.expect(failures, records.size() == 1, records.size() + " audit records for the raise.")
+if (records.size() == 1) {
+    var props = records[0].ars_properties
+    ReleaseTests.expect(failures, props.decision == "created" && props.taskId == "rt-task" && props.detail.key == key && props.detail.approvalId == approvalId
+        && props.asset == "com.vantiq.accel.itsm.TicketActions", "Audit record: " + stringify(props))
+    ReleaseTests.expect(failures, !stringify(records[0]).includes("SENTINELTITLEWORD"), "The audit record holds the title.")
+}
+var deniedContext = "rt-ctx-" + uuid()
+var deniedKey = ReleaseTests.newKey("auditdeny")
+com.vantiq.accel.itsm.Tickets.tryRaise({key: deniedKey, title: "Release test audit denied", context: {releaseTest: true, contextId: deniedContext}}, null)
+var wantedDenied = deniedContext
+var denials = SELECT FROM audits WHERE op == "itsm.raise" AND ars_properties.contextId == wantedDenied
+ReleaseTests.expect(failures, denials.size() == 1 && denials[0].ars_properties.decision == "denied" && denials[0].ars_properties.detail.errorCode == "approvalRequired",
+    "Denied raise audit: " + stringify(denials))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

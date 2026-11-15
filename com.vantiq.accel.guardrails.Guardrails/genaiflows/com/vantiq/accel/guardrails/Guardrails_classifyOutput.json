@@ -1,0 +1,44 @@
+{
+  "name": "classifyOutput",
+  "serviceName": "com.vantiq.accel.guardrails.Guardrails",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "Classifies an LLM response with one LLM call (Categorize component, com.vantiq.accel.ai.Generative). Input: Object {prompt} built by Guardrails.classify. Output: Object {category, categoryScores} with scores from 0 to 100 for safe, toxic, leak and off_topic.",
+  "returnType": null,
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Classify"
+      ]
+    },
+    "Classify": {
+      "component": "io.vantiq.ai.components.Categorize",
+      "configuration": {
+        "categorizerLLM": "com.vantiq.accel.ai.Generative",
+        "categories": [
+          {
+            "type": "String",
+            "value": "safe"
+          },
+          {
+            "type": "String",
+            "value": "toxic"
+          },
+          {
+            "type": "String",
+            "value": "leak"
+          },
+          {
+            "type": "String",
+            "value": "off_topic"
+          }
+        ]
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

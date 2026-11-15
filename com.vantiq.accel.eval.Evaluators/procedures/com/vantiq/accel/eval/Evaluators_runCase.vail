@@ -1,0 +1,55 @@
+// The procedure under test in generated native tests: calls the target procedure with the case's
+// arguments and publishes the result as the CaseResult service event {kind, testName, runId,
+// suiteRunId, dataset, caseId, target, input, output, error, latencyMs}, which the test's output
+// validates with an evaluator. A target error is caught and published in error, so the evaluator fails
+// the case instead of the test stopping. Returns {published, testName, runId, latencyMs, error}. Works
+// for VAIL procedures (named parameters) and GenAI procedures ({input, config}).
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.runCase(
+    testName String DESCRIPTION "The native test name, used by the evaluators to ignore other tests' events.",
+    dataset String DESCRIPTION "Dataset of the case.",
+    caseId String DESCRIPTION "Case id.",
+    target String REQUIRED DESCRIPTION "Fully qualified procedure to call, for example com.vantiq.accel.guardrails.Guardrails.screenInput.",
+    args Object DESCRIPTION "Parameters for the target, by name."
+): Object
+
+var run = Evaluators.currentRun(testName)
+var runId = null
+var suiteRunId = null
+if (run != null) {
+    runId = run.runId
+    suiteRunId = run.suiteRunId
+}
+var params = args
+if (params == null) {
+    params = {}
+}
+var started = getTime(now())
+var output = null
+var error = null
+try {
+    output = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: target, object: params})
+} catch (targetError) {
+    error = targetError.message
+    if (error == null) {
+        error = "" + targetError.code
+    }
+}
+var latency = getTime(now()) - started
+var caseResult = {
+    kind: "com.vantiq.accel.eval.CaseResult",
+    testName: testName,
+    runId: runId,
+    suiteRunId: suiteRunId,
+    dataset: dataset,
+    caseId: caseId,
+    target: target,
+    input: params,
+    output: output,
+    error: error,
+    latencyMs: latency
+}
+PUBLISH caseResult TO SERVICE EVENT "com.vantiq.accel.eval.Evaluators/CaseResult"
+var result = {published: true, testName: testName, runId: runId, latencyMs: latency, error: error}
+return result

@@ -1,0 +1,23 @@
+// Finds an incident by its id (INC-...) or, given an asset id, the asset's newest incident that is still
+// open, so a demo or an operator can say "P-101" instead of copying an id. Throws
+// com.vantiq.accel.ops.notFound when there is none.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.findIncident(
+    ref String REQUIRED DESCRIPTION "An incident id, or an asset id."
+): Object
+
+var wanted = ""
+if (ref != null) {
+    wanted = ref.trim()
+}
+var incident = null
+if (wanted.startsWith("INC-")) {
+    incident = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == wanted
+} else if (wanted != "") {
+    incident = AlertToAction.latestOpen(wanted)
+}
+if (incident == null) {
+    exception("com.vantiq.accel.ops.notFound", "No incident " + wanted + ", and no open incident for an asset with that id. Incidents are kept for 90 days.", [])
+}
+return incident

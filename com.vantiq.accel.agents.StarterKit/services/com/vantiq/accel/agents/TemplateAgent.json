@@ -1,0 +1,111 @@
+{
+  "name": "com.vantiq.accel.agents.TemplateAgent",
+  "ars_properties": {
+    "tags": [
+      "accel-agent"
+    ]
+  },
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": true,
+  "agentFrameworkVersion": "1.1",
+  "description": "Tracks work items (tasks, tickets, action items, to-dos) for the people it talks to: creates them, lists them and marks them done. Use for requests to record, review or close a piece of work. Template agent from the com.vantiq.accel Agent Starter Kit: copy it, rename it and replace the work-item skills with your own.",
+  "eventTypes": {},
+  "interface": [
+    {
+      "name": "createWorkItem",
+      "description": "Creates a work item (a task, ticket, action item or to-do) and saves it against the current discussion. Dispatch to this skill when the user asks to 'create', 'add', 'open', 'log', 'record' or 'track' a work item, task, ticket, action item or to-do. Input: a short title, optional details, and an optional priority of low, medium or high. When the priority is missing, the skill asks the user for it. Returns: the saved work item as an Object with itemId, title, details, priority, status (\"open\") and contextId.",
+      "isAgentSkill": true,
+      "parameters": [
+        {
+          "name": "title",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "A short title for the work item, for example 'Renew the TLS certificate'. Use the user's own words."
+        },
+        {
+          "name": "details",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional longer description: context, links or acceptance criteria, copied from what the user wrote. Leave it out when the user gave none; never make details up."
+        },
+        {
+          "name": "priority",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional priority: low, medium or high. Pass it only when the user stated one; otherwise leave it out and the skill asks."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listWorkItems",
+      "description": "Lists work items. Dispatch to this skill when the user asks to 'list', 'show', 'review' or 'what are' their work items, tasks, tickets or to-dos, or asks which items are open or done. Input: an optional status filter (open or done) and an optional flag to include every discussion instead of only the current one. Returns: an array of work item Objects (itemId, title, details, priority, status, contextId), newest first and at most 50. The array is empty when nothing matches.",
+      "isAgentSkill": true,
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional status filter: open or done. Leave it out to list items in any status."
+        },
+        {
+          "name": "allDiscussions",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "Set to true only when the user asks for items from every conversation. By default only the current discussion's items are listed."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "completeWorkItem",
+      "description": "Marks a work item as done. Dispatch to this skill when the user says a work item, task, ticket or to-do is 'done', 'finished', 'complete' or 'closed', or asks to 'close', 'complete' or 'tick off' one. Input: the item's id, or words from its title when the id is unknown. Returns: an Object with found (Boolean), the updated item when found, and a message explaining the outcome.",
+      "isAgentSkill": true,
+      "parameters": [
+        {
+          "name": "itemId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The itemId returned when the item was created. Pass it when known."
+        },
+        {
+          "name": "title",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Words from the item's title, for example 'TLS certificate'. Used when itemId is not known."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "internalEventHandlers": [],
+  "partitionedType": "com.vantiq.accel.agents.TemplateAgent.PartitionedState",
+  "scheduledProcedures": {
+    "ActiveCollabsWriteAll": {
+      "interval": 300000
+    }
+  },
+  "agentExtensionConfig": {
+    "https://vantiq.com/agents/requestDispatch": {
+      "llm": "com.vantiq.accel.ai.Generative"
+    }
+  },
+  "ars_relationships": []
+}

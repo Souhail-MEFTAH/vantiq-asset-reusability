@@ -1,0 +1,76 @@
+// Adds a web page or file (HTML, PDF, text) at an http or https URL to the knowledge base. The
+// Vantiq server fetches, splits and embeds it in the background; check its status with listSources.
+// Ingesting again with the same sourceId replaces that source.
+package com.vantiq.accel.rag
+
+STATELESS PROCEDURE DocumentQA.ingestUrl(
+    url String REQUIRED DESCRIPTION "http or https URL that the Vantiq server can reach without signing in.",
+    title String DESCRIPTION "Title shown when the source is cited. Defaults to the URL.",
+    sourceId String DESCRIPTION "Stable id for this source. Ingesting again with the same id replaces it. Defaults to the URL.",
+    metadata Object DESCRIPTION "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner.",
+    contentType String DESCRIPTION "MIME type of the content, for example application/pdf. Omit it to let the server detect the type."
+): Object
+
+var cfg = DocumentQA.settings()
+
+var target = ""
+if (url != null) {
+    target = url.trim()
+}
+var lower = target.toLowerCase()
+if (!lower.startsWith("http://")) {
+    if (!lower.startsWith("https://")) {
+        exception("com.vantiq.accel.rag.url.invalid", "url must start with http:// or https://, got: {0}", [target])
+    }
+}
+
+// The allowedUrlPrefixes setting limits which sites can be ingested, which matters when the
+// service is exposed to MCP clients or other callers you don't fully control.
+if (cfg.allowedUrlPrefixes.size() > 0) {
+    var allowed = false
+    for (prefix in cfg.allowedUrlPrefixes) {
+        if (prefix != null) {
+            if (lower.startsWith(("" + prefix).toLowerCase())) {
+                allowed = true
+            }
+        }
+    }
+    if (!allowed) {
+        exception("com.vantiq.accel.rag.url.notAllowed", "url {0} does not start with any of the allowedUrlPrefixes: {1}", [target, cfg.allowedUrlPrefixes.join(", ")])
+    }
+}
+
+var id = target
+if (sourceId != null) {
+    if (sourceId.trim().length() > 0) {
+        id = sourceId.trim()
+    }
+}
+
+// Title: the argument, then metadata.title, then the URL.
+var name = null
+if (title != null) {
+    if (title.trim().length() > 0) {
+        name = title.trim()
+    }
+}
+if (name == null) {
+    if (metadata != null) {
+        if (metadata.title != null) {
+            name = "" + metadata.title
+        }
+    }
+}
+if (name == null) {
+    name = target
+}
+
+var entry = {uri: target}
+if (contentType != null) {
+    if (contentType.trim().length() > 0) {
+        entry.contentType = contentType.trim()
+    }
+}
+
+var result = DocumentQA.addSource(entry, "url", id, name, target, metadata)
+return result

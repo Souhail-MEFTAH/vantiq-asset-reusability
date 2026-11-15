@@ -1,0 +1,43 @@
+// Produces the only text this asset sends out of the namespace. The full summary is screened with PII
+// Redaction and Safety Screen's output screen; when it passes, its redacted text is used. When it is
+// blocked or can't be screened, a summary without the model text and the operator note is screened with
+// the pattern engine (no model call) and used instead. If neither passes, text is null and the caller
+// sends nothing. A screen that reports engine_error didn't classify the text, so its text isn't used
+// even when PII Redaction and Safety Screen is set to fail open. The screen is told the text is about
+// equipment maintenance, so a narrower allowedTopics set for another use doesn't block it. Returns
+// {text, modelTextIncluded, screens, error}, with screening decisions and counts only.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.screenSummary(
+    incident Object REQUIRED DESCRIPTION "The incident.",
+    triage Object REQUIRED DESCRIPTION "TriageAgent.triageAlert's result."
+): Object
+
+var cfg = AlertToAction.settings()
+var result = {text: null, modelTextIncluded: false, screens: [], error: null}
+var full = AlertToAction.compose(incident, triage, true)
+try {
+    var check = com.vantiq.accel.guardrails.Guardrails.screenOutput(text: full, context: {allowedTopics: cfg.screenTopics}, contextId: incident.incidentId)
+    result.screens.push({text: "full", allowed: check.allowed, blockedBy: check.blockedBy, pii: check.pii, llmCalls: check.llmCalls})
+    if (check.allowed && !check.categories.includes("engine_error")) {
+        result.text = check.redactedText
+        result.modelTextIncluded = true
+    }
+} catch (screenError) {
+    result.error = {stage: "screen", code: screenError.code}
+    log.warn("AlertToAction: the summary of {} couldn't be screened: {}", [incident.incidentId, screenError.code])
+}
+if (result.text == null) {
+    var facts = AlertToAction.compose(incident, triage, false)
+    try {
+        var factCheck = com.vantiq.accel.guardrails.Guardrails.screenOutput(text: facts, context: {engine: "patterns"}, contextId: incident.incidentId)
+        result.screens.push({text: "facts", allowed: factCheck.allowed, blockedBy: factCheck.blockedBy, pii: factCheck.pii, llmCalls: factCheck.llmCalls})
+        if (factCheck.allowed) {
+            result.text = factCheck.redactedText
+        }
+    } catch (factsError) {
+        result.error = {stage: "screen", code: factsError.code}
+        log.warn("AlertToAction: the facts-only summary of {} couldn't be screened either: {}", [incident.incidentId, factsError.code])
+    }
+}
+return result

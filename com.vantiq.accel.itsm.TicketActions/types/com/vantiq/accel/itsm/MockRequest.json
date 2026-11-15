@@ -1,0 +1,61 @@
+{
+  "name": "com.vantiq.accel.itsm.MockRequest",
+  "role": "standard",
+  "properties": {
+    "requestId": {
+      "type": "String",
+      "required": true
+    },
+    "target": {
+      "type": "String",
+      "description": "servicenow or jira."
+    },
+    "method": {
+      "type": "String"
+    },
+    "path": {
+      "type": "String"
+    },
+    "query": {
+      "type": "Object"
+    },
+    "body": {
+      "type": "Object"
+    },
+    "status": {
+      "type": "Integer",
+      "description": "The HTTP status the emulator answered with."
+    },
+    "error": {
+      "type": "String"
+    },
+    "at": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "requestId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "requestId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "-at"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "1 day",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

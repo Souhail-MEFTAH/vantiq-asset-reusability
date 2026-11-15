@@ -1,0 +1,105 @@
+// Makes one delivery attempt and records it in the delivery log. With the testMode setting on, the
+// attempt is a dry run: no source is called, the request goes to the mock outbox, and the channel
+// doesn't have to be active. Otherwise, when the channel's source isn't active, nothing is sent and
+// the delivery is marked skipped. On a transient failure with attempts
+// left, the delivery is marked retrying and a retry event is scheduled after retryDelaySeconds,
+// doubling for each later retry. Any other failure marks it failed. Returns the updated record.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.attempt(
+    delivery Object REQUIRED DESCRIPTION "The delivery log record to attempt."
+): Object
+
+var id = delivery.deliveryId
+var policy = Hub.retryPolicy()
+var current = Hub.settings()
+var dryRun = current.testMode
+var at = now()
+var src = SELECT ONE FROM system.sources WITH configure = true WHERE name == delivery.sourceName
+var isActive = false
+var isMocked = false
+if (src != null) {
+    isActive = src.active == true
+    isMocked = src.mockMode == true
+}
+if (dryRun) {
+    isActive = true
+    isMocked = true
+}
+var maxAttempts = delivery.maxAttempts
+if (maxAttempts == null) {
+    maxAttempts = policy.maxAttempts
+}
+var attemptsSoFar = 0
+if (delivery.attempts != null) {
+    attemptsSoFar = delivery.attempts
+}
+var history = []
+if (delivery.history != null) {
+    history = delivery.history
+}
+var entry = Hub.findChannel(delivery.channel)
+var changes = {updatedAt: at, mocked: isMocked, maxAttempts: maxAttempts}
+var step = {at: at, mocked: isMocked}
+if (!isActive) {
+    var activation = "the channel's activation property"
+    if (entry != null) {
+        activation = entry.activationProperty
+    }
+    var skipError = {
+        code: "com.vantiq.accel.notify.channelInactive",
+        message: "Channel " + delivery.channel + " is not active, so nothing was sent. Install the hub with " + activation + " set to true and the channel's settings filled in."
+    }
+    changes.status = "skipped"
+    changes.lastError = skipError
+    changes.transientFailure = false
+    step.outcome = "skipped"
+    step.error = skipError
+} else {
+    var attemptNumber = attemptsSoFar + 1
+    changes.attempts = attemptNumber
+    step.attempt = attemptNumber
+    try {
+        var response = Hub.send(delivery, dryRun)
+        changes.status = "sent"
+        changes.sentAt = now()
+        changes.response = response
+        changes.transientFailure = false
+        step.outcome = "sent"
+    } catch (sendError) {
+        var cls = Hub.classifyError(sendError)
+        var errorInfo = {code: cls.code, message: cls.message}
+        if (cls.statusCode != null) {
+            errorInfo.statusCode = cls.statusCode
+        }
+        changes.lastError = errorInfo
+        changes.transientFailure = cls.transient
+        step.error = errorInfo
+        var retryLeft = false
+        if (cls.transient) {
+            if (attemptNumber < maxAttempts) {
+                retryLeft = true
+            }
+        }
+        if (retryLeft) {
+            var factor = 1
+            for (i in range(1, attemptNumber, 1)) {
+                factor = factor * 2
+            }
+            var waitSeconds = policy.retryDelaySeconds * factor
+            changes.status = "retrying"
+            changes.nextAttemptAt = at.plusMillis(waitSeconds * 1000)
+            step.outcome = "retryScheduled"
+            step.retryInSeconds = waitSeconds
+            PUBLISH {deliveryId: id} TO TOPIC "/com.vantiq.accel.notify.Hub/retry" SCHEDULE {interval: waitSeconds * 1000}
+        } else {
+            changes.status = "failed"
+            step.outcome = "failed"
+        }
+    }
+}
+history.push(step)
+changes.history = history
+UPDATE com.vantiq.accel.notify.DeliveryLog(changes) WHERE deliveryId == id
+var updated = SELECT ONE FROM com.vantiq.accel.notify.DeliveryLog WHERE deliveryId == id
+return updated

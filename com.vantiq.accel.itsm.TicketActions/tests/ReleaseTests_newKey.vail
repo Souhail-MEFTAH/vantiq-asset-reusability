@@ -1,0 +1,10 @@
+// Test material. A ticket key no earlier run used: RT-<LABEL>-<8 hex>, at most 32 characters, upper
+// case as raise stores keys. ticketKey never makes an RT- key, so a fixture can't open a real ticket.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.newKey(
+    label String REQUIRED DESCRIPTION "A short label, at most 18 characters."
+): String
+
+var key = "RT-" + label.toUpperCase() + "-" + uuid().substring(0, 8).toUpperCase()
+return key

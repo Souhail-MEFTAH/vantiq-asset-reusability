@@ -1,0 +1,218 @@
+// Reports whether Alert-to-Action can run: its incident loop, triage agent, manual index and simulator
+// are installed; its four dependencies answer (AI Foundation through PII Redaction and Safety Screen,
+// Reliable outbound delivery and the ITSM asset); an approver is set; and, in demo mode, that every
+// dependency is offline. healthy is true when issues is empty. Warnings point at gaps that don't break
+// anything yet, such as no monitored assets or an approval channel that isn't active. Triage isn't run,
+// because it costs a full model call; instead the newest incidents show whether it works: an issue when
+// the last three triaged within 24 hours all fell back on a model or connector error, which also catches
+// a triage flow that can't run while the model itself answers. Costs one five-token model call, through
+// PII Redaction and Safety Screen's AI Foundation check.
+package com.vantiq.accel.ops
+import type ArsSemanticIndexEntry
+
+STATELESS PROCEDURE AlertToAction.healthCheck(): Object
+
+var cfg = AlertToAction.settings()
+var issues = []
+var warnings = []
+
+var loop = SELECT ONE FROM system.collaborationtypes WHERE name == "com.vantiq.accel.ops.AlertToAction.IncidentLoop"
+var agent = SELECT ONE FROM system.services WHERE name == "com.vantiq.accel.ops.TriageAgent"
+var index = SELECT ONE FROM system.semanticindexes WHERE name == "com.vantiq.accel.ops.EquipmentManuals"
+var generator = SELECT ONE FROM system.eventgenerators WHERE name == cfg.demoGenerator
+var resources = {incidentLoop: loop != null, triageAgent: agent != null, manualIndex: index != null, simulator: generator != null}
+for (part in resources) {
+    if (!part.value) {
+        issues.push("The " + part.key + " resource is missing: reinstall Alert-to-Action.")
+    }
+}
+if (loop != null && loop.active != true) {
+    issues.push("The incident loop (com.vantiq.accel.ops.AlertToAction.IncidentLoop) is inactive.")
+}
+var entries = 0
+var loaded = 0
+if (index != null) {
+    var found = SELECT id, status FROM ArsSemanticIndexEntry WHERE indexName == "com.vantiq.accel.ops.EquipmentManuals"
+    for (entry in found) {
+        entries = entries + 1
+        if (entry.status == "loaded") {
+            loaded = loaded + 1
+        }
+    }
+    if (loaded == 0) {
+        warnings.push("The EquipmentManuals index has no loaded manual, so triage works from the readings alone. Add manuals with addManual, or run startDemo in demo mode.")
+    }
+}
+resources.manualEntries = {total: entries, loaded: loaded}
+
+var dependencies = {}
+try {
+    var screen = com.vantiq.accel.guardrails.Guardrails.healthCheck()
+    dependencies.screening = {healthy: screen.healthy, engine: screen.settings.engine}
+    if (!screen.healthy) {
+        issues.push("PII Redaction and Safety Screen (or AI Foundation behind it) isn't healthy: run com.vantiq.accel.guardrails.Guardrails.healthCheck().")
+    }
+} catch (screenError) {
+    dependencies.screening = {healthy: false, error: screenError.code}
+    issues.push("PII Redaction and Safety Screen (com.vantiq.accel.guardrails.Guardrails) didn't answer: install it first.")
+}
+var hub = null
+try {
+    hub = com.vantiq.accel.notify.Hub.healthCheck()
+    dependencies.delivery = {healthy: hub.healthy, testMode: hub.testMode, approvalChannels: hub.approvalChannels}
+    if (!hub.healthy) {
+        issues.push("Reliable outbound delivery isn't healthy: run com.vantiq.accel.notify.Hub.healthCheck().")
+    }
+} catch (hubError) {
+    dependencies.delivery = {healthy: false, error: hubError.code}
+    issues.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) didn't answer: install it first.")
+}
+try {
+    var tickets = com.vantiq.accel.itsm.Tickets.healthCheck()
+    dependencies.itsm = {healthy: tickets.healthy, target: tickets.target}
+    if (!tickets.healthy) {
+        issues.push("The ITSM asset isn't healthy: run com.vantiq.accel.itsm.Tickets.healthCheck().")
+    }
+} catch (ticketsError) {
+    dependencies.itsm = {healthy: false, error: ticketsError.code}
+    issues.push("The ITSM asset (com.vantiq.accel.itsm.TicketActions) didn't answer: install it first.")
+}
+
+// Reads stored results only, so it costs nothing. One working triage among the last three clears it.
+var recentTriage = {checked: 0, fellBack: 0, lastCode: null}
+var triagedWhere = {detectedAt: {"$gte": now().minusMillis(86400000)}, triage: {"$ne": null}}
+var triagedRows = SELECT incidentId, triage FROM com.vantiq.accel.ops.Incident WITH LIMIT = 3 WHERE triagedWhere ORDER BY detectedAt DESC
+for (row in triagedRows) {
+    recentTriage.checked = recentTriage.checked + 1
+    if (row.triage.fallback == true && row.triage.error != null && row.triage.error.stage == "model") {
+        recentTriage.fellBack = recentTriage.fellBack + 1
+        if (recentTriage.lastCode == null) {
+            recentTriage.lastCode = row.triage.error.code
+        }
+    }
+}
+if (recentTriage.checked == 3 && recentTriage.fellBack == 3) {
+    issues.push("Triage fell back to a manual diagnosis on a model error in each of the last 3 incidents (" + recentTriage.lastCode + "). Run com.vantiq.accel.ai.Models.healthCheck(). If AI Foundation is healthy, the triage flow itself can't run: getIncident shows the error's message.")
+}
+
+var demo = {enabled: cfg.demoMode, offline: null, problems: []}
+if (cfg.demoMode) {
+    demo.problems = AlertToAction.offlineProblems()
+    demo.offline = demo.problems.size() == 0
+    for (problem in demo.problems) {
+        issues.push("Demo mode: " + problem)
+    }
+} else {
+    if (cfg.approver == "") {
+        issues.push("No approver is set, so every incident would fail at its approval. Set approver at install, or MonitoredAsset.approver for each asset.")
+    }
+    if (hub != null && hub.testMode != true && !hub.approvalChannels.includes(cfg.approvalChannel)) {
+        warnings.push("Reliable outbound delivery can't carry " + cfg.approvalChannel + " approvals yet (that channel isn't active), so approval requests would be undeliverable.")
+    }
+}
+if (cfg.assignmentGroup.length() > 100) {
+    issues.push("assignmentGroup is longer than the 100 characters the ITSM asset accepts, so every ticket would be refused.")
+}
+// An incident whose approval was already decided but still waits lost its ApprovalOutcome event. At
+// level 1 the escalation timer re-delivers the decision; this names any that remain.
+var stuck = 0
+var waitingWhere = {status: {"$in": ["awaitingApproval", "escalated"]}}
+var waitingRows = SELECT incidentId, approvalId FROM com.vantiq.accel.ops.Incident WITH LIMIT = 50 WHERE waitingWhere
+if (hub != null) {
+    for (row in waitingRows) {
+        try {
+            var current = com.vantiq.accel.notify.Hub.getApproval(row.approvalId)
+            if (current.status != "pending") {
+                stuck = stuck + 1
+            }
+        } catch (lookupError) {
+            stuck = stuck + 1
+        }
+    }
+}
+if (stuck > 0) {
+    warnings.push(stuck + " incidents wait for an approval that is no longer pending. listIncidents shows them; closeIncident withdraws one.")
+}
+// Each of these leaves an open collaboration that drops the asset's alerts without opening an incident.
+var interruptedWhere = {status: {"$in": ["open", "approved"]}, updatedAt: {"$lt": now().minusMillis(600000)}}
+var interrupted = SELECT incidentId FROM com.vantiq.accel.ops.Incident WITH LIMIT = 50 WHERE interruptedWhere
+if (interrupted.size() > 0) {
+    warnings.push(interrupted.size() + " incidents were interrupted while opening or raising a ticket. closeIncident withdraws them, so their assets can alert again.")
+}
+// A resolved or closed ticket should have closed its incident; if its change event was missed, the
+// incident absorbs the asset's alerts until the next one arrives and closes it.
+var finishedTickets = 0
+var raisedWhere = {status: "ticketRaised"}
+var raisedRows = SELECT incidentId, ticket FROM com.vantiq.accel.ops.Incident WITH LIMIT = 50 WHERE raisedWhere
+for (row in raisedRows) {
+    if (AlertToAction.ticketDone(row) != null) {
+        finishedTickets = finishedTickets + 1
+    }
+}
+if (finishedTickets > 0) {
+    warnings.push(finishedTickets + " incidents still wait on a ticket the ITSM asset records as resolved or closed, because no change event closed them. The asset's next alert closes each one; closeIncident withdraws one now.")
+}
+var orphans = []
+try {
+    for (active in AlertToAction.ActiveCollabsGetActive()) {
+        // A collaboration still opening has no incident recorded yet; AlertToAction.releaseOrphans skips it too.
+        var owner = {status: "open"}
+        if (active.results != null && active.results.incident != null) {
+            var wanted = active.results.incident.incidentId
+            owner = SELECT ONE incidentId, status FROM com.vantiq.accel.ops.Incident WHERE incidentId == wanted
+        }
+        if ((owner == null || !cfg.openStatuses.includes(owner.status)) && orphans.size() < 20) {
+            orphans.push(active.id)
+        }
+    }
+} catch (collabError) {
+    log.warn("AlertToAction: healthCheck couldn't list the open collaborations: {}", [collabError.code])
+}
+if (orphans.size() > 0) {
+    warnings.push(orphans.size() + " open collaborations have no open incident, usually because the incident passed its 90 days. The asset's next alert closes them and opens a new incident: " + orphans.join(", "))
+}
+if (cfg.escalationApprover == "") {
+    warnings.push("No escalationApprover is set: an approval that times out closes its incident as expired.")
+}
+if (cfg.technicians.size() == 0) {
+    warnings.push("No technicians are set, so nobody is told when a ticket is raised unless MonitoredAsset.technicians names them.")
+}
+var assetCount = SELECT count = count() FROM com.vantiq.accel.ops.MonitoredAsset
+var assets = 0
+if (assetCount.size() > 0) {
+    assets = assetCount[0].count
+}
+if (assets == 0) {
+    warnings.push("No monitored assets yet: add rows to com.vantiq.accel.ops.MonitoredAsset (or run startDemo in demo mode), or publish Alert events from another system.")
+}
+var openCount = 0
+var openWhere = {status: {"$in": cfg.openStatuses}}
+var openRows = SELECT count = count() FROM com.vantiq.accel.ops.Incident WHERE openWhere
+if (openRows.size() > 0) {
+    openCount = openRows[0].count
+}
+var result = {
+    healthy: issues.size() == 0,
+    version: cfg.assetVersion,
+    namespace: Context.namespace(),
+    checkedAt: now(),
+    demo: demo,
+    settings: {
+        approvalChannel: cfg.approvalChannel,
+        approverSet: cfg.approver != "",
+        escalationApproverSet: cfg.escalationApprover != "",
+        escalateAfterSeconds: cfg.escalateAfterSeconds,
+        technicianChannel: cfg.technicianChannel,
+        technicians: cfg.technicians.size(),
+        assignmentGroupSet: cfg.assignmentGroup != "",
+        auditRecords: cfg.auditRecords
+    },
+    resources: resources,
+    dependencies: dependencies,
+    monitoredAssets: assets,
+    openIncidents: openCount,
+    recentTriage: recentTriage,
+    issues: issues,
+    warnings: warnings
+}
+return result

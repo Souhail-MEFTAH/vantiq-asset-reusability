@@ -1,0 +1,248 @@
+// Registers an MCP server under an alias, or replaces the registration when the alias exists, and
+// generates its GenAI procedures in com.vantiq.accel.mcpclient.McpServers (<alias>_ask,
+// <alias>_askWrites, <alias>_listTools, <alias>_listResources, <alias>_listPrompts,
+// <alias>_readResource, <alias>_renderPrompt) with the connection in their saved configuration.
+// Keep the bearer token in a Secret and pass the Secret's name as tokenSecret; never pass a token.
+// When the Secret exists, the server is listed once to verify it and cache its tools (no LLM call).
+// A new registration, or a new URL, pins every tool the server lists (name, description, input schema
+// and annotations). Registering the same URL again keeps the pins: a tool that changed since stays
+// pending until approveToolChanges.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.registerServer(
+    alias String REQUIRED DESCRIPTION "Short name for the server, used in every other call, for example jira or crm. Starts with a letter; letters, digits, - and _ only; at most 40 characters.",
+    url String REQUIRED DESCRIPTION "The server's MCP endpoint URL, for example https://mcp.example.com/mcp.",
+    tokenSecret String DESCRIPTION "Name of the Secret in this namespace that holds the bearer token. It is sent as Authorization: Bearer <token>. Omit it for servers that need no token.",
+    transport String DEFAULT "streamable_http" DESCRIPTION "streamable_http (the default) or sse for legacy servers.",
+    headers Object DESCRIPTION "Extra HTTP headers as name/value pairs. Credentials must come from Secrets: write them as @secrets(<secret name>).",
+    allowedTools String ARRAY DESCRIPTION "Names of the tools the LLM may call on this server. Empty means every tool the server offers.",
+    writeTools String ARRAY DESCRIPTION "Names of tools that change state, such as create, update, delete or send. Only <alias>_askWrites and the write authorizer run them. Tools the server annotates as not read-only are treated the same way.",
+    description String DESCRIPTION "What the server is for. Shown by listServers.",
+    enabled Boolean DEFAULT true DESCRIPTION "false keeps the registration but blocks every call: the authorizer denies its tools and its generated procedures are replaced by stubs that raise an error."
+): Object
+
+var cfg = ClientKit.settings()
+var errors = []
+var warnings = []
+
+var a = ""
+if (alias != null) {
+    a = alias.trim()
+}
+if (!a.matches("[A-Za-z][A-Za-z0-9_-]{0,39}")) {
+    errors.push("alias must start with a letter and contain only letters, digits, - and _ (at most 40 characters), got '" + a + "'.")
+}
+
+var u = ""
+if (url != null) {
+    u = url.trim()
+}
+var lower = u.toLowerCase()
+if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+    errors.push("url must start with https:// or http://, got '" + u + "'.")
+} else if (lower.startsWith("http://")) {
+    warnings.push("url uses plain http, so the bearer token travels unencrypted. Use https outside local testing.")
+}
+if (cfg.allowedUrlPrefixes.size() > 0) {
+    var prefixOk = false
+    for (prefix in cfg.allowedUrlPrefixes) {
+        if (prefix != null) {
+            if (u.startsWith(prefix)) {
+                prefixOk = true
+            }
+        }
+    }
+    if (!prefixOk) {
+        errors.push("url " + u + " does not start with any of the configured allowedUrlPrefixes: " + cfg.allowedUrlPrefixes.join(", ") + ".")
+    }
+}
+
+var tr = "streamable_http"
+if (transport != null) {
+    if (transport.trim().length() > 0) {
+        tr = transport.trim()
+    }
+}
+if (tr != "streamable_http" && tr != "sse") {
+    errors.push("transport must be streamable_http or sse, got '" + tr + "'.")
+}
+
+var secretName = null
+if (tokenSecret != null) {
+    if (tokenSecret.trim().length() > 0) {
+        secretName = tokenSecret.trim()
+    }
+}
+
+var hdrs = {}
+if (headers != null) {
+    for (k in headers.keySet()) {
+        var v = headers[k]
+        if (typeOf(v) != "String") {
+            errors.push("header " + k + " must have a String value.")
+        } else {
+            var lk = k.toLowerCase()
+            if (lk == "authorization" || lk == "x-api-key" || lk == "api-key" || lk == "cookie") {
+                if (!v.includes("@secrets(")) {
+                    errors.push("header " + k + " carries a credential, so its value must reference a Secret as @secrets(<secret name>). Put the credential in a Secret, or use tokenSecret for a bearer token.")
+                }
+            }
+            if (lk == "authorization" && secretName != null) {
+                errors.push("pass either tokenSecret or an Authorization header, not both.")
+            }
+            hdrs[k] = v
+        }
+    }
+}
+
+var allowList = []
+if (allowedTools != null) {
+    for (t in allowedTools) {
+        if (t != null) {
+            var tt = t.trim()
+            if (tt.length() > 0 && !allowList.includes(tt)) {
+                allowList.push(tt)
+            }
+        }
+    }
+}
+var writeList = []
+if (writeTools != null) {
+    for (t in writeTools) {
+        if (t != null) {
+            var wt = t.trim()
+            if (wt.length() > 0 && !writeList.includes(wt)) {
+                writeList.push(wt)
+            }
+        }
+    }
+}
+if (allowList.size() > 0) {
+    for (w in writeList) {
+        if (!allowList.includes(w)) {
+            warnings.push("write tool " + w + " is not in allowedTools, so it can never run.")
+        }
+    }
+}
+
+// Generated flow names use the alias with - replaced by _, so two aliases must not map to one prefix.
+if (errors.size() == 0) {
+    var prefix = a.replace("-", "_")
+    var others = SELECT alias FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias != a
+    for (o in others) {
+        if (o.alias.replace("-", "_") == prefix) {
+            errors.push("alias " + a + " would generate the same flow names as the registered alias " + o.alias + ". Choose another alias.")
+        }
+    }
+    var taken = ClientKit.foreignFlows(a)
+    if (taken.size() > 0) {
+        errors.push("these GenAI flows already exist and were not created by the kit: " + taken.join(", ") + ".")
+    }
+}
+
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.mcpclient.invalidRequest", "registerServer failed: " + errors.join(" "), [])
+}
+
+var secretExists = null
+if (secretName != null) {
+    try {
+        var found = SELECT ONE name FROM system.secrets WHERE name == secretName
+        secretExists = found != null
+    } catch (secretLookupError) {
+        secretExists = null
+    }
+    if (secretExists == false) {
+        warnings.push("The Secret " + secretName + " does not exist yet. Create it in this namespace before calling the server.")
+    }
+}
+
+var existing = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == a
+var enabledFlag = enabled != false
+var record = {
+    alias: a,
+    url: u,
+    transport: tr,
+    description: description,
+    tokenSecret: secretName,
+    headers: hdrs,
+    allowedTools: allowList,
+    writeTools: writeList,
+    enabled: enabledFlag,
+    registeredBy: Context.username(),
+    updatedAt: now()
+}
+// A new URL means a different server, so its cached tool catalog and its pins no longer apply.
+var urlChanged = existing == null
+if (existing != null) {
+    urlChanged = existing.url != u
+}
+if (urlChanged) {
+    record.toolCatalog = []
+    record.catalogRefreshedAt = null
+    record.lastCheck = {at: now(), note: "registered, not checked yet"}
+    record.toolPins = []
+    record.pinnedAt = null
+    record.pinnedBy = null
+    record.pinSource = null
+    record.toolDrift = []
+}
+// Discarding the pins of an existing registration is recorded, with any changes that were pending.
+if (urlChanged && existing != null && existing.pinnedAt != null) {
+    var discarded = []
+    if (existing.toolDrift != null) {
+        for (d in existing.toolDrift) {
+            if (discarded.size() < 20) {
+                discarded.push({tool: d.tool, change: d.change, fields: d.fields, summary: d.summary})
+            }
+        }
+    }
+    var oldPins = 0
+    if (existing.toolPins != null) {
+        oldPins = existing.toolPins.size()
+    }
+    var resetMessage = "MCP server " + a + ": URL changed, " + oldPins + " pin(s) and " + discarded.size() + " pending change(s) discarded; the new URL is pinned on its first listing"
+    var resetAudited = ClientKit.writeKitAudit("mcpclient.pin", "pin", "reset", resetMessage, {server: a, oldUrl: existing.url, newUrl: u, discardedPins: oldPins, discardedChanges: discarded}, null, true, cfg)
+    warnings.push("The URL changed, so the server's " + oldPins + " tool pin(s) were discarded and its tools are pinned again from the new URL.")
+    if (discarded.size() > 0) {
+        warnings.push(discarded.size() + " tool change(s) that were waiting for approval were discarded with them. Review the new server's tools with listServers.")
+    }
+}
+UPSERT com.vantiq.accel.mcpclient.McpServerConnection(record)
+
+var saved = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == a
+var synced = ClientKit.syncServer(saved, "registerServer")
+if (synced.verification.ok == true && synced.catalog != null) {
+    var offered = []
+    for (t in synced.catalog) {
+        offered.push(t.name)
+    }
+    for (t in allowList) {
+        if (!offered.includes(t)) {
+            warnings.push("allowed tool " + t + " is not offered by the server.")
+        }
+    }
+}
+if (synced.compileErrors > 0) {
+    warnings.push(synced.compileErrors + " generated flow(s) failed to compile; see generated[].error. Check the askLlm setting, then run ClientKit.regenerate.")
+}
+if (synced.drift != null && synced.drift.size() > 0) {
+    var changed = []
+    for (d in synced.drift) {
+        changed.push(d.tool + " " + d.change)
+    }
+    warnings.push("tools changed since they were approved (" + changed.join(", ") + "); onToolDrift is " + cfg.onToolDrift + ". Review with ClientKit.reviewToolChanges(\"" + a + "\"), then approve with ClientKit.approveToolChanges.")
+}
+var schedule = ClientKit.ensureToolCheck(cfg)
+saved = SELECT ONE FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == a
+
+var server = ClientKit.shapeServer(saved, cfg)
+var result = {
+    alias: a,
+    created: existing == null,
+    server: server,
+    verification: synced.verification,
+    generated: synced.flows,
+    warnings: warnings
+}
+return result

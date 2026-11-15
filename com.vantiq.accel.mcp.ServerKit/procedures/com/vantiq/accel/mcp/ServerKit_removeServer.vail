@@ -1,0 +1,26 @@
+// Deletes an MCP server created by the MCP Server Kit. Servers created any other way are
+// left alone. Run it for each kit server before uninstalling the kit, because the servers
+// are not installed resources and uninstalling does not remove them.
+package com.vantiq.accel.mcp
+
+STATELESS PROCEDURE ServerKit.removeServer(serverName String REQUIRED DESCRIPTION "Resource id of the MCP server to delete."): Object
+
+var existing = SELECT ONE FROM system.mcpservers WHERE name == serverName
+var result = null
+if (existing == null) {
+    result = {server: serverName, removed: false, reason: "No MCP server with that name exists in namespace " + Context.namespace() + "."}
+} else {
+    var managed = false
+    if (existing.ars_properties != null) {
+        if (existing.ars_properties.accelKit == "com.vantiq.accel.mcp.ServerKit") {
+            managed = true
+        }
+    }
+    if (!managed) {
+        result = {server: serverName, removed: false, reason: "The server wasn't created by the MCP Server Kit, so it was left alone."}
+    } else {
+        DELETE system.mcpservers WHERE name == serverName
+        result = {server: serverName, removed: true}
+    }
+}
+return result

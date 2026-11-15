@@ -1,0 +1,87 @@
+// Resolves a document reference into the prompt content block that carries it, after checking that a
+// Vantiq document exists, has a supported content type and fits within maxBytes. Accepts
+// system.documents/<name> (also /documents/<name> or a bare document name), system.tempblobs/<id>, and
+// public https image URLs. Returns {ref, kind, name, contentType, size, block, text}: a text document
+// comes back as its text, with block null, and anything else as the block, with text null.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.resolveDocument(documentRef String, maxBytes Integer): Object
+
+var cfg = DocumentIntake.settings()
+var ref = ""
+if (documentRef != null) {
+    ref = documentRef.trim()
+}
+if (ref.length() == 0) {
+    exception("com.vantiq.accel.intake.reference.missing", "documentRef is required, for example system.documents/invoices/inv-1042.pdf.", [])
+}
+
+var result = null
+var lower = ref.toLowerCase()
+if (lower.startsWith("https://") || lower.startsWith("http://")) {
+    // Public URLs are fetched by the model provider, which only does that reliably for images.
+    var path = lower
+    var q = path.indexOf("?")
+    if (q >= 0) {
+        path = path.substring(0, q)
+    }
+    var isImage = path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".gif") || path.endsWith(".webp")
+    if (!isImage) {
+        exception("com.vantiq.accel.intake.reference.unsupported", "Only image URLs (png, jpg, gif, webp) can be passed as a URL. Save other files as a Vantiq document and pass system.documents/<name>.", [])
+    }
+    result = {ref: ref, kind: "url", name: ref, contentType: null, size: null, block: {type: "image", url: ref}}
+} else if (lower.startsWith("system.tempblobs/") || lower.startsWith("/system.tempblobs/")) {
+    // Temp Blobs (for example email attachments) need the organization's documentExpansion quota.
+    var blobId = ref.substring(lower.indexOf("tempblobs/") + 10)
+    result = {ref: "system.tempblobs/" + blobId, kind: "tempblob", name: blobId, contentType: null, size: null, block: {type: "file", url: "system.tempblobs/" + blobId}}
+} else {
+    var docName = ref
+    if (docName.startsWith("/system.documents/")) {
+        docName = docName.substring(18)
+    } else if (docName.startsWith("system.documents/")) {
+        docName = docName.substring(17)
+    } else if (docName.startsWith("/documents/")) {
+        docName = docName.substring(11)
+    }
+    var doc = SELECT ONE name, fileType, contentSize FROM system.documents WHERE name == docName
+    if (doc == null) {
+        exception("com.vantiq.accel.intake.document.notFound", "There is no document named {0} in this namespace.", [docName])
+    }
+    var contentType = ""
+    if (doc.fileType != null) {
+        contentType = doc.fileType.toLowerCase()
+        var semi = contentType.indexOf(";")
+        if (semi >= 0) {
+            contentType = contentType.substring(0, semi)
+        }
+        contentType = contentType.trim()
+    }
+    if (doc.contentSize != null) {
+        if (doc.contentSize > maxBytes) {
+            exception("com.vantiq.accel.intake.document.tooLarge", "{0} is {1} bytes, above the maxDocumentBytes limit of {2} bytes.", [docName, doc.contentSize, maxBytes])
+        }
+    }
+    var fileName = docName
+    var slash = docName.lastIndexOf("/")
+    if (slash >= 0) {
+        fileName = docName.substring(slash + 1)
+    }
+    var block = null
+    var docText = null
+    if (cfg.imageTypes.includes(contentType)) {
+        block = {type: "image", url: "system.documents/" + docName}
+    } else if (cfg.fileTypes.includes(contentType)) {
+        block = {type: "file", url: "system.documents/" + docName, extras: {filename: fileName}}
+    } else if (contentType.startsWith("text/") || cfg.textTypes.includes(contentType)) {
+        // Text documents are read here, so runExtraction can fence and scan them like extractText input.
+        // The document is passed as a template value, not as the template, so its own $ signs stay as written.
+        docText = io.vantiq.text.Template.format("${doc}", {doc: io.vantiq.text.Template.documentReference(docName)})
+        if (docText == null) {
+            docText = ""
+        }
+    } else {
+        exception("com.vantiq.accel.intake.contentType.unsupported", "{0} has content type {1}. Supported: PDF, PNG, JPEG, GIF, WebP and text (plain, Markdown, CSV, HTML, JSON, XML). Set the document's fileType if it is wrong.", [docName, doc.fileType])
+    }
+    result = {ref: "system.documents/" + docName, kind: "document", name: docName, contentType: contentType, size: doc.contentSize, block: block, text: docText}
+}
+return result

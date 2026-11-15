@@ -1,0 +1,72 @@
+// Applies an approval outcome to its incident. Only the incident's current approval counts: a decision on
+// an approval that escalation replaced, a cancellation (this asset cancels approvals only when it
+// escalates or withdraws), or a second delivery of the same decision is ignored. Approved raises the
+// ticket; rejected and expired close the incident; undeliverable fails it. A retry from retryTicket
+// raises again with the same approval. Returns {incidentId, outcome, closeAs, ticket} for the incident
+// loop: closeAs is completed or failed when the collaboration should close.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.applyDecision(
+    decision Object REQUIRED DESCRIPTION "The Decision forwarded from the hub's ApprovalDecided event, or a retry."
+): Object
+
+var cfg = AlertToAction.settings()
+var result = {incidentId: decision.incidentId, outcome: "ignored", closeAs: null, ticket: null}
+var incident = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == decision.incidentId
+var waiting = false
+var retrying = false
+if (incident != null && incident.approvalId == decision.approvalId) {
+    waiting = ["awaitingApproval", "escalated"].includes(incident.status) && decision.status != "cancelled"
+    retrying = incident.status == "ticketFailed" && decision.retry == true
+}
+if (retrying) {
+    var again = AlertToAction.raiseTicket(incident, cfg)
+    result.outcome = again.outcome
+    result.ticket = again.ticket
+} else if (waiting) {
+    var approval = incident.approval
+    approval.status = decision.status
+    approval.decision = decision.decision
+    approval.decidedBy = decision.decidedBy
+    approval.comment = decision.comment
+    approval.decidedAt = decision.decidedAt
+    if (decision.status == "approved") {
+        var approved = AlertToAction.update(incident, {status: "approved", approval: approval}, "decided", {approvalId: decision.approvalId, status: decision.status})
+        if (approved.applied) {
+            AlertToAction.writeAudit("approvalDecided", decision.status, incident.incidentId, {approvalId: decision.approvalId, level: approval.level}, cfg)
+            // The decision ends the wait.
+            AlertToAction.stopTimer(incident.collaborationId)
+            var raised = AlertToAction.raiseTicket(approved.incident, cfg)
+            result.outcome = raised.outcome
+            result.ticket = raised.ticket
+        }
+    } else {
+        var changes = {approval: approval, closedAt: now()}
+        if (decision.status == "expired") {
+            changes.status = "expired"
+            changes.closeReason = "No decision before the approval expired."
+            result.closeAs = "completed"
+        } else if (decision.status == "undeliverable") {
+            changes.status = "failed"
+            changes.closeReason = "The approval request couldn't be delivered."
+            changes.error = {stage: "approval", code: "com.vantiq.accel.ops.approvalUndeliverable", message: decision.comment}
+            result.closeAs = "failed"
+        } else {
+            // rejected, or a custom option that isn't approve.
+            changes.status = "rejected"
+            changes.closeReason = "Rejected by the approver."
+            result.closeAs = "completed"
+        }
+        var closed = AlertToAction.update(incident, changes, "decided", {approvalId: decision.approvalId, status: decision.status})
+        if (closed.applied) {
+            AlertToAction.writeAudit("approvalDecided", decision.status, incident.incidentId, {approvalId: decision.approvalId, level: approval.level}, cfg)
+            AlertToAction.stopTimer(incident.collaborationId)
+            result.outcome = changes.status
+        } else {
+            result.closeAs = null
+        }
+    }
+} else {
+    log.debug("AlertToAction: ignored the {} outcome of approval {} for incident {}", [decision.status, decision.approvalId, decision.incidentId])
+}
+return result

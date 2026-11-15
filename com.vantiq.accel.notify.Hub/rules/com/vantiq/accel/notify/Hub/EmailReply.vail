@@ -1,0 +1,8 @@
+// Treats mail the EmailChannel mailbox receives over IMAP as possible approval replies. Mail without
+// [APR-<code>] in the subject is ignored.
+package com.vantiq.accel.notify.Hub
+
+RULE EmailReply
+WHEN EVENT OCCURS ON "/sources/com.vantiq.accel.notify.EmailChannel" AS mailEvent
+
+com.vantiq.accel.notify.Hub.handleEmailReply(mailEvent.value)

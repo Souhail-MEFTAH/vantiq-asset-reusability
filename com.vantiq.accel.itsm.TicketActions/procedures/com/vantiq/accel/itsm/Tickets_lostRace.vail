@@ -1,0 +1,20 @@
+// Decides what a failed optimistic-concurrency UPDATE of a ticket row means. The platform reports a
+// version conflict and a missing write right with the same code, so the row is read again: when it is
+// gone or its ars_version moved, another call changed it first, which is a lost race, and true comes
+// back. Anything else, including a caller without write access, is rethrown rather than mistaken for a
+// race.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.lostRace(
+    updateError Object REQUIRED DESCRIPTION "The exception the UPDATE threw.",
+    ticketRef String REQUIRED DESCRIPTION "The row the UPDATE targeted.",
+    readVersion Integer REQUIRED DESCRIPTION "The ars_version the UPDATE expected."
+): Boolean
+
+var wantedRef = ticketRef
+var current = SELECT ONE ars_version FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == wantedRef
+var lost = updateError.code == "io.vantiq.update.authorization.or.version.conflict" && (current == null || current.ars_version != readVersion)
+if (!lost) {
+    rethrow(updateError)
+}
+return lost

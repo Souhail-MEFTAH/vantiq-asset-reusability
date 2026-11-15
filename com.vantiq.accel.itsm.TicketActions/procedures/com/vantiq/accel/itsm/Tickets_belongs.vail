@@ -1,0 +1,13 @@
+// Whether a ticket row belongs to the configuration: raised under the same targetRef (target, mode,
+// instance or adapter, table or project) and not retired since. Only such tickets hold their keys, are
+// synced and take notes. The others were raised before a reinstall changed where tickets go, and their
+// ids mean nothing to the system configured now.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.belongs(
+    row Object REQUIRED DESCRIPTION "A ticket row.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Boolean
+
+var result = row.retiredAt == null && row.targetRef == cfg.targetRef
+return result

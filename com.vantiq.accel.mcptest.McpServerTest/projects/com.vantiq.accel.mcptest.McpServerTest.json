@@ -1,0 +1,174 @@
+{
+  "name": "com.vantiq.accel.mcptest.McpServerTest",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "v": 6,
+    "filterBitArray": "ffffffffffffffffffffffffffffffff",
+    "showGrid": true,
+    "isModeloProject": true,
+    "description": "Test assembly for installing a Vantiq-hosted MCP server through a catalog. 1.45.0-SNAPSHOT fails to install an assembly that contains a `system.mcpservers` resource, so from 0.0.2 the server ships as code: after install, run `com.vantiq.accel.mcptest.McpSetup.createServer()` to create `com.vantiq.accel.mcptest.TestServer` (2 tools from `EchoTools`, 1 resource, 1 prompt), and run `removeServer()` before uninstalling. Not for release. Version 0.0.2.",
+    "dockDimensions": {
+      "right": 220,
+      "bottom": 200,
+      "left": 210,
+      "via": 450,
+      "viewtabs": 0,
+      "top": 0,
+      "debug": [
+        0,
+        0,
+        0
+      ]
+    },
+    "openFolders": [
+      "com.vantiq.accel.mcptest",
+      "com.vantiq.accel.mcptest/mcpserver",
+      "com.vantiq.accel.mcptest/services"
+    ],
+    "viewUUID": "MAINVIEW",
+    "rootViewFlavor": 5,
+    "type": "dev",
+    "addRelatedResources": false,
+    "dockCollapsed": {
+      "right": false,
+      "bottom": false,
+      "left": false,
+      "viewtabs": false,
+      "top": false,
+      "via": true
+    },
+    "layoutStyle": "flex",
+    "structure": {
+      "fraction": 1,
+      "type": "R[0]"
+    },
+    "partitionsSettings": {}
+  },
+  "resources": [
+    {
+      "name": "com.vantiq.accel.mcptest.EchoTools",
+      "type": 63,
+      "resourceReference": "/services/com.vantiq.accel.mcptest.EchoTools",
+      "label": "com.vantiq.accel.mcptest.EchoTools",
+      "timestamp": "2026-10-19T02:47:37.344Z"
+    },
+    {
+      "name": "com.vantiq.accel.mcptest.EchoTools.echo",
+      "type": 3,
+      "resourceReference": "/procedures/com.vantiq.accel.mcptest.EchoTools.echo",
+      "packageName": "com.vantiq.accel.mcptest",
+      "serviceName": "EchoTools",
+      "procedureName": "echo",
+      "label": "com.vantiq.accel.mcptest.EchoTools.echo",
+      "timestamp": "2026-10-19T02:47:39.421Z"
+    },
+    {
+      "name": "com.vantiq.accel.mcptest.EchoTools.js",
+      "type": 19,
+      "resourceReference": "/documents/com.vantiq.accel.mcptest.EchoTools.js",
+      "isGenerated": true,
+      "timestamp": "2026-10-19T02:47:37.445Z"
+    },
+    {
+      "name": "com.vantiq.accel.mcptest.EchoTools.namespaceInfo",
+      "type": 3,
+      "resourceReference": "/procedures/com.vantiq.accel.mcptest.EchoTools.namespaceInfo",
+      "packageName": "com.vantiq.accel.mcptest",
+      "serviceName": "EchoTools",
+      "procedureName": "namespaceInfo",
+      "label": "com.vantiq.accel.mcptest.EchoTools.namespaceInfo",
+      "timestamp": "2026-10-19T02:47:41.271Z"
+    },
+    {
+      "name": "com.vantiq.accel.mcptest.summarize-prompt.md",
+      "type": 19,
+      "resourceReference": "/documents/com.vantiq.accel.mcptest.summarize-prompt.md",
+      "label": "com.vantiq.accel.mcptest.summarize-prompt.md",
+      "timestamp": "2026-10-19T02:50:31.665Z"
+    },
+    {
+      "name": "com/vantiq/accel/mcptest/guide.md",
+      "type": 19,
+      "resourceReference": "/documents/com/vantiq/accel/mcptest/guide.md",
+      "label": "com/vantiq/accel/mcptest/guide.md",
+      "timestamp": "2026-10-19T02:47:49.164Z"
+    },
+    {
+      "name": "com/vantiq/accel/mcptest/instructions.md",
+      "type": 19,
+      "resourceReference": "/documents/com/vantiq/accel/mcptest/instructions.md",
+      "label": "com/vantiq/accel/mcptest/instructions.md",
+      "timestamp": "2026-10-19T02:47:46.400Z"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcptest.McpSetup"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcptest.McpSetup.createServer"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.mcptest.McpSetup.removeServer"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcptest.EchoTools",
+      "description": "Interface: the read-only tools exposed through MCP."
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.mcptest.McpSetup",
+      "description": "Setup: createServer() after install, removeServer() before uninstall."
+    }
+  ],
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.0.2",
+    "tags": "#accelerator\n#mcp\n#test"
+  },
+  "links": [
+    {
+      "source": "services/com.vantiq.accel.mcptest.EchoTools",
+      "target": "document/com.vantiq.accel.mcptest.EchoTools.js"
+    },
+    {
+      "source": "services/com.vantiq.accel.mcptest.EchoTools",
+      "target": "procedure/com.vantiq.accel.mcptest.EchoTools.namespaceInfo"
+    },
+    {
+      "source": "services/com.vantiq.accel.mcptest.EchoTools",
+      "target": "procedure/com.vantiq.accel.mcptest.EchoTools.echo"
+    }
+  ],
+  "partitions": [],
+  "selectData": {},
+  "tools": [
+    {
+      "name": "Errors",
+      "type": 13,
+      "isPinned": false
+    },
+    {
+      "name": "Inactive Panes",
+      "type": 99,
+      "isPinned": false,
+      "dockLocation": "top"
+    },
+    {
+      "name": "Project Contents",
+      "type": 2,
+      "isPinned": false
+    }
+  ],
+  "views": [
+    {
+      "name": "Project Contents",
+      "projectToolKeys": [
+        "errorviewer/Errors",
+        "tiledock/Inactive Panes",
+        "list/Project Contents"
+      ]
+    }
+  ],
+  "ars_relationships": []
+}

@@ -1,0 +1,105 @@
+{
+  "name": "com.vantiq.accel.agents.StarterKit",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**Agent Starter Kit**: two working Vantiq agents to copy from. `com.vantiq.accel.agents.TemplateAgent` (work items: create, list, complete) shows dispatch-quality skill descriptions, Tasks, domain state and requestUserInput. `com.vantiq.accel.agents.Orchestrator` discovers agents by tag, plans with a GenAI procedure and runs the plan with executePlan. Both dispatch with AI Foundation's `com.vantiq.accel.ai.Generative`, so install and configure AI Foundation first. Optional configuration: `agentTag` (default accel-agent). Check with `com.vantiq.accel.agents.StarterKit.healthCheck()`. See `com/vantiq/accel/agents/StarterKit/README.md`. Version 0.1.0.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.StarterKit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.StarterKit.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.StarterKit.listAgents"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.TemplateAgent"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.TemplateAgent.createWorkItem"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.TemplateAgent.listWorkItems"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.TemplateAgent.completeWorkItem"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.TemplateAgent.taskContext"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.TemplateAgent.normalizePriority"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.agents.WorkItem"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.Orchestrator"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.agents.Orchestrator.handleRequest"
+    },
+    {
+      "resourceReference": "/system.genaiflows/com.vantiq.accel.agents.Orchestrator:planRequest"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/agents/StarterKit/planner-prompt.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/agents/StarterKit/README.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.StarterKit",
+      "description": "Interface: healthCheck() checks the kit end to end; listAgents(tag) shows which agents the orchestrator can discover."
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.TemplateAgent",
+      "description": "Template agent to copy: work-item skills showing skill descriptions, Tasks, domain state and requestUserInput."
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.agents.Orchestrator",
+      "description": "Planning orchestrator agent: discovers agents by tag, plans with a GenAI procedure, runs the plan with executePlan."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.agents.WorkItem",
+      "description": "The template agent's domain entity. Copy and rename it with the agent."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/agents/StarterKit/README.md",
+      "description": "Installation, cloning and testing guide."
+    }
+  ],
+  "configurationProperties": {
+    "agentTag": {
+      "type": "String",
+      "default": "accel-agent",
+      "description": "The orchestrator delegates to every agent whose ars_properties.tags contains this tag."
+    }
+  },
+  "configurationMappings": {
+    "agentTag": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.agents.Orchestrator.handleRequest",
+        "property": "agentTag"
+      },
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.agents.StarterKit.healthCheck",
+        "property": "agentTag"
+      }
+    ]
+  },
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.0",
+    "tags": "#accelerator\n#ai\n#agents\n#a2a"
+  },
+  "ars_relationships": []
+}

@@ -1,0 +1,34 @@
+// Reads the delivery log, newest first. Filter by notificationId (from notify or broadcast), channel
+// or status (pending, sending, sent, retrying, failed, skipped). Each record has the recipients,
+// message, attempts, whether the send was mocked, the last error and the attempt history. Records
+// expire after 30 days.
+package com.vantiq.accel.notify
+import service Utils
+
+STATELESS PROCEDURE Hub.getDeliveries(
+    notificationId String DESCRIPTION "Only deliveries of this notification.",
+    channel String DESCRIPTION "Only deliveries on this channel: email, teams, slack, sms, chatbot or push.",
+    status String DESCRIPTION "Only deliveries with this status: pending, sending, sent, retrying, failed or skipped.",
+    limit Integer DEFAULT 50 DESCRIPTION "Most records to return, 1 to 500. Defaults to 50."
+): Object Array
+
+var qual = {}
+if (notificationId != null) {
+    qual.notificationId = notificationId
+}
+if (channel != null) {
+    qual.channel = channel.trim().toLowerCase()
+}
+if (status != null) {
+    qual.status = status.trim()
+}
+var max = 50
+if (limit != null) {
+    max = Math.min(Math.max(limit, 1), 500)
+}
+var rows = SELECT * FROM com.vantiq.accel.notify.DeliveryLog WITH LIMIT = max WHERE qual ORDER BY createdAt DESC
+var deliveries = []
+for (row in rows) {
+    deliveries.push(Utils.stripSystemProperties(row))
+}
+return deliveries

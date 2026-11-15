@@ -1,0 +1,27 @@
+// Undoes a claim that didn't produce a ticket: deletes the creating row, which frees the key, and frees
+// approvals that wrote nothing so they can be presented again. The delete matches the row's ars_version,
+// so a raise that took the claim over in the meantime keeps it. A failed raise frees only its own
+// approval's records (approvalIds: its id and its fingerprint): after a takeover, the raise that stopped
+// half-way may have created a ticket with its approval, which must stay used. The sync's recovery, which
+// found no ticket for the key, frees every approval of the claim (freeAll), because none of them wrote
+// anything. Returns whether the claim was deleted.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.release(
+    row Object REQUIRED DESCRIPTION "The creating ticket row as read, including ars_version.",
+    approvalIds String ARRAY DESCRIPTION "The failed raise's own ApprovalUse ids, or empty.",
+    freeAll Boolean REQUIRED DESCRIPTION "true frees every approval used for this claim, once the claim is deleted."
+): Boolean
+
+var ref = row.ticketRef
+var version = row.ars_version
+DELETE com.vantiq.accel.itsm.Ticket WHERE ticketRef == ref AND status == "creating" AND ars_version == version
+var remaining = SELECT ONE ticketRef FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == ref
+var released = remaining == null
+if (approvalIds != null && approvalIds.size() > 0) {
+    var ownIds = approvalIds
+    DELETE com.vantiq.accel.itsm.ApprovalUse WHERE ticketRef == ref AND approvalId in ownIds
+} else if (freeAll && released) {
+    DELETE com.vantiq.accel.itsm.ApprovalUse WHERE ticketRef == ref
+}
+return released

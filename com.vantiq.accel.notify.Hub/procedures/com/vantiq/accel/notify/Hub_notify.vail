@@ -1,0 +1,30 @@
+// Sends a notification to people on one channel: email, teams, slack, sms, chatbot or push. Every attempt is
+// recorded in the delivery log (com.vantiq.accel.notify.DeliveryLog), and transient failures are
+// retried automatically. Returns the notificationId, the overall status (sent, retrying, partial,
+// failed or skipped) and one summary per delivery. A channel that isn't active is skipped and nothing
+// is sent. Throws com.vantiq.accel.notify.invalidRequest for an unknown channel, a blank message or
+// badly formatted recipients.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.notify(
+    channel String REQUIRED DESCRIPTION "Channel to send on: email, teams, slack, sms, chatbot or push.",
+    recipients String ARRAY REQUIRED DESCRIPTION "Who to notify, in the channel's format: email addresses, with or without a display name (Jane Doe <jane@example.com>); Slack channel IDs, channel names or user IDs; E.164 phone numbers for sms; service:channel pairs such as msteams:Approvals for chatbot; Vantiq user names or group:<name> for push. Teams posts to its webhook's channel, so pass an empty array.",
+    subject String DESCRIPTION "Subject line for email, bold title for Slack and Teams, first line for chatbot, title for push, prefix for SMS.",
+    message String REQUIRED DESCRIPTION "The message text.",
+    data Object DESCRIPTION "Optional extras: html, attachments and from for email; blocks and threadTs for Slack; card (an Adaptive Card) for Teams; payload (extra fields for the mobile app) for push. Every key is kept in the delivery log."
+): Object
+
+var entry = Hub.findChannel(channel)
+var errors = []
+if (entry == null) {
+    errors.push("Unknown channel '" + channel + "'. Use email, teams, slack, sms, chatbot or push.")
+} else {
+    errors = Hub.validate(entry, recipients, message, data)
+}
+var result = null
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.notify.invalidRequest", "notify failed: " + errors.join(" "), [])
+} else {
+    result = Hub.dispatch(uuid(), entry, recipients, subject, message, data)
+}
+return result

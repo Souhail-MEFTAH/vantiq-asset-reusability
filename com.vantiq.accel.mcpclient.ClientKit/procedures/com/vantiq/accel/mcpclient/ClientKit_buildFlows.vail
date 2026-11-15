@@ -1,0 +1,126 @@
+// Builds the GenAI procedure definitions generated for one registry row, without saving them. Each
+// flow carries the server's connection, with its Secret as @secrets(...), in its saved configuration,
+// because a runtime config override can't resolve Secrets. A disabled server gets stub flows that
+// fail with a clear message. Returns the flow prefix and, per kind, the name, definition and specHash.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.buildFlows(row Object REQUIRED, cfg Object REQUIRED): Object
+
+var prefix = row.alias.replace("-", "_")
+var kinds = ["listTools", "listResources", "listPrompts", "readResource", "renderPrompt", "ask", "askWrites"]
+var host = cfg.hostService
+var marker = cfg.generatedMarker + " " + cfg.version + " for MCP server " + row.alias + "."
+var enabled = row.enabled != false
+
+var servers = {}
+var readPolicy = ""
+var writePolicy = ""
+if (enabled) {
+    var conn = ClientKit.connectionFor(row)
+    servers[row.alias] = conn
+    readPolicy = ClientKit.policyText(row, false, cfg)
+    writePolicy = ClientKit.policyText(row, true, cfg)
+}
+
+var flows = []
+for (kind in kinds) {
+    var assembly = null
+    var what = ""
+    if (!enabled) {
+        what = "Disabled stub: raises an error until the server is enabled again."
+        var stubMsg = "The MCP server " + row.alias + " is disabled in the MCP tool policy registry. Enable it with com.vantiq.accel.mcpclient.ClientKit.registerServer(..., enabled: true)."
+        assembly = {
+            Input: {component: "io.vantiq.ai.components.InitialInput", configuration: {}, children: ["Disabled"]},
+            Disabled: {component: "io.vantiq.ai.components.CodeBlock", configuration: {codeBlock: {language: "python", code: "raise Exception(" + stringify(stubMsg) + ")"}}, inputType: {type: "Any"}, outputType: {type: "Any"}, children: []}
+        }
+    } else if (kind == "listTools" || kind == "listResources" || kind == "listPrompts") {
+        var listKind = "Tools"
+        what = "Lists the server's tools (McpList). Input is ignored. Returns {server, name, description, inputSchema, annotations?} rows."
+        if (kind == "listResources") {
+            listKind = "Static Resources"
+            what = "Lists the server's static resources (McpList). Input is ignored. Returns {server, uri, name, description, mimeType} rows."
+        }
+        if (kind == "listPrompts") {
+            listKind = "Prompts"
+            what = "Lists the server's prompts (McpList). Input is ignored. Returns {server, name, description, arguments} rows."
+        }
+        assembly = {
+            Input: {component: "io.vantiq.ai.components.InitialInput", configuration: {}, children: ["List"]},
+            List: {component: "io.vantiq.ai.components.McpList", configuration: {mcpServers: servers, kind: listKind, maxListEntries: 500}, children: []}
+        }
+    } else if (kind == "readResource") {
+        what = "Reads one text resource (McpResource). Input: {uri}. Returns the text."
+        assembly = {
+            Input: {component: "io.vantiq.ai.components.InitialInput", configuration: {}, children: ["Read"]},
+            Read: {component: "io.vantiq.ai.components.McpResource", configuration: {mcpServers: servers, urisInputProperty: "uri", contentOnly: true}, children: []}
+        }
+    } else if (kind == "renderPrompt") {
+        what = "Renders a server prompt (PromptFromMcp). Input: {name, args} with String argument values; pass every templated argument. Returns [{role, content}] messages."
+        assembly = {
+            Input: {component: "io.vantiq.ai.components.InitialInput", configuration: {}, children: ["Render"]},
+            Render: {component: "io.vantiq.ai.components.PromptFromMcp", configuration: {mcpServers: servers, promptNameInputProperty: "name", argumentsInputProperty: "args"}, children: ["ToMessages"]},
+            ToMessages: {component: "io.vantiq.ai.components.CodeBlock", configuration: {codeBlock: {language: "python", code: "roles = {'human': 'user', 'ai': 'assistant'}\nreturn [{'role': roles.get(m.type, m.type), 'content': m.content} for m in input.to_messages()]"}}, inputType: {type: "langchain_core.PromptValue"}, outputType: {type: "Object", multi: true}, children: []}
+        }
+    } else {
+        var writes = kind == "askWrites"
+        var authorizer = "com.vantiq.accel.mcpclient.ClientKit.authorizeAskTool"
+        var policy = readPolicy
+        var pyWrites = "False"
+        what = "Answers a request with the server's tools through the LLM, read-only: tools that change state are blocked. Input: a String, or {question, instructions?, contextId?, taskId?}. Returns the answer String. Every tool call passes ClientKit.authorizeAskTool, whose audit records carry the contextId and taskId passed in."
+        if (writes) {
+            authorizer = "com.vantiq.accel.mcpclient.ClientKit.authorizeAskWriteTool"
+            policy = writePolicy
+            pyWrites = "True"
+            what = "Answers a request with the server's tools through the LLM, including tools that change state (after writeApprovalProcedure, if configured). Input: a String, or {question, instructions?, contextId?, taskId?}. Returns the answer String. Every tool call passes ClientKit.authorizeAskWriteTool, whose audit records carry the contextId and taskId passed in."
+        }
+        // Begin records the run with the caller's ids for the authorizer, Keep holds its id in flowstate,
+        // and End closes it after the answer.
+        var beginCode = "req = input\nif isinstance(req, str):\n    req = {'question': req}\nreturn {'alias': " + stringify(row.alias) + ", 'writes': " + pyWrites + ", 'question': req.get('question'), 'instructions': req.get('instructions'), 'contextId': req.get('contextId'), 'taskId': req.get('taskId')}"
+        assembly = {
+            Input: {component: "io.vantiq.ai.components.InitialInput", configuration: {}, children: ["Begin"]},
+            Begin: {
+                component: "io.vantiq.ai.components.Procedure",
+                configuration: {procedure: {type: "procedures", value: "com.vantiq.accel.mcpclient.ClientKit.askBegin"}, parameters: {code: beginCode, language: "python"}},
+                inputType: {type: "Any"},
+                children: ["Keep"]
+            },
+            Keep: {component: "io.vantiq.ai.components.CodeBlock", configuration: {codeBlock: {language: "python", code: "flowstate['kitRunId'] = input.get('runId')\nreturn {'question': input.get('question'), 'instructions': input.get('instructions') or ''}"}}, inputType: {type: "Object"}, outputType: {type: "Object"}, children: ["Prompt"]},
+            Prompt: {
+                component: "io.vantiq.ai.components.PromptFromMessages",
+                configuration: {
+                    messageTemplates: [
+                        {type: "system", template: {type: "String", value: "{kitPolicy}{instructions}"}},
+                        {type: "human", template: {type: "String", value: "{question}"}}
+                    ],
+                    defaultValues: [
+                        {label: "kitPolicy", code: stringify(policy), language: "python"},
+                        {label: "instructions", code: "\"\"", language: "python"}
+                    ]
+                },
+                children: ["Answer"]
+            },
+            Answer: {component: "io.vantiq.ai.components.Tool", configuration: {llm: cfg.askLlm, mcpTools: servers, mode: "Execute", authorizer: authorizer, invocationLimit: cfg.invocationLimit, outputType: "String"}, children: ["End"]},
+            End: {
+                component: "io.vantiq.ai.components.Procedure",
+                configuration: {procedure: {type: "procedures", value: "com.vantiq.accel.mcpclient.ClientKit.askEnd"}, parameters: {code: "return {'runId': flowstate.get('kitRunId'), 'answer': input}", language: "python"}},
+                inputType: {type: "String"},
+                children: []
+            }
+        }
+    }
+    var name = prefix + "_" + kind
+    var def = {
+        name: name,
+        serviceName: host,
+        isComponent: false,
+        isPrivate: false,
+        description: marker + " " + what + " Do not edit; run ClientKit.regenerate.",
+        disableTracing: true,
+        assembly: assembly
+    }
+    var hash = Encode.base64(Hash.sha256(stringify({v: cfg.version, def: def})))
+    def.ars_properties = {accelKit: cfg.kit, kitVersion: cfg.version, alias: row.alias, kind: kind, specHash: hash}
+    flows.push({kind: kind, name: name, def: def, hash: hash})
+}
+var result = {alias: row.alias, prefix: prefix, host: host, flows: flows}
+return result

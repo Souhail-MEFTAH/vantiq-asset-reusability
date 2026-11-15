@@ -1,0 +1,29 @@
+// Lists what stops demo mode from being offline: Reliable outbound delivery must be in testMode, so
+// approval requests and technician messages go to its mock outbox, and the ITSM asset must use its mock
+// target or its testMode (requests go to its built-in emulator), so no real ticket is raised. Demo mode
+// refuses to open an approval while this list isn't empty, so a demo can never send a real message or
+// create a real ticket.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.offlineProblems(): String ARRAY
+
+var problems = []
+try {
+    var hub = com.vantiq.accel.notify.Hub.healthCheck()
+    if (hub.testMode != true) {
+        problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) isn't in testMode, so a demo approval or message could be sent for real. Reinstall it with testMode: true.")
+    }
+} catch (hubError) {
+    problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) didn't answer its healthCheck: " + hubError.code)
+}
+try {
+    var tickets = com.vantiq.accel.itsm.Tickets.healthCheck()
+    // testMode sends ServiceNow and Jira requests to the ITSM asset's emulator; a custom adapter ignores it.
+    var emulated = tickets.testMode == true && ["servicenow", "jira"].includes(tickets.target)
+    if (tickets.target != "mock" && !emulated) {
+        problems.push("The ITSM asset (com.vantiq.accel.itsm.TicketActions) uses the target " + tickets.target + ", so a demo could raise a real ticket. Reinstall it with target mock, or servicenow or jira with testMode: true.")
+    }
+} catch (ticketsError) {
+    problems.push("The ITSM asset (com.vantiq.accel.itsm.TicketActions) didn't answer its healthCheck: " + ticketsError.code)
+}
+return problems

@@ -1,0 +1,15 @@
+// The mock target's read (adapter contract): returns the mock ticket with this id, or null when it no
+// longer exists.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE MockItsm.get(
+    ticketId String REQUIRED DESCRIPTION "The ticketId create returned."
+): Object
+
+var wantedId = ticketId
+var row = SELECT ONE FROM com.vantiq.accel.itsm.MockTicket WHERE system == "mock" AND ticketId == wantedId
+var found = null
+if (row != null) {
+    found = MockItsm.adapterView(row)
+}
+return found

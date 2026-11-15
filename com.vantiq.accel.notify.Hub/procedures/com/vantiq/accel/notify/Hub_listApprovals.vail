@@ -1,0 +1,36 @@
+// Lists approvals, newest first, optionally only those with a status (pending, approved, rejected,
+// decided, expired, cancelled, undeliverable) or for one approver.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.listApprovals(
+    status String DESCRIPTION "Only approvals with this status.",
+    approver String DESCRIPTION "Only approvals for this approver.",
+    limit Integer DEFAULT 50 DESCRIPTION "Most approvals to return, 1 to 500. Defaults to 50."
+): Object Array
+
+var qual = {}
+if (status != null) {
+    qual.status = status.trim().toLowerCase()
+}
+if (approver != null) {
+    var wanted = approver.trim()
+    qual.approver = wanted
+    // Email approvers are stored as bare addresses; also match one stored as written before 0.2.1.
+    var asAddress = Hub.parseAddress(wanted)
+    if (asAddress.address != null) {
+        if (asAddress.address != wanted) {
+            qual.approver = {"$in": [asAddress.address, wanted]}
+        }
+    }
+}
+var max = 50
+if (limit != null) {
+    max = Math.min(Math.max(limit, 1), 500)
+}
+var rows = SELECT * FROM com.vantiq.accel.notify.Approval WITH LIMIT = max WHERE qual ORDER BY requestedAt DESC
+var approvals = []
+for (row in rows) {
+    var summary = Hub.approvalSummary(row)
+    approvals.push(summary)
+}
+return approvals

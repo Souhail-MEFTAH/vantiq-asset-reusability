@@ -1,0 +1,356 @@
+// Exposes a Vantiq service as a Vantiq-hosted MCP server, so MCP clients such as Claude,
+// GitHub Copilot and Cursor can call its public procedures as tools. Creates or updates the
+// MCP server and returns the endpoint URL, the tool names and any warnings. Run it again after
+// changing the service's interface.
+package com.vantiq.accel.mcp
+
+STATELESS PROCEDURE ServerKit.exposeService(
+    serviceName String REQUIRED DESCRIPTION "Fully qualified name of the service to expose, for example com.acme.Orders.",
+    serverName String DESCRIPTION "Resource id of the MCP server to create. Defaults to the service name followed by Mcp, for example com.acme.OrdersMcp.",
+    displayName String DESCRIPTION "Name MCP clients show for the server. Defaults to the service's simple name followed by (Vantiq).",
+    procedures String ARRAY DESCRIPTION "Subset of the service's public procedures to expose. Defaults to all of them.",
+    toolNaming String DESCRIPTION "short names each tool after its procedure (getOrder). qualified uses the platform names (com_acme_Orders_getOrder) and picks up interface changes automatically. Defaults to the kit's defaultToolNaming setting.",
+    toolPrefix String DESCRIPTION "Optional prefix added to short tool names, for example orders_.",
+    instructionsDocument String DESCRIPTION "Name of a document returned to clients as the server instructions.",
+    resourceDocuments Object ARRAY DESCRIPTION "Documents to expose as MCP resources. Each entry is {document, name, title, description}; only document is required.",
+    prompts Object ARRAY DESCRIPTION "Prompt templates to expose. Each entry is {document, name, description, arguments}. Arguments are names or {name, description, required} objects matching the template's ${...} placeholders. Template documents need flat names without /.",
+    version String DEFAULT "1.0.0" DESCRIPTION "Version string reported to clients. Defaults to 1.0.0.",
+    annotations Object DESCRIPTION "MCP tool annotations by procedure name, for example {getOrder: {readOnlyHint: true}, cancelOrder: {destructiveHint: true}}. Keys: title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint. Short tool names only."
+): Object
+
+var kitService = "com.vantiq.accel.mcp.ServerKit"
+var kitVersion = "0.1.3"
+var errors = []
+var warnings = []
+var hintKeys = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]
+
+// Assembly configuration. Outside an installed kit there is none, so fall back to defaults.
+var allowedPrefixes = []
+var defaultNaming = "short"
+try {
+    var configuredPrefixes = ResourceConfig.get("allowedServicePrefixes")
+    if (configuredPrefixes != null) {
+        allowedPrefixes = configuredPrefixes
+    }
+} catch (prefixConfigError) {
+    log.debug("ServerKit: no allowedServicePrefixes configuration, so any service may be exposed")
+}
+try {
+    var configuredNaming = ResourceConfig.get("defaultToolNaming")
+    if (configuredNaming != null) {
+        defaultNaming = configuredNaming
+    }
+} catch (namingConfigError) {
+    log.debug("ServerKit: no defaultToolNaming configuration, using short")
+}
+
+var naming = toolNaming
+if (naming == null || naming == "") {
+    naming = defaultNaming
+}
+if (naming != "short" && naming != "qualified") {
+    errors.push("toolNaming must be 'short' or 'qualified', not '" + naming + "'.")
+}
+
+// Guard rails: no platform services, no self-exposure, and an optional allow-list.
+if (serviceName.startsWith("io.vantiq.") || serviceName.startsWith("system.") || serviceName == kitService) {
+    errors.push("Service " + serviceName + " can't be exposed. Platform services and the MCP Server Kit itself are blocked.")
+}
+if (allowedPrefixes.size() > 0) {
+    var allowed = false
+    for (prefix in allowedPrefixes) {
+        if (serviceName.startsWith(prefix)) {
+            allowed = true
+        }
+    }
+    if (!allowed) {
+        errors.push("Service " + serviceName + " doesn't start with any of the kit's allowedServicePrefixes (" + allowedPrefixes.join(", ") + ").")
+    }
+}
+
+// Read the service's public interface.
+var svc = SELECT ONE FROM system.services WHERE name == serviceName
+var iface = []
+if (svc == null) {
+    errors.push("Service " + serviceName + " was not found in namespace " + Context.namespace() + ".")
+} else if (svc["interface"] != null) {
+    iface = svc["interface"]
+}
+
+var wantAll = true
+if (procedures != null) {
+    if (procedures.size() > 0) {
+        wantAll = false
+    }
+}
+var selected = []
+var selectedNames = []
+for (entry in iface) {
+    var include = wantAll
+    if (!wantAll) {
+        include = procedures.includes(entry.name)
+    }
+    if (include) {
+        selected.push(entry)
+        selectedNames.push(entry.name)
+    }
+}
+if (!wantAll) {
+    for (requested in procedures) {
+        if (!selectedNames.includes(requested)) {
+            errors.push("Procedure " + requested + " is not part of " + serviceName + "'s public interface.")
+        }
+    }
+}
+if (svc != null && selected.size() == 0) {
+    errors.push("Service " + serviceName + " has no public procedures to expose.")
+}
+
+// Annotations: only for exposed procedures, only the MCP keys, booleans for the hints.
+var annotated = 0
+if (annotations != null) {
+    if (naming == "qualified") {
+        warnings.push("annotations were ignored: service-derived tools can't carry them, so use toolNaming short.")
+    } else {
+        // Looping over an object yields {key, value} entries.
+        for (annotationEntry in annotations) {
+            var annotatedProc = annotationEntry.key
+            if (!selectedNames.includes(annotatedProc)) {
+                errors.push("annotations names " + annotatedProc + ", which isn't one of the exposed procedures.")
+            } else {
+                var hints = annotationEntry.value
+                if (typeOf(hints) != "Object") {
+                    errors.push("annotations for " + annotatedProc + " must be an object such as {readOnlyHint: true}.")
+                    hints = {}
+                }
+                for (hintEntry in hints) {
+                    var hintKey = hintEntry.key
+                    if (hintKey == "title") {
+                        if (typeOf(hintEntry.value) != "String") {
+                            errors.push("annotations for " + annotatedProc + ": title must be a String.")
+                        }
+                    } else if (!hintKeys.includes(hintKey)) {
+                        errors.push("annotations for " + annotatedProc + ": " + hintKey + " isn't an MCP tool annotation. Use title, " + hintKeys.join(", ") + ".")
+                    } else if (typeOf(hintEntry.value) != "Boolean") {
+                        errors.push("annotations for " + annotatedProc + ": " + hintKey + " must be true or false.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Tools.
+var tools = []
+var toolNames = []
+var qualifiedPrefix = serviceName.replace("[.]", "_") + "_"
+if (naming == "qualified") {
+    if (wantAll) {
+        tools.push({tool: "/services/" + serviceName})
+    } else {
+        for (entry in selected) {
+            tools.push({tool: "/procedures/" + serviceName + "." + entry.name})
+        }
+    }
+    for (entry in selected) {
+        toolNames.push(qualifiedPrefix + entry.name)
+    }
+} else {
+    var shortPrefix = ""
+    if (toolPrefix != null) {
+        shortPrefix = toolPrefix
+    }
+    for (entry in selected) {
+        var properties = {}
+        var required = []
+        if (entry.parameters != null) {
+            for (param in entry.parameters) {
+                properties[param.name] = ServerKit.toJsonSchema(param)
+                if (param.required == true) {
+                    required.push(param.name)
+                }
+            }
+        }
+        var description = entry.description
+        if (description == null || description == "") {
+            description = "Runs " + serviceName + "." + entry.name + "."
+            warnings.push("Procedure " + entry.name + " has no description, so the tool has a generic one. Add a description comment to the procedure; clients use it to decide when to call the tool.")
+        }
+        var toolName = shortPrefix + entry.name
+        var toolDef = {
+            name: toolName,
+            description: description,
+            resource: "system.services",
+            resourceId: serviceName + "/" + entry.name,
+            resourceOp: "execute",
+            inputSchema: {type: "object", properties: properties, required: required}
+        }
+        if (annotations != null) {
+            if (annotations[entry.name] != null) {
+                toolDef.annotations = annotations[entry.name]
+                annotated = annotated + 1
+            }
+        }
+        tools.push(toolDef)
+        toolNames.push(toolName)
+    }
+}
+
+// Instructions, resources and prompts.
+var instructionsRef = null
+if (instructionsDocument != null && instructionsDocument != "") {
+    var instructionsDoc = SELECT ONE FROM system.documents WHERE name == instructionsDocument
+    if (instructionsDoc == null) {
+        errors.push("Instructions document " + instructionsDocument + " was not found.")
+    }
+    instructionsRef = "/documents/" + instructionsDocument
+} else {
+    warnings.push("No instructionsDocument given. Clients pick tools more reliably when the server explains what it is for.")
+}
+
+var resourceDefs = []
+if (resourceDocuments != null) {
+    for (rd in resourceDocuments) {
+        if (rd.document == null) {
+            errors.push("Each resourceDocuments entry needs a document.")
+        } else {
+            var resourceDoc = SELECT ONE FROM system.documents WHERE name == rd.document
+            if (resourceDoc == null) {
+                errors.push("Resource document " + rd.document + " was not found.")
+            }
+            var resourceName = rd.name
+            if (resourceName == null) {
+                resourceName = rd.document
+            }
+            // No null values anywhere in the definition: on 1.45 they break the MCP endpoint.
+            var resourceEntry = {name: resourceName, resource: "/documents/" + rd.document}
+            if (rd.title != null) {
+                resourceEntry.title = rd.title
+            }
+            if (rd.description != null) {
+                resourceEntry.description = rd.description
+            }
+            resourceDefs.push(resourceEntry)
+        }
+    }
+}
+
+var promptDefs = []
+if (prompts != null) {
+    for (pr in prompts) {
+        if (pr.document == null || pr.name == null) {
+            errors.push("Each prompts entry needs a name and a document.")
+        } else {
+            if (pr.document.includes("/")) {
+                errors.push("Prompt template " + pr.document + " needs a flat name without /, for example " + pr.document.replace("/", ".") + ". Templates with / in the name fail in prompts/get on 1.45.")
+            }
+            var promptDoc = SELECT ONE FROM system.documents WHERE name == pr.document
+            if (promptDoc == null) {
+                errors.push("Prompt document " + pr.document + " was not found.")
+            }
+            var args = []
+            if (pr.arguments != null) {
+                for (arg in pr.arguments) {
+                    if (typeOf(arg) == "String") {
+                        args.push({name: arg, required: true})
+                    } else {
+                        var argEntry = {name: arg.name, required: arg.required == true}
+                        if (arg.description != null) {
+                            argEntry.description = arg.description
+                        }
+                        args.push(argEntry)
+                    }
+                }
+            } else {
+                warnings.push("Prompt " + pr.name + " declares no arguments, so clients won't know which values to supply. List the template's ${...} placeholders.")
+            }
+            var promptEntry = {name: pr.name, prompt: "/documents/" + pr.document, arguments: args}
+            if (pr.description != null) {
+                promptEntry.description = pr.description
+            }
+            promptDefs.push(promptEntry)
+        }
+    }
+}
+
+// Server name, display name, and ownership of an existing server.
+var mcpName = serverName
+if (mcpName == null || mcpName == "") {
+    mcpName = serviceName + "Mcp"
+}
+var label = displayName
+if (label == null || label == "") {
+    label = serviceName.substring(serviceName.lastIndexOf(".") + 1) + " (Vantiq)"
+}
+var existing = SELECT ONE FROM system.mcpservers WHERE name == mcpName
+if (existing != null) {
+    var owner = null
+    if (existing.ars_properties != null) {
+        owner = existing.ars_properties.accelKit
+    }
+    if (owner != kitService) {
+        errors.push("An MCP server named " + mcpName + " already exists and wasn't created by the MCP Server Kit. Choose another serverName or remove it first.")
+    }
+}
+
+var result = null
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.mcp.invalidRequest", "exposeService failed: " + errors.join(" "), [])
+} else {
+    // Leave out every null value: on 1.45 a null in the definition breaks the endpoint
+    // (null instructions throw in initialize; a null in ars_properties breaks the lookup).
+    var kitProperties = {
+        accelKit: kitService,
+        kitVersion: kitVersion,
+        exposedService: serviceName,
+        toolNaming: naming,
+        allProcedures: wantAll,
+        exposedProcedures: selectedNames
+    }
+    if (toolPrefix != null && toolPrefix != "") {
+        kitProperties.toolPrefix = toolPrefix
+    }
+    var serverDef = {
+        name: mcpName,
+        serverName: label,
+        version: version,
+        tools: tools,
+        resources: resourceDefs,
+        prompts: promptDefs,
+        ars_properties: kitProperties
+    }
+    if (instructionsRef != null) {
+        serverDef.instructions = instructionsRef
+    }
+
+    // Replace rather than patch, so options dropped on a re-run don't linger and nothing
+    // has to be cleared by writing null.
+    if (existing != null) {
+        DELETE system.mcpservers WHERE name == mcpName
+    }
+    INSERT system.mcpservers(serverDef)
+
+    var nextSteps = [
+        "Create an access token with at least the user profile in " + Context.namespace() + " (plus expandedUser in system), and add any profile the tools' procedures need.",
+        "Add the endpoint to your MCP client. See com/vantiq/accel/mcp/ServerKit/CLIENT_SETUP.md.",
+        "Check the server any time with ServerKit.describeServer(\"" + mcpName + "\")."
+    ]
+    if (naming == "short") {
+        nextSteps.push("Short tool names copy the procedure signatures, so run exposeService again after changing the service's interface.")
+    }
+    result = {
+        server: mcpName,
+        displayName: label,
+        service: serviceName,
+        namespace: Context.namespace(),
+        endpoint: Context.serverUri() + "/mcp/" + mcpName,
+        toolNaming: naming,
+        tools: toolNames,
+        annotatedTools: annotated,
+        resources: resourceDefs.size(),
+        prompts: promptDefs.size(),
+        warnings: warnings,
+        nextSteps: nextSteps
+    }
+}
+return result

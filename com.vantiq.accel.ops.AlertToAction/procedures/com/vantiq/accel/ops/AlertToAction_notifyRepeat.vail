@@ -1,0 +1,105 @@
+// Tells the people working on an open incident that another alarm came in: the technicians and, while a
+// decision is pending, the approver. The message holds facts only: labels this asset's own detectors use
+// and numbers, so an outside system's words can't reach anyone this way. It is screened with the pattern
+// engine (no model call), like the facts-only summary. Nothing is sent if the screen doesn't pass it. A
+// failed send is recorded and changes nothing else. Returns {status, recipients, error}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.notifyRepeat(
+    incident Object REQUIRED DESCRIPTION "The open incident.",
+    newCondition String DESCRIPTION "The new condition, if any.",
+    newReasons String ARRAY REQUIRED DESCRIPTION "The stop criteria newly met, in the plain words of TriageAgent.stopCheck.",
+    subject Object REQUIRED DESCRIPTION "The alert's checked fields.",
+    asset Object DESCRIPTION "The asset's MonitoredAsset row, if any.",
+    cfg Object REQUIRED DESCRIPTION "AlertToAction.settings()."
+): Object
+
+var known = com.vantiq.accel.ops.TriageAgent.knownLabels()
+var lines = ["Another alarm came in while incident " + incident.incidentId + " is open (status " + incident.status + ")."]
+if (newCondition != null) {
+    if (known.conditions.includes(newCondition)) {
+        lines.push("New condition: " + newCondition + ".")
+    } else {
+        lines.push("A system reported a different condition. It isn't named here because it isn't one of this asset's own.")
+    }
+}
+if (subject.readings != null) {
+    var parts = []
+    for (entry in subject.readings) {
+        if (known.readings.includes(entry.key)) {
+            parts.push(entry.key + " " + entry.value)
+        }
+    }
+    if (parts.size() > 0) {
+        lines.push("Readings: " + parts.join(", ") + ".")
+    }
+}
+if (newReasons.size() > 0) {
+    lines.push("Stop criteria met: " + newReasons.join("; ") + ". If that is confirmed, stop the asset and lock it out.")
+}
+var title = "Another alarm on " + incident.assetId
+var result = {status: "skipped", recipients: 0, error: null}
+try {
+    var check = com.vantiq.accel.guardrails.Guardrails.screenOutput(text: title + "\n" + lines.join("\n"), context: {engine: "patterns"}, contextId: incident.incidentId)
+    if (!check.allowed) {
+        result.status = "blocked"
+    } else {
+        var technicians = cfg.technicians
+        if (asset != null && asset.technicians != null && asset.technicians.size() > 0) {
+            technicians = asset.technicians
+        }
+        var sent = []
+        if (technicians.size() > 0) {
+            var toTechnicians = com.vantiq.accel.notify.Hub.notify(channel: cfg.technicianChannel, recipients: technicians, subject: title, message: check.redactedText, data: {incidentId: incident.incidentId})
+            sent.push(toTechnicians.status)
+            result.recipients = technicians.size()
+        }
+        if (["awaitingApproval", "escalated"].includes(incident.status)) {
+            var approver = cfg.approver
+            if (incident.status == "escalated") {
+                approver = cfg.escalationApprover
+            } else if (!cfg.demoMode && asset != null && asset.approver != null && asset.approver.trim() != "") {
+                approver = asset.approver.trim()
+            }
+            // Teams and Slack approvals are asked through the hub's chatbot, in the approvalTarget
+            // conversation, so the notice goes there too.
+            var approverChannel = cfg.approvalChannel
+            var approverRecipients = []
+            if (approver != "") {
+                approverRecipients = [approver]
+            }
+            if (cfg.approvalChannel == "teams" || cfg.approvalChannel == "slack") {
+                approverChannel = "chatbot"
+                approverRecipients = []
+                if (cfg.approvalTarget != "") {
+                    var service = "msteams"
+                    if (cfg.approvalChannel == "slack") {
+                        service = "slack"
+                    }
+                    approverRecipients = [service + ":" + cfg.approvalTarget]
+                }
+            }
+            if (approverRecipients.size() > 0) {
+                try {
+                    var toApprover = com.vantiq.accel.notify.Hub.notify(channel: approverChannel, recipients: approverRecipients, subject: title, message: check.redactedText, data: {incidentId: incident.incidentId})
+                    sent.push(toApprover.status)
+                    result.recipients = result.recipients + 1
+                } catch (approverError) {
+                    sent.push("failed")
+                    log.warn("AlertToAction: the approver wasn't told about a repeated alert on {}: {}", [incident.incidentId, approverError.code])
+                }
+            }
+        }
+        if (sent.size() > 0) {
+            result.status = sent[0]
+            if (sent.size() > 1 && sent[1] != sent[0]) {
+                result.status = "partial"
+            }
+        }
+    }
+} catch (sendError) {
+    result.status = "failed"
+    result.error = sendError.code
+    log.warn("AlertToAction: couldn't tell anyone about a repeated alert on {}: {}", [incident.incidentId, sendError.code])
+}
+return result

@@ -1,0 +1,21 @@
+// Release-suite step (test material, not shipped): stubs the triage severity of an asset's incident while
+// it waits for approval, so a test can take the ticket path with a severity the model's answer doesn't
+// decide. It reuses an incident the scenario has already opened, so it adds no model call. Throws when
+// the asset has no incident waiting, so a scenario that went wrong fails here and not at a later check.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.setTriageSeverity(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-HAPPY.",
+    severity Integer REQUIRED DESCRIPTION "The triage severity to store, 1 to 5."
+): Object
+
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+if (waiting.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
+}
+var incident = waiting[0]
+var triage = incident.triage
+triage.severity = severity
+UPDATE com.vantiq.accel.ops.Incident(triage: triage) WHERE incidentId == incident.incidentId
+var result = {severity: severity}
+return result

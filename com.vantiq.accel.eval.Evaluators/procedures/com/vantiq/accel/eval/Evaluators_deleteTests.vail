@@ -1,0 +1,32 @@
+// Deletes a generated native suite and its generated tests. Vantiq deletes a test's native reports with
+// the test, so earlier scorecards of the suite lose their pass and fail results; recorded scores and
+// baselines are kept. Returns {suite, deletedTests, deletedSuite}.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.deleteTests(
+    suite String REQUIRED DESCRIPTION "The generated suite, by short or full name."
+): Object
+
+var cfg = Evaluators.settings()
+var suiteFull = Evaluators.suiteName(suite)
+var deleted = 0
+for (t in SELECT name, ars_properties FROM system.tests WHERE ars_properties.suite == suiteFull) {
+    if (t.ars_properties.generatedBy == cfg.service) {
+        DELETE system.tests WHERE name == t.name
+        deleted = deleted + 1
+    }
+}
+var suiteRow = SELECT ONE name, ars_properties FROM system.testsuites WHERE name == suiteFull
+var suiteDeleted = false
+if (suiteRow != null) {
+    var mine = false
+    if (suiteRow.ars_properties != null) {
+        mine = suiteRow.ars_properties.generatedBy == cfg.service
+    }
+    if (mine) {
+        DELETE system.testsuites WHERE name == suiteFull
+        suiteDeleted = true
+    }
+}
+var result = {suite: suiteFull, deletedTests: deleted, deletedSuite: suiteDeleted}
+return result

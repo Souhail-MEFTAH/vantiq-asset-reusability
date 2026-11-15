@@ -1,0 +1,6 @@
+{
+  "name": "com.vantiq.accel.eval.References",
+  "embeddingModel": "com.vantiq.accel.ai.Embedding",
+  "description": "Reference answers embedded for the similarity evaluator of com.vantiq.accel.eval.Evaluators. Each entry is one reference text; its id and metadata.refKey are a hash of the text. Filled by Evaluators.loadDataset and by the similarity evaluator itself; don't add entries by hand.",
+  "ars_relationships": []
+}

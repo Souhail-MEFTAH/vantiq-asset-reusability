@@ -1,0 +1,142 @@
+// Turns one schema property into the JSON-schema form the extractor uses. Accepts a type word
+// (string, number, integer, boolean, date, datetime, object, array, or a Vantiq type name, with an
+// optional [] suffix for a list), a JSON-schema property object, or a Vantiq type property definition
+// ({type, multi, required, description}). Nested objects, arrays and Vantiq types are resolved
+// recursively, up to four levels deep.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.normalizeProperty(spec Any, depth Integer): Object
+
+if (depth > 4) {
+    exception("com.vantiq.accel.intake.schema.tooDeep", "The schema nests objects more than four levels deep.", [])
+}
+
+var source = {}
+if (typeOf(spec) == "String") {
+    source = {type: spec}
+} else if (typeOf(spec) == "Object") {
+    source = spec
+} else if (spec == null) {
+    source = {type: "string"}
+} else {
+    exception("com.vantiq.accel.intake.schema.property.invalid", "A schema property must be a type name or an object, not {0}.", [typeOf(spec)])
+}
+
+var rawType = null
+if (source.type != null) {
+    rawType = ("" + source.type).trim()
+}
+var asList = source.multi == true
+if (rawType != null) {
+    if (rawType.endsWith("[]")) {
+        asList = true
+        rawType = rawType.substring(0, rawType.length() - 2).trim()
+    }
+}
+
+var word = ""
+if (rawType != null) {
+    word = rawType.toLowerCase()
+}
+var p = {}
+if (rawType == null) {
+    if (source.properties != null) {
+        p.type = "object"
+    } else if (source.items != null) {
+        p.type = "array"
+    } else {
+        p.type = "string"
+    }
+} else if (word == "string" || word == "text") {
+    p.type = "string"
+} else if (word == "number" || word == "real" || word == "decimal" || word == "currency" || word == "float" || word == "double") {
+    p.type = "number"
+} else if (word == "integer" || word == "int") {
+    p.type = "integer"
+} else if (word == "boolean" || word == "bool") {
+    p.type = "boolean"
+} else if (word == "date") {
+    p.type = "string"
+    p.format = "date"
+} else if (word == "datetime" || word == "date-time") {
+    p.type = "string"
+    p.format = "date-time"
+} else if (word == "object" || word == "geojson" || word == "map") {
+    p.type = "object"
+} else if (word == "array" || word == "list") {
+    p.type = "array"
+} else {
+    // Anything else names a Vantiq type, for example a schema type describing a line item.
+    p = DocumentIntake.schemaFromType(rawType, depth + 1)
+}
+
+if (source.description != null) {
+    p.description = "" + source.description
+}
+if (source.format != null) {
+    if (p.type == "string") {
+        p.format = "" + source.format
+    }
+}
+if (source.enum != null) {
+    p.enum = source.enum
+}
+if (source.pattern != null) {
+    p.pattern = "" + source.pattern
+}
+if (source.minimum != null) {
+    p.minimum = source.minimum
+}
+if (source.maximum != null) {
+    p.maximum = source.maximum
+}
+
+// Nested object properties, from a JSON-schema "properties" map.
+if (p.type == "object") {
+    if (source.properties != null) {
+        if (typeOf(source.properties) == "Object") {
+            var children = {}
+            var required = []
+            if (source.required != null) {
+                if (typeOf(source.required) == "List") {
+                    for (r in source.required) {
+                        required.push("" + r)
+                    }
+                }
+            }
+            for (key in source.properties.keySet()) {
+                var childSpec = source.properties[key]
+                var child = DocumentIntake.normalizeProperty(childSpec, depth + 1)
+                children[key] = child
+                if (typeOf(childSpec) == "Object") {
+                    if (childSpec.required == true) {
+                        if (!required.includes(key)) {
+                            required.push(key)
+                        }
+                    }
+                }
+            }
+            p.properties = children
+            p.required = required
+        }
+    }
+}
+
+// Array item schema.
+if (p.type == "array") {
+    if (source.items != null) {
+        var item = DocumentIntake.normalizeProperty(source.items, depth + 1)
+        p.items = item
+    }
+}
+
+var result = p
+if (asList) {
+    if (p.type != "array") {
+        result = {type: "array", items: p}
+        if (p.description != null) {
+            result.description = p.description
+        }
+    }
+}
+return result

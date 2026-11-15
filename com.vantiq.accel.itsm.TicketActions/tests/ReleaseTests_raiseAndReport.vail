@@ -1,0 +1,20 @@
+// Test material. Runs one raise and publishes its outcome as the RaiseResult event, so the concurrent
+// test can start two raises at once and check both results as test outputs.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.raiseAndReport(
+    testRun String REQUIRED DESCRIPTION "Which test the result belongs to.",
+    request Object REQUIRED DESCRIPTION "The raise request.",
+    approvalId String DESCRIPTION "The approval."
+)
+
+var outcome = com.vantiq.accel.itsm.Tickets.tryRaise(request, approvalId)
+var report = {testRun: testRun, ok: outcome.ok, created: false, ticketId: null, status: null, error: null}
+if (outcome.ok) {
+    report.created = outcome.ticket.created
+    report.ticketId = outcome.ticket.ticketId
+    report.status = outcome.ticket.status
+} else {
+    report.error = outcome.error.name
+}
+PUBLISH report TO SERVICE EVENT "com.vantiq.accel.itsm.tests.ReleaseTests/RaiseResult"

@@ -1,0 +1,80 @@
+// Sends a prompt to an LLM with screening on both sides: screens the prompt, calls the LLM with the
+// redacted prompt, then screens the answer. Returns {allowed, answer, blockedAt, input, output, model,
+// engine, llmCalls, latencyMs, warnings}. When the prompt or the answer is blocked, answer is the
+// configured blockedMessage and blockedAt says which side ("input" or "output").
+package com.vantiq.accel.guardrails
+
+STATELESS PROCEDURE Guardrails.guardedPrompt(
+    prompt String REQUIRED DESCRIPTION "The user's prompt or question.",
+    llm String DESCRIPTION "Name of the generative LLM to answer with. Defaults to com.vantiq.accel.ai.Generative from AI Foundation.",
+    context Object DESCRIPTION "Optional: systemPrompt (String, instructions sent to the LLM before the prompt), maxTokens (Integer, answer length limit, default 500), allowedTopics and engine (per-call overrides, as for screenInput)."
+): Object
+
+var cfg = Guardrails.settings()
+var started = getTime(now())
+var ctx = context
+if (ctx == null) {
+    ctx = {}
+}
+var llmName = cfg.generativeLlm
+if (llm != null) {
+    if (llm.trim().length() > 0) {
+        llmName = llm.trim()
+    }
+}
+var llmDef = SELECT ONE name, type FROM system.llms WHERE name == llmName
+if (llmDef == null) {
+    exception("com.vantiq.accel.guardrails.llm.notFound", "The LLM '" + llmName + "' does not exist in this namespace.", [])
+}
+if (llmDef.type != "generative") {
+    exception("com.vantiq.accel.guardrails.llm.notGenerative", "The LLM '" + llmName + "' has type " + llmDef.type + "; guardedPrompt needs a generative LLM.", [])
+}
+var maxTokens = 500
+if (ctx.maxTokens != null) {
+    maxTokens = ctx.maxTokens
+}
+if (maxTokens < 16) {
+    maxTokens = 16
+}
+if (maxTokens > 4000) {
+    maxTokens = 4000
+}
+
+var outputScreen = null
+var answer = cfg.blockedMessage
+var blockedAt = null
+
+var inputScreen = Guardrails.screen(prompt, "input", ctx, null, null, true)
+var llmCalls = inputScreen.llmCalls
+if (inputScreen.allowed) {
+    var messages = []
+    if (ctx.systemPrompt != null) {
+        messages.push(io.vantiq.ai.ChatMessage.buildSystemMessage("" + ctx.systemPrompt))
+    }
+    messages.push(io.vantiq.ai.ChatMessage.buildHumanMessage(inputScreen.redactedText))
+    var llmReply = io.vantiq.ai.LLM.submitPrompt(llmName: llmName, prompt: messages, runtimeConfig: {max_tokens: maxTokens})
+    llmCalls = llmCalls + 1
+    outputScreen = Guardrails.screen("" + llmReply, "output", ctx, null, null, true)
+    llmCalls = llmCalls + outputScreen.llmCalls
+    if (outputScreen.allowed) {
+        answer = outputScreen.redactedText
+    } else {
+        blockedAt = "output"
+    }
+} else {
+    blockedAt = "input"
+}
+
+var result = {
+    allowed: blockedAt == null,
+    answer: answer,
+    blockedAt: blockedAt,
+    input: inputScreen,
+    output: outputScreen,
+    model: llmName,
+    engine: inputScreen.engine,
+    llmCalls: llmCalls,
+    latencyMs: getTime(now()) - started,
+    warnings: inputScreen.warnings
+}
+return result

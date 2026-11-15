@@ -1,0 +1,23 @@
+// An emulated ticket as a ServiceNow incident record, with the values as strings, the way the Table API
+// returns them by default. States follow the incident table: 1 New, 2 In Progress, 3 On Hold,
+// 6 Resolved, 7 Closed, 8 Canceled; closed and cancelled records are inactive.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.serviceNowRecord(
+    row Object REQUIRED DESCRIPTION "A MockTicket row with system servicenow."
+): Object
+
+var states = {new: "1", inProgress: "2", onHold: "3", resolved: "6", closed: "7", cancelled: "8"}
+var active = "true"
+if (["closed", "cancelled"].includes(row.status)) {
+    active = "false"
+}
+var record = {
+    sys_id: row.ticketId,
+    number: row.number,
+    state: states[row.status],
+    active: active,
+    correlation_id: row.key,
+    short_description: row.title
+}
+return record

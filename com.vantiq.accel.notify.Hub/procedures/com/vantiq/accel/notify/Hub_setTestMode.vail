@@ -1,0 +1,71 @@
+// Turns native Mock Mode on or off for some or all channels, where the hub's sources aren't installed
+// resources (the author namespace, or a namespace that imported the hub's files). In a namespace that
+// installed the hub, Vantiq doesn't allow Mock Mode on its sources, so this fails with
+// com.vantiq.accel.notify.installedSources: reinstall with testMode set to true instead. Mock Mode is
+// Vantiq's native Test.startSourceMocking with the hub's capture handlers preset: a channel's sends are
+// recorded in com.vantiq.accel.notify.MockOutbox and nothing reaches the provider. Push in Mock Mode
+// never calls Notification.sendPayload. To simulate inbound approval replies, use the native
+// Test.sendMockSourceEvent. Mock Mode doesn't activate a channel: an inactive channel still skips its
+// sends. Message markers [mock:fail-transient], [mock:fail-once] and [mock:fail-permanent] simulate
+// failures. Returns each channel's Mock Mode and active state.
+package com.vantiq.accel.notify
+import service Test
+
+STATELESS PROCEDURE Hub.setTestMode(
+    enabled Boolean REQUIRED DESCRIPTION "true to turn test mode on, false to turn it off and send for real.",
+    channels String ARRAY DESCRIPTION "Channels to change: email, teams, slack, sms, chatbot or push. Defaults to all of them."
+): Object
+
+var targets = []
+var errors = []
+var wantAll = true
+if (channels != null) {
+    if (channels.size() > 0) {
+        wantAll = false
+    }
+}
+if (wantAll) {
+    targets = Hub.registry()
+} else {
+    for (name in channels) {
+        var entry = Hub.findChannel(name)
+        if (entry == null) {
+            errors.push("Unknown channel '" + name + "'. Use email, teams, slack, sms, chatbot or push.")
+        } else {
+            targets.push(entry)
+        }
+    }
+}
+var result = null
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.notify.invalidRequest", "setTestMode failed: " + errors.join(" "), [])
+} else {
+    var states = []
+    var installed = []
+    for (target in targets) {
+        try {
+            if (enabled) {
+                Test.startSourceMocking(target.source, "com.vantiq.accel.notify.HubMock.mockQuery", "com.vantiq.accel.notify.HubMock.mockPublish")
+            } else {
+                Test.stopSourceMocking(target.source)
+            }
+        } catch (mockError) {
+            if (mockError.code == "io.vantiq.installed.resource.update") {
+                installed.push(target.channel)
+            } else {
+                rethrow(mockError)
+            }
+        }
+        var state = Hub.inspectChannel(target)
+        states.push({channel: target.channel, testMode: state.testMode, active: state.active})
+    }
+    if (installed.size() > 0) {
+        exception("com.vantiq.accel.notify.installedSources", "The hub is installed in this namespace, and Vantiq doesn't allow Mock Mode on installed sources (" + installed.join(", ") + "). Reinstall the hub with testMode set to true instead: every send then goes to com.vantiq.accel.notify.MockOutbox.", [])
+    }
+    var note = "Test mode is off for these channels: active channels now send to the real provider."
+    if (enabled) {
+        note = "Test mode is on for these channels: sends are recorded in com.vantiq.accel.notify.MockOutbox and never reach the provider. Inactive channels still skip their sends."
+    }
+    result = {testMode: enabled, channels: states, note: note}
+}
+return result

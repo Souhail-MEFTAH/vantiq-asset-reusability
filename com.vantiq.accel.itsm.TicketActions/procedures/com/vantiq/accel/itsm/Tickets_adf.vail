@@ -1,0 +1,22 @@
+// Wraps plain text as an Atlassian Document Format document, one paragraph per non-blank line, which is
+// what Jira's v3 API takes for descriptions and comments. Returns null when there is no text, because
+// Jira refuses empty text nodes.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.adf(
+    text String DESCRIPTION "Plain text."
+): Object
+
+var paragraphs = []
+if (text != null) {
+    for (line in text.replace(regExp("\r"), "").split("\n")) {
+        if (line.trim() != "") {
+            paragraphs.push({type: "paragraph", content: [{type: "text", text: line}]})
+        }
+    }
+}
+var doc = null
+if (paragraphs.size() > 0) {
+    doc = {type: "doc", version: 1, content: paragraphs}
+}
+return doc

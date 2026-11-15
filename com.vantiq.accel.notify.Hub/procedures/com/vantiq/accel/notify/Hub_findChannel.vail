@@ -1,0 +1,18 @@
+// Returns the registry entry for a channel name, ignoring case and surrounding spaces, or null when
+// the hub has no such channel.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.findChannel(
+    channel String DESCRIPTION "Channel name: email, teams, slack, sms, chatbot or push."
+): Object
+
+var found = null
+if (channel != null) {
+    var wanted = channel.trim().toLowerCase()
+    for (entry in Hub.registry()) {
+        if (entry.channel == wanted) {
+            found = entry
+        }
+    }
+}
+return found

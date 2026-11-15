@@ -1,0 +1,68 @@
+// Lists the sources in the knowledge base, newest first, with their load status. A source is
+// uploadPending or loading while it is processed, then loaded, empty (no text found) or failed (see
+// its error).
+package com.vantiq.accel.rag
+import type ArsSemanticIndexEntry
+
+STATELESS PROCEDURE DocumentQA.listSources(
+    status String DESCRIPTION "Only list sources with this status: uploadPending, loading, loaded, empty or failed. Omit it to list every source.",
+    limit Integer DEFAULT 100 DESCRIPTION "Maximum number of sources to return, from 1 to 1000. Defaults to 100."
+): Object ARRAY
+
+var cfg = DocumentQA.settings()
+var idx = cfg.indexName
+
+var max = 100
+if (limit != null) {
+    max = limit
+}
+if (max < 1) {
+    max = 1
+}
+if (max > 1000) {
+    max = 1000
+}
+
+var wanted = null
+if (status != null) {
+    if (status.trim().length() > 0) {
+        wanted = status.trim()
+    }
+}
+
+var rows = []
+if (wanted == null) {
+    rows = SELECT id, status, error, metadata, contentType, uri, resource, fileName, ars_createdAt, ars_modifiedAt FROM ArsSemanticIndexEntry WITH LIMIT = max WHERE indexName == idx ORDER BY ars_createdAt DESC
+} else {
+    rows = SELECT id, status, error, metadata, contentType, uri, resource, fileName, ars_createdAt, ars_modifiedAt FROM ArsSemanticIndexEntry WITH LIMIT = max WHERE indexName == idx AND status == wanted ORDER BY ars_createdAt DESC
+}
+
+var reserved = ["sourceId", "title", "sourceKind", "location", "ingestedAt", "metadataKeys", "id", "indexKey", "uri", "fileName"]
+var sources = []
+for (r in rows) {
+    var md = r.metadata
+    if (md == null) {
+        md = {}
+    }
+    var location = md.location
+    if (location == null) {
+        location = r.uri
+    }
+    var extra = Object.clone(md)
+    for (key in reserved) {
+        extra.deleteKey(key)
+    }
+    sources.push({
+        sourceId: r.id,
+        title: md.title,
+        kind: md.sourceKind,
+        location: location,
+        status: r.status,
+        error: r.error,
+        contentType: r.contentType,
+        addedAt: r.ars_createdAt,
+        updatedAt: r.ars_modifiedAt,
+        metadata: extra
+    })
+}
+return sources

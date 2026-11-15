@@ -1,0 +1,31 @@
+// The view of an approval that procedures return and the ApprovalDecided event carries: ids, status,
+// decision, who asked and who answered, the channel, the caller's context, and the timestamps.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.approvalSummary(
+    approval Object REQUIRED DESCRIPTION "An approval record."
+): Object
+
+var summary = {
+    approvalId: approval.approvalId,
+    code: approval.code,
+    status: approval.status,
+    decision: approval.decision,
+    approver: approval.approver,
+    decidedBy: approval.decidedBy,
+    decidedByName: approval.decidedByName,
+    channel: approval.channel,
+    target: approval.target,
+    question: approval.question,
+    options: approval.options,
+    comment: approval.comment,
+    context: approval.context,
+    requestId: approval.requestId,
+    requestedBy: approval.requestedBy,
+    requestedAt: approval.requestedAt,
+    expiresAt: approval.expiresAt,
+    decidedAt: approval.decidedAt,
+    deliveryId: approval.deliveryId,
+    deliveryStatus: approval.deliveryStatus
+}
+return summary

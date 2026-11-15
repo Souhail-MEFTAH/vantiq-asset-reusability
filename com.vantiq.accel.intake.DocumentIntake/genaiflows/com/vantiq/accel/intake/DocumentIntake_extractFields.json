@@ -1,0 +1,28 @@
+{
+  "name": "extractFields",
+  "serviceName": "com.vantiq.accel.intake.DocumentIntake",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "Extraction call with native structured output: the LLM component returns a list of com.vantiq.accel.intake.ExtractedField entries ({field, value, confidence, note, instructionsFound}), which OpenAI strict mode holds to that shape. Input: the chat messages built by DocumentIntake.runExtraction (system instructions with the data-only security rules, then a human message with the schema text and the document as an image or file block, or as text inside a per-call fence). Runtime config: temperature and max_tokens.",
+  "returnType": null,
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "ExtractEntries"
+      ]
+    },
+    "ExtractEntries": {
+      "component": "io.vantiq.ai.components.LLM",
+      "configuration": {
+        "llm": "com.vantiq.accel.ai.Generative",
+        "outputType": "Json",
+        "outputTypeSchema": "com.vantiq.accel.intake.ExtractedField[]"
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

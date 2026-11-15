@@ -1,0 +1,53 @@
+// Runs the scheduled tool check: schedules the next one first, so a failure below can't stop the
+// chain, then lists the tools of every enabled server whose Secret exists (no LLM call), compares
+// them with the pins and announces new drift. A server whose catalog was refreshed within the last
+// half interval is skipped, so a duplicate or forged tick can't flood the servers. Each server is
+// checked on its own: one failing server never stops the others. Called by the rule ToolCheckDue.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.scheduledToolCheck(): Object
+
+var cfg = ClientKit.settings()
+var schedule = ClientKit.ensureToolCheck(cfg)
+var checked = []
+var skipped = []
+var failed = []
+var newDrift = 0
+if (cfg.toolCheckMinutes > 0) {
+    var rows = []
+    try {
+        rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+    } catch (readError) {
+        log.warn("MCP tool policy: the scheduled tool check couldn't read the registry: {}", [readError.message])
+    }
+    var recent = now().plusMillis(0 - cfg.toolCheckMinutes * 30000)
+    for (r in rows) {
+        try {
+            var due = r.enabled != false
+            if (due && r.catalogRefreshedAt != null) {
+                due = r.catalogRefreshedAt < recent
+            }
+            if (due && r.tokenSecret != null) {
+                var secretName = r.tokenSecret
+                var found = SELECT ONE name FROM system.secrets WHERE name == secretName
+                due = found != null
+            }
+            if (!due) {
+                skipped.push(r.alias)
+            } else {
+                var fetched = ClientKit.fetchTools(r, "scheduled", null)
+                if (fetched.ok) {
+                    checked.push(r.alias)
+                    newDrift = newDrift + fetched.newDrift.size()
+                } else {
+                    failed.push(r.alias)
+                }
+            }
+        } catch (checkError) {
+            failed.push(r.alias)
+            log.warn("MCP tool policy: scheduled tool check of {} failed: {}", [r.alias, checkError.message])
+        }
+    }
+}
+var result = {checked: checked, skipped: skipped, failed: failed, newDrift: newDrift, nextAt: schedule.nextAt}
+return result

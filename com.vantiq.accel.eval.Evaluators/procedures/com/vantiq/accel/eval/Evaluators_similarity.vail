@@ -1,0 +1,15 @@
+// Semantic-similarity scorer, usable as a native test validation procedure: the cosine similarity of
+// the value and expected.reference, embedded with AI Foundation's com.vantiq.accel.ai.Embedding,
+// passes when it reaches expected.threshold (default: the similarityThreshold setting, 0.75).
+// Similarity measures closeness in meaning, not correctness: an answer with a wrong number can still
+// score high. Records the score during a test run and publishes CaseRejected on a fail. Costs one
+// embedding call per check, plus one per new reference.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.similarity(
+    event Object DESCRIPTION "The received event: a CaseResult from runCase in generated tests, or the event your own native test receives.",
+    expected Object DESCRIPTION "The output's expected object: reference (the reference text), field, threshold, and in generated tests testName, dataset and caseId."
+): Boolean
+
+var passed = Evaluators.check("similarity", event, expected)
+return passed

@@ -1,0 +1,86 @@
+// Raises the approved ticket through the ITSM asset, which checks the approval itself (approved, not
+// expired, bound to this ticket key, used once) before it writes anything. On success the incident
+// records the ticket, and only then are the technicians told; created is false when an open ticket
+// already had the key, so a repeated alert never makes a second ticket. On failure the incident moves to
+// ticketFailed and keeps its approval, so retryTicket can try again once the ITSM system is back; the
+// error says whether the ITSM asset counts the failure as retryable. It calls tryRaise, which returns
+// refusals and target failures instead of throwing them, because this runs in the incident loop and in
+// the release suite, where a thrown error stops the event path or fails the test (TicketActions, TA1).
+// Returns {outcome, ticket}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.raiseTicket(
+    incident Object REQUIRED DESCRIPTION "The approved incident, as read.",
+    cfg Object REQUIRED DESCRIPTION "AlertToAction.settings()."
+): Object
+
+var group = cfg.assignmentGroup
+var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
+if (asset != null && asset.assignmentGroup != null && asset.assignmentGroup.trim() != "") {
+    group = asset.assignmentGroup.trim()
+}
+var severity = incident.triage.severity
+var description = incident.summary
+if (incident.repeatAlerts != null && incident.repeatAlerts.stopReasons != null && incident.repeatAlerts.stopReasons.size() > 0) {
+    // A later alarm met a stop criterion after the summary was screened. The reasons are fixed text and
+    // names from the asset's own criteria and labels, so they need no screening; they're cut to keep the
+    // description under the ITSM asset's 4,000 characters.
+    severity = 5
+    var since = "A later alarm met stop criteria after this summary was written: " + incident.repeatAlerts.stopReasons.join("; ")
+    if (since.length() > 200) {
+        since = since.substring(0, 197) + "..."
+    }
+    description = description + "\n\n" + since + ". Stop the asset and lock it out before any hands-on work."
+}
+var request = {
+    key: incident.ticketKey,
+    source: cfg.ticketSource,
+    assetId: incident.assetId,
+    condition: incident.condition,
+    title: AlertToAction.headline(incident),
+    description: description,
+    // Triage rates 5 as the most urgent; the ITSM asset takes 1 as the highest priority.
+    severity: 6 - severity,
+    category: incident.triage.category,
+    context: {source: "com.vantiq.accel.ops.AlertToAction", incidentId: incident.incidentId, collaborationId: incident.collaborationId, assetId: incident.assetId}
+}
+if (group != "") {
+    request.assignmentGroup = group
+}
+var result = {outcome: null, ticket: null}
+var raised = null
+var raiseError = null
+try {
+    var tried = com.vantiq.accel.itsm.Tickets.tryRaise(request, incident.approvalId)
+    if (tried.ok) {
+        raised = tried.ticket
+    } else {
+        raiseError = {code: tried.error.code, message: tried.error.message, retryable: tried.error.retryable}
+    }
+} catch (raiseFailure) {
+    // Only what tryRaise can't turn into a value, such as a platform error, arrives here.
+    raiseError = {code: raiseFailure.code, message: raiseFailure.message, retryable: false}
+}
+if (raiseError == null) {
+    var ticket = {key: raised.key, target: raised.target, ticketId: raised.ticketId, number: raised.number, url: raised.url, status: raised.status, created: raised.created}
+    var recorded = AlertToAction.update(incident, {status: "ticketRaised", ticket: ticket, error: null}, "ticketRaised", {number: ticket.number, created: ticket.created})
+    var how = "existing"
+    if (ticket.created) {
+        how = "created"
+    }
+    AlertToAction.writeAudit("ticketRaised", how, incident.incidentId, {approvalId: incident.approvalId, ticketKey: ticket.key, target: ticket.target, number: ticket.number}, cfg)
+    result.outcome = "ticketRaised"
+    result.ticket = ticket
+    if (recorded.applied) {
+        var told = AlertToAction.notifyTechnicians(recorded.incident, ticket, cfg)
+        AlertToAction.update(recorded.incident, {notification: told}, "techniciansNotified", {status: told.status, recipients: told.recipients})
+    } else {
+        log.warn("AlertToAction: ticket {} was raised for {} but the incident changed meanwhile, so the technicians weren't told", [ticket.number, incident.incidentId])
+    }
+} else {
+    AlertToAction.update(incident, {status: "ticketFailed", error: {stage: "ticket", code: raiseError.code, message: raiseError.message, retryable: raiseError.retryable}}, "ticketFailed", {code: raiseError.code})
+    AlertToAction.writeAudit("ticketRaised", "failed", incident.incidentId, {approvalId: incident.approvalId, ticketKey: incident.ticketKey, code: raiseError.code}, cfg)
+    log.warn("AlertToAction: the ticket for {} wasn't raised: {}", [incident.incidentId, raiseError.code])
+    result.outcome = "ticketFailed"
+}
+return result

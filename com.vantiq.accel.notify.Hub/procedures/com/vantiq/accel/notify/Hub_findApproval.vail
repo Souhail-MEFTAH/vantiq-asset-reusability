@@ -1,0 +1,21 @@
+// Looks up an approval by its approvalId, or by its code (with or without the APR- prefix). Returns null
+// when there is none.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.findApproval(
+    idOrCode String DESCRIPTION "An approvalId, or a code such as K7Q2XM or APR-K7Q2XM."
+): Object
+
+var found = null
+if (idOrCode != null) {
+    var wanted = idOrCode.trim()
+    found = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == wanted
+    if (found == null) {
+        var wantedCode = wanted.toUpperCase()
+        if (wantedCode.startsWith("APR-")) {
+            wantedCode = wantedCode.substring(4)
+        }
+        found = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE code == wantedCode
+    }
+}
+return found

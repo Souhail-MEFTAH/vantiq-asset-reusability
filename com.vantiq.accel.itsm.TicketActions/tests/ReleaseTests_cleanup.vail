@@ -1,0 +1,40 @@
+// Test material. Removes what the release suite created, and nothing else. First the fixture approvals in
+// Reliable outbound delivery: only rows tagged context.itsmReleaseTest, counted with the type's total
+// before and after, so the run's notes can show nothing else was touched. Then the suite's tickets
+// (context.releaseTest), and the mock tickets and approval uses of their RT- keys. Audit records are
+// permanent and stay; the emulator's request log expires after a day. Returns the counts.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.cleanup(): Object
+
+var counts = {approvalsBefore: null, taggedBefore: null, approvalsAfter: null, taggedAfter: null, tickets: 0, mockTickets: 0, approvalUses: 0}
+var hubType = SELECT ONE name FROM system.types WHERE name == "com.vantiq.accel.notify.Approval"
+if (hubType != null) {
+    var everyRow = SELECT n = count() FROM com.vantiq.accel.notify.Approval
+    var taggedRows = SELECT n = count() FROM com.vantiq.accel.notify.Approval WHERE context.itsmReleaseTest == true
+    counts.approvalsBefore = everyRow[0].n
+    counts.taggedBefore = taggedRows[0].n
+    DELETE com.vantiq.accel.notify.Approval WHERE context.itsmReleaseTest == true
+    everyRow = SELECT n = count() FROM com.vantiq.accel.notify.Approval
+    taggedRows = SELECT n = count() FROM com.vantiq.accel.notify.Approval WHERE context.itsmReleaseTest == true
+    counts.approvalsAfter = everyRow[0].n
+    counts.taggedAfter = taggedRows[0].n
+}
+var keys = []
+var rows = SELECT key FROM com.vantiq.accel.itsm.Ticket WHERE context.releaseTest == true
+for (row in rows) {
+    if (row.key.startsWith("RT-") && !keys.includes(row.key)) {
+        keys.push(row.key)
+    }
+}
+counts.tickets = rows.size()
+DELETE com.vantiq.accel.itsm.Ticket WHERE context.releaseTest == true
+if (keys.size() > 0) {
+    var gone = SELECT ticketId FROM com.vantiq.accel.itsm.MockTicket WHERE key in keys
+    counts.mockTickets = gone.size()
+    DELETE com.vantiq.accel.itsm.MockTicket WHERE key in keys
+    var uses = SELECT approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE key in keys
+    counts.approvalUses = uses.size()
+    DELETE com.vantiq.accel.itsm.ApprovalUse WHERE key in keys
+}
+return counts

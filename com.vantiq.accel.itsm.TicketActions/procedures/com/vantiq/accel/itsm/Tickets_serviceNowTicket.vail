@@ -1,0 +1,23 @@
+// Reads a ServiceNow record into a ticket. An inactive record is closed; an active one whose state is in
+// serviceNowResolvedStates (6, Resolved, for incidents) is resolved; any other active one is open. The
+// Table API returns active and state as strings by default, so both are compared as text.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.serviceNowTicket(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    record Object REQUIRED DESCRIPTION "A record from the Table API's result."
+): Object
+
+var state = Tickets.text(record.state, "")
+var status = "open"
+if (Tickets.text(record.active, "true") == "false") {
+    status = "closed"
+} else if (cfg.serviceNowResolvedStates.includes(state)) {
+    status = "resolved"
+}
+var url = null
+if (cfg.siteUrl != null) {
+    url = cfg.siteUrl + cfg.serviceNowTable + ".do?sys_id=" + record.sys_id
+}
+var ticket = {ticketId: record.sys_id, number: record.number, url: url, status: status, targetStatus: state}
+return ticket

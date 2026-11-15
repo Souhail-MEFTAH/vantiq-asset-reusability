@@ -1,0 +1,36 @@
+{
+  "name": "com.vantiq.accel.mcptest.EchoTools",
+  "description": "Read-only tools used to test exposing a Vantiq service through a Vantiq-hosted MCP server packaged in an assembly.",
+  "interface": [
+    {
+      "name": "echo",
+      "description": "Echoes the supplied message back with the namespace that handled the call and a timestamp. Use it to confirm an MCP client can reach this server.",
+      "parameters": [
+        {
+          "name": "message",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Text to echo back."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "namespaceInfo",
+      "description": "Returns the Vantiq namespace, server URI and current server time for the namespace that hosts this MCP server.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "ars_relationships": []
+}

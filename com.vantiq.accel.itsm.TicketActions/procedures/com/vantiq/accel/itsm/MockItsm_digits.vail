@@ -1,0 +1,10 @@
+// Returns n random digits, for emulated ServiceNow numbers and Jira ids. Two uuids hold about 40 digits.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.digits(
+    n Integer REQUIRED DESCRIPTION "How many digits, at most 20."
+): String
+
+var pool = (uuid() + uuid()).replace(regExp("[^0-9]"), "") + "00000000000000000000"
+var picked = pool.substring(0, n)
+return picked

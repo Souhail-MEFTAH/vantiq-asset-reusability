@@ -1,0 +1,16 @@
+{
+  "name": "com.vantiq.accel.notify.PushChannel",
+  "type": "PUSH_NOTIF",
+  "active": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "config": {
+    "targetVantiqApp": true
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "ars_relationships": []
+}

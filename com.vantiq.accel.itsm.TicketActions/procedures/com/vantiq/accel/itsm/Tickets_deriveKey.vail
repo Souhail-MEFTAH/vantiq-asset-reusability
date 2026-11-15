@@ -1,0 +1,29 @@
+// Derives the idempotency key from an alert's source, asset and condition. Each part is trimmed, its
+// inner whitespace collapsed and upper-cased, so case and spacing never change the key, and the parts
+// are hashed as a JSON list so that no separator inside a part can make two alerts collide. Returns
+// {key, error}: VQ plus 18 letters and digits, or the reason no key could be derived.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.deriveKey(
+    source String DESCRIPTION "Where the alert comes from. Optional.",
+    assetId String DESCRIPTION "The asset the alert is about.",
+    condition String DESCRIPTION "What was detected."
+): Object
+
+var parts = []
+for (value in [source, assetId, condition]) {
+    var part = ""
+    if (value != null) {
+        part = value.trim().replace(regExp("\s+"), " ").toUpperCase()
+    }
+    parts.push(part)
+}
+var result = {key: null, error: null}
+if (parts[1] == "" || parts[2] == "") {
+    result.error = "assetId and condition are required to derive the ticket key."
+} else {
+    var digest = Encode.base64(Hash.sha256(stringify(parts)))
+    var letters = digest.replace(regExp("[^A-Za-z0-9]"), "").toUpperCase()
+    result.key = "VQ" + letters.substring(0, 18)
+}
+return result

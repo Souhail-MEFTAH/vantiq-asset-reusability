@@ -1,0 +1,146 @@
+// Decides whether the LLM may call a tool. A tool is allowed only when an enabled registered server
+// offers it (according to its cached catalog), every such server's allowedTools permits it, it isn't
+// a tool the server added after approval, no tool of the server waits for approval (with onToolDrift
+// block; warn lets changed tools through with a warning), and, when it changes state, the call allows
+// writes and the optional writeApprovalProcedure approves. Every decision is logged.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.toolDecision(toolName String REQUIRED, toolArguments Object, allowWrites Boolean, consultApproval Boolean): Object
+
+var cfg = ClientKit.settings()
+var rows = SELECT FROM com.vantiq.accel.mcpclient.McpServerConnection ORDER BY alias ASC
+var owners = []
+for (r in rows) {
+    if (r.enabled != false) {
+        var p = ClientKit.toolPolicy(r, toolName)
+        if (p.listed) {
+            owners.push(p)
+        }
+    }
+}
+
+var allowed = false
+var stateChanging = false
+var denials = []
+var warnings = []
+var approval = null
+var ownerAliases = []
+if (owners.size() == 0) {
+    denials.push("tool '" + toolName + "' is not offered by any enabled registered MCP server. If a registered server added it recently, refresh its catalog with ClientKit.regenerate(alias)")
+} else {
+    allowed = true
+    for (p in owners) {
+        ownerAliases.push(p.alias)
+        var driftText = null
+        if (p.driftBlocking) {
+            driftText = "changed since it was approved (" + p.drift.summary + ")"
+            if (p.drift.change == "added") {
+                driftText = "was added after the server's tools were approved"
+            }
+        }
+        var reviewHint = "review with ClientKit.reviewToolChanges(\"" + p.alias + "\"), then approve with ClientKit.approveToolChanges"
+        if (!p.allowListed) {
+            allowed = false
+            denials.push("tool '" + toolName + "' is not in the allowedTools of server '" + p.alias + "'")
+        } else if (p.driftBlocking && p.drift.change == "added") {
+            // A tool the server added stays out until it is approved, in either mode.
+            allowed = false
+            denials.push("tool '" + toolName + "' on server '" + p.alias + "' " + driftText + "; " + reviewHint)
+        } else if (p.serverPending.size() > 0 && cfg.onToolDrift == "block") {
+            // The model sees every tool of a server, so while any of them waits for approval none runs.
+            allowed = false
+            if (driftText != null) {
+                denials.push("tool '" + toolName + "' on server '" + p.alias + "' " + driftText + "; " + reviewHint)
+            } else {
+                denials.push("server '" + p.alias + "' has tool changes waiting for approval (" + p.serverPending.join(", ") + "), and with onToolDrift block none of its tools runs until then; " + reviewHint)
+            }
+        } else {
+            if (driftText != null) {
+                warnings.push("tool '" + toolName + "' on server '" + p.alias + "' " + driftText + ", and onToolDrift is warn")
+            }
+            if (p.stateChanging) {
+                stateChanging = true
+                if (allowWrites != true) {
+                    allowed = false
+                    denials.push("tool '" + toolName + "' changes state on server '" + p.alias + "' (" + p.writeReason + "), so only a write authorizer allows it: use <alias>_askWrites, or ClientKit.authorizeWriteTool in your own Tool task")
+                }
+            }
+        }
+    }
+}
+
+// State-changing calls that passed the policy also need the consumer's approval procedure, when one
+// is configured. checkTool skips the call and reports that approval is pending.
+if (allowed && stateChanging && cfg.writeApprovalProcedure.length() > 0 && consultApproval != true) {
+    approval = "required: " + cfg.writeApprovalProcedure
+} else if (allowed && stateChanging && cfg.writeApprovalProcedure.length() > 0) {
+    var procName = cfg.writeApprovalProcedure
+    var approvals = []
+    // A service procedure is selected by service and procedure name, a standalone one by its full name.
+    var svcName = null
+    var procShort = null
+    var dot = procName.lastIndexOf(".")
+    if (dot > 0) {
+        var candidate = procName.substring(0, dot)
+        var svcRow = SELECT ONE name FROM system.services WHERE name == candidate
+        if (svcRow != null) {
+            svcName = candidate
+            procShort = procName.substring(dot + 1)
+        }
+    }
+    try {
+        if (svcName != null) {
+            approvals = EXECUTE * (ownerAliases[0], toolName, toolArguments) WHERE name == procShort AND serviceName == svcName
+        } else {
+            approvals = EXECUTE * (ownerAliases[0], toolName, toolArguments) WHERE name == procName
+        }
+    } catch (approvalError) {
+        approvals = null
+        denials.push("writeApprovalProcedure " + procName + " failed: " + approvalError.message)
+    }
+    if (approvals == null) {
+        allowed = false
+        approval = "error"
+    } else if (approvals.size() == 0) {
+        allowed = false
+        approval = "missing"
+        denials.push("writeApprovalProcedure " + procName + " was not found or is private")
+    } else {
+        var yes = true
+        for (a in approvals) {
+            if (a != true) {
+                yes = false
+            }
+        }
+        if (yes) {
+            approval = "approved"
+        } else {
+            allowed = false
+            approval = "rejected"
+            denials.push("writeApprovalProcedure " + procName + " rejected the call")
+        }
+    }
+}
+
+var reason = "allowed"
+if (!allowed) {
+    reason = denials.join("; ")
+}
+if (allowed && warnings.size() > 0) {
+    log.warn("MCP tool policy: allowed tool {} (servers {}, stateChanging {}) despite drift: {}", [toolName, ownerAliases, stateChanging, warnings.join("; ")])
+} else if (allowed) {
+    log.info("MCP tool policy: allowed tool {} (servers {}, stateChanging {})", [toolName, ownerAliases, stateChanging])
+} else {
+    log.warn("MCP tool policy: denied tool {}: {}", [toolName, reason])
+}
+var result = {
+    tool: toolName,
+    allowed: allowed,
+    reason: reason,
+    servers: ownerAliases,
+    stateChanging: stateChanging,
+    allowWrites: allowWrites == true,
+    approval: approval,
+    warnings: warnings
+}
+return result

@@ -1,0 +1,30 @@
+// Reads a Jira issue into a ticket. Jira's status categories decide: To Do and In Progress are open, and
+// Done is closed, except a status named Resolved, which is resolved. targetStatus is the status name.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.jiraTicket(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    issue Object REQUIRED DESCRIPTION "An issue from the search or issue resource, with fields.status when known."
+): Object
+
+var statusName = null
+var category = null
+if (issue.fields != null && issue.fields.status != null) {
+    statusName = issue.fields.status.name
+    if (issue.fields.status.statusCategory != null) {
+        category = issue.fields.status.statusCategory.key
+    }
+}
+var status = "open"
+if (category == "done") {
+    status = "closed"
+    if (statusName != null && statusName.toLowerCase() == "resolved") {
+        status = "resolved"
+    }
+}
+var url = null
+if (cfg.siteUrl != null && issue.key != null) {
+    url = cfg.siteUrl + "browse/" + issue.key
+}
+var ticket = {ticketId: issue.id, number: issue.key, url: url, status: status, targetStatus: statusName}
+return ticket

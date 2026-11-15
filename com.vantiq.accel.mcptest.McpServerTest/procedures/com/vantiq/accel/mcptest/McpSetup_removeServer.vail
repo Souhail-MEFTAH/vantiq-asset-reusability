@@ -1,0 +1,15 @@
+// Deletes the com.vantiq.accel.mcptest.TestServer MCP server from the current namespace.
+// Run it before uninstalling the assembly, because the server is not an installed resource.
+package com.vantiq.accel.mcptest
+
+STATELESS PROCEDURE McpSetup.removeServer(): Object
+
+var serverName = "com.vantiq.accel.mcptest.TestServer"
+var existing = SELECT ONE FROM system.mcpservers WHERE name == serverName
+var removed = false
+if (existing != null) {
+    DELETE system.mcpservers WHERE name == serverName
+    removed = true
+}
+var result = {server: serverName, removed: removed}
+return result

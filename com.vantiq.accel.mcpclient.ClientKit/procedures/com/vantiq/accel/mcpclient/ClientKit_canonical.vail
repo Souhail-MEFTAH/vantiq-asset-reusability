@@ -1,0 +1,35 @@
+// Returns the canonical JSON text of a value: object keys sorted at every depth, list order kept. Two
+// tool definitions that differ only in key order give the same text, and so the same pin hash.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.canonical(
+    value Any DESCRIPTION "Any JSON value: an Object, a List, a String, a number, a Boolean or null."
+): String
+
+var text = "null"
+if (value != null) {
+    var kind = typeOf(value)
+    if (kind == "Object") {
+        var keys = []
+        for (k in value.keySet()) {
+            keys.push(k)
+        }
+        keys.sort()
+        var parts = []
+        for (k in keys) {
+            var inner = ClientKit.canonical(value[k])
+            parts.push(stringify(k) + ":" + inner)
+        }
+        text = "{" + parts.join(",") + "}"
+    } else if (kind == "List") {
+        var items = []
+        for (v in value) {
+            var item = ClientKit.canonical(v)
+            items.push(item)
+        }
+        text = "[" + items.join(",") + "]"
+    } else {
+        text = stringify(value)
+    }
+}
+return text

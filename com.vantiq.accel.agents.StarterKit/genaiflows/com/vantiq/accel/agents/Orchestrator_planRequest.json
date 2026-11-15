@@ -1,0 +1,64 @@
+{
+  "name": "planRequest",
+  "serviceName": "com.vantiq.accel.agents.Orchestrator",
+  "description": "Builds a ReWOO-style plan for a request: renders the planner prompt with the request and the available agents, asks the AI Foundation generative LLM for a JSON step list, and converts it into an io.vantiq.ai.PlanningGraph for io.vantiq.ai.Agent.executePlan. Input: {task, availableAgents}. Call it directly to see the plan the orchestrator would run.",
+  "isComponent": false,
+  "isPrivate": false,
+  "returnType": {
+    "type": "Object"
+  },
+  "disableTracing": false,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "BuildPrompt"
+      ]
+    },
+    "BuildPrompt": {
+      "component": "io.vantiq.ai.components.PromptFromTemplate",
+      "configuration": {
+        "promptTemplate": {
+          "type": "documents",
+          "value": "com/vantiq/accel/agents/StarterKit/planner-prompt.md"
+        }
+      },
+      "children": [
+        "Planner"
+      ]
+    },
+    "Planner": {
+      "component": "io.vantiq.ai.components.LLM",
+      "configuration": {
+        "llm": "com.vantiq.accel.ai.Generative",
+        "outputType": "String",
+        "outputTypeSchema": null
+      },
+      "children": [
+        "ToPlanningGraph"
+      ]
+    },
+    "ToPlanningGraph": {
+      "component": "io.vantiq.ai.components.Transform",
+      "configuration": {
+        "transformInPlace": false,
+        "transformation": {
+          "type": "Code Block",
+          "value": {
+            "language": "python",
+            "code": "# Turns the planner's ReWOO-style JSON array into an io.vantiq.ai.PlanningGraph.\n# Each step {\"plan\", \"evidence\": {\"name\": \"#E1\", \"tool\", \"input\"}} becomes a node. A step whose\n# input mentions an earlier step's variable gets an edge from that step, so independent steps run\n# in parallel and dependent ones wait for their evidence.\nimport re\nfrom langchain_core.utils.json import parse_json_markdown\n\nsteps = parse_json_markdown(input)\nif isinstance(steps, dict):\n    wrapped = [steps.get(k) for k in (\"steps\", \"plan\", \"evidence\") if isinstance(steps.get(k), list)]\n    steps = wrapped[0] if wrapped else [steps]\n\nnodes = []\nfor step in steps:\n    evidence = step.get(\"evidence\") or {}\n    nodes.append({\n        \"id\": str(evidence.get(\"name\")),\n        \"desc\": str(step.get(\"plan\", \"\")),\n        \"tool\": str(evidence.get(\"tool\")),\n        \"input\": str(evidence.get(\"input\", \"\"))\n    })\n\nedges = []\nfor src in nodes:\n    pattern = re.escape(src[\"id\"]) + r\"(?![0-9])\"\n    for tgt in nodes:\n        if src[\"id\"] != tgt[\"id\"] and re.search(pattern, tgt[\"input\"]):\n            edges.append({\"source\": src[\"id\"], \"target\": tgt[\"id\"]})\n\nreturn {\"nodes\": nodes, \"edges\": edges}"
+          }
+        }
+      },
+      "inputType": {
+        "type": "String"
+      },
+      "outputType": {
+        "type": "Object"
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

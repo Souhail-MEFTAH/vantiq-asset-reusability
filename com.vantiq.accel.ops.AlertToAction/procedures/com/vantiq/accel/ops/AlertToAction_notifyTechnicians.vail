@@ -1,0 +1,42 @@
+// Tells the technicians that a ticket was raised, through Reliable outbound delivery: the ticket number
+// and link, then the screened incident summary. When the raise returned the condition's earlier ticket,
+// the message says so, and says when that ticket is already resolved. Recipients come from MonitoredAsset.technicians, or the
+// technicians setting. A failed or skipped send is recorded and never undoes the ticket.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.notifyTechnicians(
+    incident Object REQUIRED DESCRIPTION "The incident, with summary set.",
+    ticket Object REQUIRED DESCRIPTION "The ticket Tickets.tryRaise returned.",
+    cfg Object REQUIRED DESCRIPTION "AlertToAction.settings()."
+): Object
+
+var recipients = cfg.technicians
+var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
+if (asset != null && asset.technicians != null && asset.technicians.size() > 0) {
+    recipients = asset.technicians
+}
+var result = {channel: cfg.technicianChannel, recipients: recipients.size(), status: "skipped", notificationId: null, error: null}
+if (recipients.size() > 0) {
+    var heading = "Ticket " + ticket.number + " was raised for incident " + incident.incidentId + " after approval."
+    if (ticket.created != true) {
+        heading = "Incident " + incident.incidentId + " was approved. Ticket " + ticket.number + ", raised earlier for the same asset and condition, covers it"
+        if (ticket.status == "resolved") {
+            heading = heading + ". That ticket is already resolved: reopen it in the ITSM system if the work isn't done"
+        }
+        heading = heading + "."
+    }
+    if (ticket.url != null) {
+        heading = heading + "\n" + ticket.url
+    }
+    var subject = AlertToAction.headline(incident)
+    try {
+        var sent = com.vantiq.accel.notify.Hub.notify(channel: cfg.technicianChannel, recipients: recipients, subject: "Ticket " + ticket.number + ": " + subject, message: heading + "\n\n" + incident.summary, data: {incidentId: incident.incidentId, ticketNumber: ticket.number})
+        result.status = sent.status
+        result.notificationId = sent.notificationId
+    } catch (sendError) {
+        result.status = "failed"
+        result.error = sendError.code
+        log.warn("AlertToAction: technicians weren't told about the ticket for {}: {}", [incident.incidentId, sendError.code])
+    }
+}
+return result

@@ -1,0 +1,21 @@
+// Opens a ticket in the configured ITSM system (mock, ServiceNow, Jira or a custom adapter) for an alert,
+// without any LLM in the path, and only with a verified approval. When an open ticket already carries
+// the request's key, it is returned with created false and nothing is written, whoever asks and however
+// often: repeats and concurrent calls never open a second ticket. Otherwise the approval must be
+// approved, recent (approvalMaxAgeSeconds), bound to this key through context.ticketKey and unused;
+// it is then used up. Returns {key, target, ticketId, number, url, status, created}. status is creating
+// when another call is opening the same ticket at this moment; its ids arrive with the TicketRaised event.
+// Throws com.vantiq.accel.itsm.approvalRequired, approvalInvalid, invalidRequest or targetError (its
+// message starts with [retryable] or [not retryable]). tryRaise returns these as values instead.
+package com.vantiq.accel.itsm
+
+STATELESS PROCEDURE Tickets.raise(
+    request Object REQUIRED DESCRIPTION "{key?, source?, assetId?, condition?, title, description?, severity? (1 highest to 5, default 3), category?, assignmentGroup?, fields? (target fields named in allowedFields), context? (your ids, such as collaborationId, contextId and taskId, echoed on events)}. Without key, the key is ticketKey(source, assetId, condition).",
+    approvalId String DESCRIPTION "The approval for this ticket, whose context.ticketKey is the request's key. Needed unless an open ticket already has the key, or requireApproval is false."
+): Object
+
+var outcome = Tickets.raiseCore(request, approvalId)
+if (outcome.failure != null) {
+    Tickets.fail(outcome.failure)
+}
+return outcome.ticket

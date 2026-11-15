@@ -1,0 +1,121 @@
+// Turns the structured-output entries from extractFields into the extraction result: collects the values,
+// validates and normalizes them against the schema, and scores them. Overall confidence is the lowest
+// per-field confidence among fields that have a value. The result needs review when confidence is below
+// reviewThreshold, a required field is missing, a value fails validation, or the model returned nothing.
+// It is low-trust, and always needs review with confidence at most 0.5, when the document text scan
+// (screen, from scanText) or the model finds instructions in the document. A PDF or image (a source with
+// no text) also needs review while reviewUntrustedFiles is on, unless the caller marked it trusted
+// (source.trusted), because only the model can spot instructions in it.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.assessReply(entries Any, schemaInfo Object, source Object, screen Object): Object
+
+var cfg = DocumentIntake.settings()
+var collected = DocumentIntake.collectFields(entries, schemaInfo)
+var check = DocumentIntake.validateNode(collected.data, schemaInfo.jsonSchema, "")
+var data = check.value
+if (data == null) {
+    data = {}
+}
+var errors = []
+errors.addAll(collected.errors)
+errors.addAll(check.errors)
+
+// Per-field confidence for top-level fields; a field with a value but no reported confidence counts as 0.5.
+var fieldConfidence = {}
+var noteParts = []
+var lowest = null
+var returned = 0
+for (key in schemaInfo.jsonSchema.properties.keySet()) {
+    var v = data[key]
+    var hasValue = v != null
+    if (hasValue) {
+        if (typeOf(v) == "List") {
+            hasValue = v.size() > 0
+        }
+    }
+    var c = 0.5
+    if (collected.confidence.has(key)) {
+        c = collected.confidence[key]
+        returned = returned + 1
+    }
+    if (hasValue) {
+        fieldConfidence[key] = c
+        if (lowest == null) {
+            lowest = c
+        } else if (c < lowest) {
+            lowest = c
+        }
+    } else {
+        fieldConfidence[key] = 0.0
+    }
+    if (collected.notes.has(key)) {
+        noteParts.push(key + ": " + collected.notes[key])
+    }
+}
+var confidence = 0.0
+if (lowest != null) {
+    confidence = Math.round(lowest * 100) / 100.0
+}
+
+// Low trust: instruction-like content found by the text scan or reported by the model. Injected values
+// can come back valid and confident, so such a result always goes to review and its confidence is
+// capped, whatever reviewThreshold is.
+var signals = []
+if (screen != null) {
+    if (screen.signals != null) {
+        signals.addAll(screen.signals)
+    }
+}
+if (collected.instructionsFound) {
+    signals.push("the model reported instructions in the document")
+}
+var injectionSuspected = signals.size() > 0
+if (injectionSuspected && confidence > 0.5) {
+    confidence = 0.5
+}
+
+var reasons = []
+if (injectionSuspected) {
+    reasons.push("Possible prompt injection: " + signals.join("; ") + ".")
+}
+var trusted = source.trusted == true
+if (source.text == null && cfg.reviewUntrustedFiles && !trusted) {
+    reasons.push("Untrusted PDF or image: files go to review unless the caller marks the source as trusted (reviewUntrustedFiles).")
+}
+if (returned == 0) {
+    reasons.push("The model returned no values for the schema's fields.")
+}
+if (confidence < cfg.reviewThreshold) {
+    reasons.push("Confidence " + confidence + " is below the review threshold " + cfg.reviewThreshold + ".")
+}
+if (check.missing.size() > 0) {
+    reasons.push("Required fields have no value: " + check.missing.join(", ") + ".")
+}
+if (errors.size() > 0) {
+    reasons.push(errors.size() + " value(s) failed validation.")
+}
+
+var result = {
+    data: data,
+    missingFields: check.missing,
+    validationErrors: errors,
+    confidence: confidence,
+    needsReview: reasons.size() > 0,
+    reviewReasons: reasons,
+    injectionSuspected: injectionSuspected,
+    injectionSignals: signals,
+    trustedSource: trusted,
+    fieldConfidence: fieldConfidence,
+    fieldNotes: collected.notes,
+    emptyFields: check.empty,
+    notes: noteParts.join(" "),
+    schemaName: schemaInfo.name,
+    documentRef: source.ref,
+    contentType: source.contentType,
+    model: cfg.generativeLlm
+}
+if (collected.unknown.size() > 0) {
+    result.unknownFields = collected.unknown
+}
+return result

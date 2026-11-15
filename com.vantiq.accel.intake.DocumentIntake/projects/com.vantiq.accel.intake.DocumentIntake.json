@@ -1,0 +1,202 @@
+{
+  "name": "com.vantiq.accel.intake.DocumentIntake",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**Extraction Review Queue** (formerly Document Intake): human-in-the-loop review, validation and events for AI extraction from documents (PDF, images, text). The interface service `com.vantiq.accel.intake.DocumentIntake` offers `extract(documentRef, schema, instructions?)` and `extractText` (schema = a Vantiq Type name or a JSON-schema-like object), which run the GenAI procedure `extractFields` with the LLM component's native structured output, then validate, normalize and score the result; `submit` to store an intake record (`com.vantiq.accel.intake.IntakeRecord`, status extracted, needsReview, approved or rejected), `listPending`, `getRecord`, `approve`, `reject` and `healthCheck()`; and the outbound events `Extracted` and `ReviewRequired`. Includes an example `com.vantiq.accel.intake.Invoice` schema and a sample invoice. Uses the AI Foundation LLMs, declared as a dependent assembly: install AI Foundation first. Optional settings: `reviewThreshold`, `defaultInstructions`, `maxDocumentBytes`, `maxOutputTokens`, `reviewUntrustedFiles`. See `com/vantiq/accel/intake/DocumentIntake/README.md`. Version 0.2.3.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.IntakeRecord"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.ExtractedField"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.InvoiceLine"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.Invoice"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.intake.DocumentIntake"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.extract"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.extractText"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.submit"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.listPending"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.getRecord"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.approve"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.reject"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.resolveSchema"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.schemaFromType"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.normalizeProperty"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.resolveDocument"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.scanText"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.runExtraction"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.assessReply"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.collectFields"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.validateNode"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.publishEvent"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.intake.DocumentIntake.recordView"
+    },
+    {
+      "resourceReference": "/system.genaiflows/com.vantiq.accel.intake.DocumentIntake:extractFields"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/intake/DocumentIntake/README.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/intake/DocumentIntake/sample-invoice.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.intake.DocumentIntake",
+      "description": "Interface: extract, extractText, submit, listPending, getRecord, approve, reject, healthCheck; events Extracted and ReviewRequired."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.IntakeRecord",
+      "description": "Intake records: status, extracted data, review details."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.Invoice",
+      "description": "Example invoice schema for extract and submit."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.intake.InvoiceLine",
+      "description": "Invoice line schema used by the example Invoice."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/intake/DocumentIntake/README.md",
+      "description": "What Document Intake does, its configuration, and how to use and verify it."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/intake/DocumentIntake/sample-invoice.md",
+      "description": "Synthetic invoice for verifying extraction."
+    }
+  ],
+  "configurationProperties": {
+    "reviewThreshold": {
+      "type": "Real",
+      "required": false,
+      "default": 0.8,
+      "description": "Confidence from 0 to 1 below which a submitted record goes to the review queue. Invalid or incomplete results always go to review."
+    },
+    "defaultInstructions": {
+      "type": "String",
+      "required": false,
+      "default": "Copy names, numbers and identifiers exactly as printed in the document.",
+      "description": "Extraction guidance used when a call passes no instructions, for example date conventions or which reference is the PO number."
+    },
+    "maxDocumentBytes": {
+      "type": "Integer",
+      "required": false,
+      "default": 3500000,
+      "description": "Largest document accepted, in bytes, from 1000 to 100000000. The default fits an unset documentExpansion quota (about 3.75 MB per prompt); raise it only after a system administrator raises the quota."
+    },
+    "maxOutputTokens": {
+      "type": "Integer",
+      "required": false,
+      "default": 2000,
+      "description": "Most tokens the model may write per extraction, from 200 to 16000. In 0.2.0 on 1.45.0-SNAPSHOT the structured-output LLM task ignores it, so it currently has no effect; kept for configuration compatibility."
+    },
+    "reviewUntrustedFiles": {
+      "type": "Boolean",
+      "required": false,
+      "default": true,
+      "description": "When true (the default), every extraction from a PDF or an image goes to review, unless the caller passes trustedSource: true. Text keeps the injection scan and the model's check. Set false only if every file comes from sources you trust."
+    }
+  },
+  "configurationMappings": {
+    "reviewThreshold": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.intake.DocumentIntake.settings",
+        "property": "reviewThreshold"
+      }
+    ],
+    "defaultInstructions": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.intake.DocumentIntake.settings",
+        "property": "defaultInstructions"
+      }
+    ],
+    "maxDocumentBytes": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.intake.DocumentIntake.settings",
+        "property": "maxDocumentBytes"
+      }
+    ],
+    "maxOutputTokens": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.intake.DocumentIntake.settings",
+        "property": "maxOutputTokens"
+      }
+    ],
+    "reviewUntrustedFiles": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.intake.DocumentIntake.settings",
+        "property": "reviewUntrustedFiles"
+      }
+    ]
+  },
+  "dependentAssemblies": [
+    {
+      "name": "com.vantiq.accel.ai.Foundation",
+      "catalog": "AssetReusability_Catalog"
+    }
+  ],
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.2.3",
+    "tags": "#accelerator\n#ai\n#document-processing\n#extraction\n#human-review\n#mcp"
+  },
+  "ars_relationships": []
+}

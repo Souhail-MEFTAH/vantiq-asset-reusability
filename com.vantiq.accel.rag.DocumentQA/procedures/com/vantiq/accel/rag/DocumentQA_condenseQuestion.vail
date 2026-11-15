@@ -1,0 +1,38 @@
+// Rewrites a follow-up question into a standalone search query using the recent conversation, so
+// that a question such as "and the second one?" retrieves the right passages. Returns the original
+// question when the LLM gives an empty reply.
+package com.vantiq.accel.rag
+
+PRIVATE STATELESS PROCEDURE DocumentQA.condenseQuestion(
+    question String REQUIRED DESCRIPTION "The follow-up question.",
+    history Object ARRAY REQUIRED DESCRIPTION "Recent conversation messages (ChatMessage objects), oldest first."
+): String
+
+var cfg = DocumentQA.settings()
+var lines = []
+for (m in history) {
+    var who = "User"
+    if (m.type == "ai") {
+        who = "Assistant"
+    }
+    var text = m.content
+    if (typeOf(text) != "String") {
+        text = stringify(text)
+    }
+    if (text.length() > 500) {
+        text = text.substring(0, 500) + "..."
+    }
+    lines.push(who + ": " + text)
+}
+
+var prompt = "Rewrite the follow-up question as a standalone question that can be understood without the conversation, for searching a knowledge base. Keep the language of the question. Reply with the rewritten question only.\n\nConversation:\n" + lines.join("\n") + "\n\nFollow-up question: " + question
+var reply = io.vantiq.ai.LLM.submitPrompt(llmName: cfg.generativeLlm, prompt: prompt, runtimeConfig: {max_tokens: 100, temperature: 0})
+
+var result = question
+if (reply != null) {
+    var rewritten = ("" + reply).trim()
+    if (rewritten.length() > 0) {
+        result = rewritten
+    }
+}
+return result

@@ -1,0 +1,13 @@
+// Returns an intake record without its system properties. The stored schema and the original model
+// output (extractedData) are included only when full is true, to keep listings small.
+package com.vantiq.accel.intake
+import service Utils
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.recordView(row Object, full Boolean): Object
+
+var view = Utils.stripSystemProperties(row)
+if (full != true) {
+    view.deleteKey("schema")
+    view.deleteKey("extractedData")
+}
+return view

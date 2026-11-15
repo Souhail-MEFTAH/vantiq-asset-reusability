@@ -1,0 +1,18 @@
+// Mock handler for the push channel. While the push source is in test mode the hub calls this instead
+// of Notification.sendPayload, because sendPayload stores the message for its recipients' mobile apps
+// even when the push itself is mocked. The request is recorded in com.vantiq.accel.notify.MockOutbox,
+// and the [mock:...] markers simulate failures as in mockPublish. Returns a summary of the capture.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE HubMock.mockPush(
+    request Object REQUIRED DESCRIPTION "The push that would have been sent: pushSourceName, users, groups, title, body and payload."
+): Object
+
+var outcome = HubMock.capture("push", request)
+if (outcome == "transient") {
+    exception("com.vantiq.accel.notify.mock.timeout", "Simulated connection timeout (mock): the provider did not answer in time.", [])
+} else if (outcome == "permanent") {
+    exception("com.vantiq.accel.notify.mock.rejected", "Simulated permanent rejection (mock): the provider refused the message.", [])
+}
+var result = {mock: true, outcome: outcome}
+return result

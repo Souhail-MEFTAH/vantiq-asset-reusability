@@ -1,0 +1,12 @@
+// Explains what the authorizer would decide for a tool, without calling it or the approval
+// procedure: allowed, the reason, the servers offering it and whether it changes state. Use it to
+// check a registration's allowedTools and writeTools.
+package com.vantiq.accel.mcpclient
+
+STATELESS PROCEDURE ClientKit.checkTool(
+    toolName String REQUIRED DESCRIPTION "Tool name as listed by listTools.",
+    allowWrites Boolean DEFAULT false DESCRIPTION "true evaluates as the write authorizer (authorizeWriteTool) would; false as the read-only one."
+): Object
+
+var decision = ClientKit.toolDecision(toolName, {}, allowWrites == true, false)
+return decision

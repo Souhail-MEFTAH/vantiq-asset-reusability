@@ -1,0 +1,52 @@
+{
+  "name": "com.vantiq.accel.eval.Baseline",
+  "role": "standard",
+  "properties": {
+    "name": {
+      "type": "String",
+      "required": true,
+      "description": "Baseline name, for example guardrails-categorize-2026-10."
+    },
+    "suite": {
+      "type": "String",
+      "description": "The native test suite."
+    },
+    "suiteRunId": {
+      "type": "String",
+      "description": "The suite run the baseline was taken from."
+    },
+    "createdAt": {
+      "type": "DateTime",
+      "description": "When the baseline was set."
+    },
+    "note": {
+      "type": "String",
+      "description": "Optional note, for example the model or prompt version."
+    },
+    "metrics": {
+      "type": "Object",
+      "description": "Aggregate metrics: tests, passed, passRate, meanScore, and the classification metrics when the suite has them."
+    },
+    "cases": {
+      "type": "Object",
+      "multi": true,
+      "description": "Per-test outcomes: {testName, caseId, passed, score}."
+    }
+  },
+  "naturalKey": [
+    "name"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "name"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

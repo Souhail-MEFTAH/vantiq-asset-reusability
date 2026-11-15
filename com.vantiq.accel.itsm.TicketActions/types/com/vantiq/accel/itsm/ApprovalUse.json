@@ -1,0 +1,44 @@
+{
+  "name": "com.vantiq.accel.itsm.ApprovalUse",
+  "role": "standard",
+  "properties": {
+    "approvalId": {
+      "type": "String",
+      "required": true,
+      "description": "An approval that authorized a ticket, by the id its source returns, or its fingerprint (fp~<key>~<decidedAt>). The unique index makes each usable once, whatever id a source hands back."
+    },
+    "key": {
+      "type": "String"
+    },
+    "ticketRef": {
+      "type": "String"
+    },
+    "usedBy": {
+      "type": "String"
+    },
+    "usedAt": {
+      "type": "DateTime"
+    },
+    "outcome": {
+      "type": "String",
+      "description": "unknown when the create this approval authorized failed in a way that may still have opened the ticket: the approval then stays reserved for a retry of the same key."
+    }
+  },
+  "naturalKey": [
+    "approvalId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "approvalId"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "expiresAfter": "30 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

@@ -1,0 +1,19 @@
+{
+  "name": "com.vantiq.accel.notify.ChatBotChannel",
+  "type": "CHATBOT",
+  "active": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "config": {
+    "clientId": "NOTCONFIGURED",
+    "clientSecret": "/system.secrets/com.vantiq.accel.notify.BotAppSecret",
+    "clientSecretType": "secret",
+    "directLineSecret": "@secrets(com.vantiq.accel.notify.BotDirectLineSecret)"
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "ars_relationships": []
+}

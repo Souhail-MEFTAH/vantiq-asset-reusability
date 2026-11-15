@@ -1,0 +1,583 @@
+{
+  "name": "com.vantiq.accel.notify.Hub",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**Reliable outbound delivery** (formerly Notification Hub): a delivery log, error classification, retries with backoff and a mock-based test harness over Vantiq's EMAIL, SMS, REMOTE (Teams and Slack webhooks), CHATBOT and push sources, behind `com.vantiq.accel.notify.Hub.notify(channel, recipients, subject, message, data)` and `broadcast(...)`. It also adds Teams, Slack and email channels to Vantiq's native human-in-the-loop: `requestApproval`, `awaitApproval` and `askApprover` ask a designated approver and correlate the reply, through the `RequestApproval` (Event.request) and `ApprovalDecided` service events and the agent `a2a_requestUserInput` bridge (`answerUserInput`). Every channel ships inactive: set `<channel>Active` plus that channel's settings and Secret names at install. `healthCheck()` reports what is configured. See `com/vantiq/accel/notify/Hub/README.md`. Version 0.2.4.",
+    "layoutStyle": "flex"
+  },
+  "resources": [
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.EmailChannel"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.TeamsChannel"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.SlackChannel"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.SmsChannel"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.ChatBotChannel"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.notify.PushChannel"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.DeliveryLog"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.MockOutbox"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.Approval"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.ApprovalWaiter"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.notify.Hub"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.notify.HubMock"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.notify.HubAssembly"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.acknowledge"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.answerUserInput"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.approvalSummary"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.approvalText"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.askApprover"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.attempt"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.awaitApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.broadcast"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.cancelApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.channelStatus"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.chatIdProblem"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.classifyError"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.dispatch"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.expireApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.findApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.findChannel"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.finishApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.getApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.getDeliveries"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.handleChatReply"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.handleEmailReply"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.handleReply"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.inspectChannel"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.isApprover"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.isSet"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.listApprovals"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.listChannels"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.matchDecision"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.newApprovalCode"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.notify"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.overallStatus"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.parseAddress"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.parseReply"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.processRetry"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.registerWaiter"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.registry"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.requestApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.respondWaiters"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.retryDelivery"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.retryPending"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.retryPolicy"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.secretName"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.send"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.setTestMode"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.summarize"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.validate"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubAssembly.generateResourceConfigs"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubAssembly.setting"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubMock.capture"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubMock.mockPublish"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubMock.mockPush"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.HubMock.mockQuery"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.RetryDue"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.RequestApproval"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.ChatReply"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.EmailReply"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.ApprovalTimeout"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.ApprovalWaiting"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/notify/Hub/README.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/notify/Hub/AGENTS.md"
+    }
+  ],
+  "configurationProperties": {
+    "emailActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the email channel (SMTP). Fill in the email settings below when true."
+    },
+    "emailHost": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "SMTP server host name, for example smtp.office365.com."
+    },
+    "emailPort": {
+      "type": "Integer",
+      "required": false,
+      "default": 587,
+      "description": "SMTP port: 587 for STARTTLS, 465 with emailSsl true."
+    },
+    "emailSsl": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Use implicit TLS (SMTPS), normally with port 465. Leave false for STARTTLS on 587."
+    },
+    "emailUsername": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "SMTP user name."
+    },
+    "emailPasswordSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.EmailPassword",
+      "description": "The Secret holding the SMTP password."
+    },
+    "emailFrom": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Sender address used when a notification doesn't set data.from, for example notifications@yourcompany.com."
+    },
+    "teamsActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the Microsoft Teams channel (a Workflows webhook)."
+    },
+    "teamsWebhookSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.TeamsWebhookUrl",
+      "description": "The Secret holding the full Teams Workflows webhook URL, which includes its signature."
+    },
+    "slackActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the Slack channel (Web API chat.postMessage)."
+    },
+    "slackBotTokenSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.SlackBotToken",
+      "description": "The Secret holding the Slack bot token (xoxb-...) with the chat:write scope."
+    },
+    "smsActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the SMS channel (Twilio)."
+    },
+    "twilioAccountSid": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Twilio Account SID."
+    },
+    "twilioAuthTokenSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.TwilioAuthToken",
+      "description": "The Secret holding the Twilio auth token."
+    },
+    "twilioFromPhone": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "The Twilio phone number messages are sent from, in E.164 format, for example +14155550123."
+    },
+    "maxAttempts": {
+      "type": "Integer",
+      "required": false,
+      "default": 3,
+      "description": "Total attempts per delivery, including the first, when sends fail with a transient error. 1 to 10."
+    },
+    "retryDelaySeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 30,
+      "description": "Seconds before the first retry. Each later retry waits twice as long. 1 to 3600."
+    },
+    "chatbotActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the chatbot channel (CHATBOT source, Azure Bot Service), which carries Teams and Slack approval requests and replies."
+    },
+    "botAppId": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "The Azure Bot's Microsoft App ID."
+    },
+    "botAppSecretSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.BotAppSecret",
+      "description": "The Secret holding the Azure Bot's App Secret (client secret)."
+    },
+    "botDirectLineSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.notify.BotDirectLineSecret",
+      "description": "The Secret holding one of the bot's Direct Line channel Secret Keys."
+    },
+    "imapHost": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "IMAP server host name for email approval replies, for example outlook.office365.com. Leave empty to send email only. The mailbox uses the SMTP user name and password, port 993 with TLS."
+    },
+    "imapFolder": {
+      "type": "String",
+      "required": false,
+      "default": "INBOX",
+      "description": "The mailbox folder approval replies arrive in. Use a mailbox or folder set aside for the hub: every unread message there is read and marked seen."
+    },
+    "imapPollingInterval": {
+      "type": "Integer",
+      "required": false,
+      "default": 60,
+      "description": "Seconds between mailbox checks for approval replies."
+    },
+    "pushActive": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Activates the hub's push source (Vantiq mobile app). Not needed when pushSourceName names your own PUSH_NOTIF source."
+    },
+    "pushSourceName": {
+      "type": "String",
+      "required": false,
+      "default": "com.vantiq.accel.notify.PushChannel",
+      "description": "The PUSH_NOTIF source the push channel sends through. The default targets the Vantiq mobile app; name your own source for a custom iOS or Android app."
+    },
+    "approvalTimeoutSeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 3600,
+      "description": "Default seconds until an approval expires, 60 to 604800 (7 days)."
+    },
+    "approvalMaxWaitSeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 900,
+      "description": "Longest blocking wait in awaitApproval, askApprover and answerUserInput, 10 to 3600. A blocked caller holds a thread."
+    },
+    "defaultApprovalChannel": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Approval channel answerUserInput uses when an agent's request doesn't name one: email, teams or slack."
+    },
+    "defaultApprover": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Approver answerUserInput uses when an agent's request doesn't name one: an email address, or for teams and slack the approver's chat id (Teams 29:... or Azure AD object id, Slack U... or W...). Display names are refused."
+    },
+    "defaultApprovalTarget": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Teams or Slack channel answerUserInput posts in when an agent's request doesn't name one."
+    },
+    "testMode": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Dry run: every send goes to com.vantiq.accel.notify.MockOutbox and no source is called, whether or not the channel is active. Use it to try the hub and its approvals after install; simulate replies with Test.sendMockSourceEvent."
+    },
+    "approvalAcknowledgements": {
+      "type": "Boolean",
+      "required": false,
+      "default": true,
+      "description": "Answer approval replies: in chat for every outcome, by email only for a recorded decision."
+    }
+  },
+  "configurationMappings": {
+    "emailActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.EmailChannel",
+        "property": "active"
+      }
+    ],
+    "teamsActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.TeamsChannel",
+        "property": "active"
+      }
+    ],
+    "slackActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.SlackChannel",
+        "property": "active"
+      }
+    ],
+    "smsActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.SmsChannel",
+        "property": "active"
+      }
+    ],
+    "chatbotActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.ChatBotChannel",
+        "property": "active"
+      }
+    ],
+    "pushActive": [
+      {
+        "resource": "sources",
+        "resourceId": "com.vantiq.accel.notify.PushChannel",
+        "property": "active"
+      }
+    ],
+    "maxAttempts": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "maxAttempts"
+      }
+    ],
+    "retryDelaySeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "retryDelaySeconds"
+      }
+    ],
+    "approvalTimeoutSeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "approvalTimeoutSeconds"
+      }
+    ],
+    "approvalMaxWaitSeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "approvalMaxWaitSeconds"
+      }
+    ],
+    "defaultApprovalChannel": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "defaultApprovalChannel"
+      }
+    ],
+    "defaultApprover": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "defaultApprover"
+      }
+    ],
+    "defaultApprovalTarget": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "defaultApprovalTarget"
+      }
+    ],
+    "approvalAcknowledgements": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "approvalAcknowledgements"
+      }
+    ],
+    "pushSourceName": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "pushSourceName"
+      }
+    ],
+    "testMode": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.notify.Hub.settings",
+        "property": "testMode"
+      }
+    ]
+  },
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.2.4",
+    "tags": "#accelerator\n#notifications\n#delivery\n#approvals\n#email\n#teams\n#slack\n#sms\n#push"
+  },
+  "customGenerationProcedure": "com.vantiq.accel.notify.HubAssembly.generateResourceConfigs",
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.notify.Hub",
+      "description": "Interface: notify, broadcast, listChannels, channelStatus, getDeliveries, retryDelivery, retryPending, setTestMode, healthCheck; approvals: requestApproval, awaitApproval, askApprover, answerUserInput, getApproval, listApprovals, cancelApproval; events RequestApproval (inbound) and ApprovalDecided (outbound)."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.DeliveryLog",
+      "description": "Delivery log: one record per delivery with its recipients, status, attempts and errors. Records expire after 30 days."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.MockOutbox",
+      "description": "Sends captured in test mode (Hub.setTestMode). Records expire after 1 day."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.Approval",
+      "description": "Approvals: request, designated approver, channel, decision, who decided, every reply and its outcome, timestamps. Records expire after 90 days."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/notify/Hub/README.md",
+      "description": "What the hub does, its configuration, approvals, upgrading from 0.1.x, and how to verify it."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/notify/Hub/AGENTS.md",
+      "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+    }
+  ],
+  "ars_relationships": []
+}

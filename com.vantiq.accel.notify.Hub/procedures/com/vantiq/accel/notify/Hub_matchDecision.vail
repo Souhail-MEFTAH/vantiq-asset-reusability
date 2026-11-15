@@ -1,0 +1,21 @@
+// Maps a reply word to one of the approval's options. With the default options (approve, reject) the
+// usual synonyms count: yes, ok, approved, accept for approve; no, rejected, deny, denied, decline for
+// reject. Returns the option, or null when the word isn't one.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.matchDecision(
+    word String DESCRIPTION "The decision word from the reply, lower case.",
+    options String ARRAY DESCRIPTION "The approval's options."
+): String
+
+var decision = null
+if (word != null) {
+    if (options.includes(word)) {
+        decision = word
+    } else if (options.includes("approve") && ["yes", "y", "ok", "okay", "approved", "accept", "accepted"].includes(word)) {
+        decision = "approve"
+    } else if (options.includes("reject") && ["no", "n", "rejected", "deny", "denied", "decline", "declined"].includes(word)) {
+        decision = "reject"
+    }
+}
+return decision

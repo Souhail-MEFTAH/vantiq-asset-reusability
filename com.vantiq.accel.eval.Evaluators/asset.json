@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.eval.Evaluators",
+  "title": "AI evaluators for Vantiq Tests",
+  "formerTitle": null,
+  "version": "0.1.1",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "1 Differentiate",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "AI scoring on native Vantiq Tests: judge, similarity, regex, schema, contains and label validation procedures that record a score per run, golden datasets, generated native suites, scorecards and regression baselines.",
+  "dependsOn": [
+    "com.vantiq.accel.ai.Foundation"
+  ],
+  "callsModels": true,
+  "agentic": false,
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/eval/Evaluators/README.md",
+  "notes": "NOTES.md",
+  "verifications": [
+    {
+      "version": "0.1.1",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install",
+        "healthCheck",
+        "AI evaluation"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.1.1: judge accuracy 1.0 (14/14, 8/8); red-team passed by the judge 0 of 7; deterministic 1.0; similarity limit documented. Baselines evaluators-builtin-0.1.1 and evaluators-heldout-0.1.1."
+    },
+    {
+      "version": "0.1.0",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, Test results: the Guardrails suites ran through it and the judge passed 6 hand-made cases; coordinator rechecked healthCheck and the four scorecards. Its own evaluation suite is still to come."
+    }
+  ]
+}

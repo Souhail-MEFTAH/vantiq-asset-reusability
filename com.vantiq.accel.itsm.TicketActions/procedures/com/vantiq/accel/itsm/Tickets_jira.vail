@@ -1,0 +1,82 @@
+// The Jira adapter, over the Jira Cloud platform REST API v3, which also serves Jira Service Management
+// projects. The key goes in a label, and the lookup reads the newest issues with that label and keeps
+// the first one that isn't closed. Severity 1 to 5 picks a name from jiraPriorityNames. Descriptions
+// and notes are sent as Atlassian Document Format; an internal note carries the sd.public.comment
+// property that Jira Service Management reads, and other projects ignore. Returns {value, failure} as
+// callAdapter describes; get never returns null.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.jira(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    op String REQUIRED DESCRIPTION "findByKey, get, create, addNote or probe.",
+    args Object REQUIRED DESCRIPTION "The operation's arguments."
+): Object
+
+var doc = null
+var outcome = {value: null, failure: null}
+if (op == "findByKey") {
+    doc = {method: "GET", path: "rest/api/3/search/jql", query: {jql: "labels = \"" + args.key + "\" ORDER BY created DESC", fields: "status", maxResults: "20"}}
+} else if (op == "get") {
+    doc = {method: "GET", path: "rest/api/3/issue/" + args.ticketId, query: {fields: "status"}}
+} else if (op == "create") {
+    var ticket = args.ticket
+    var issue = {}
+    for (extra in ticket.fields) {
+        issue[extra.key] = extra.value
+    }
+    issue.project = {key: cfg.jiraProjectKey}
+    issue.issuetype = {name: cfg.jiraIssueType}
+    issue.summary = ticket.title
+    issue.labels = [ticket.key]
+    if (ticket.description != null) {
+        var described = Tickets.adf(ticket.description)
+        if (described != null) {
+            issue.description = described
+        }
+    }
+    if (cfg.jiraPriorityNames.size() == 5) {
+        issue.priority = {name: cfg.jiraPriorityNames[ticket.severity - 1]}
+    }
+    doc = {method: "POST", path: "rest/api/3/issue", body: {fields: issue}}
+} else if (op == "addNote") {
+    var comment = {
+        body: Tickets.adf(args.text),
+        properties: [{key: "sd.public.comment", value: {internal: args.internal}}]
+    }
+    doc = {method: "POST", path: "rest/api/3/issue/" + args.ticketId + "/comment", body: comment}
+} else {
+    doc = {method: "GET", path: "rest/api/3/project/" + cfg.jiraProjectKey}
+}
+if (cfg.jiraProjectKey == "" && ["create", "probe"].includes(op)) {
+    outcome.failure = {code: "targetError", message: "Target jira needs the jiraProjectKey setting.", retryable: false}
+} else {
+    var sent = Tickets.send(cfg, doc)
+    // A 404 stays a failure, even on get: Jira answers 404 both for a deleted issue and for one the
+    // account may no longer see.
+    outcome.failure = sent.failure
+    if (sent.failure == null) {
+        if (sent.body == null || typeOf(sent.body) != "Object") {
+            outcome.failure = Tickets.callFailure(cfg, doc, sent.status, "The response isn't a JSON object.", null)
+        } else if (op == "findByKey") {
+            if (sent.body.issues != null) {
+                for (found in sent.body.issues) {
+                    var candidate = Tickets.jiraTicket(cfg, found)
+                    if (outcome.value == null && candidate.status != "closed") {
+                        outcome.value = candidate
+                    }
+                }
+            }
+        } else if (op == "get") {
+            outcome.value = Tickets.jiraTicket(cfg, sent.body)
+        } else if (op == "create") {
+            // The create answers with the id and key only. Without a status the issue reads as open,
+            // which a new issue is: it starts in its workflow's first status.
+            outcome.value = Tickets.jiraTicket(cfg, {id: sent.body.id, key: sent.body.key})
+        } else if (op == "addNote") {
+            outcome.value = {noteId: sent.body.id}
+        } else {
+            outcome.value = {ok: true}
+        }
+    }
+}
+return outcome

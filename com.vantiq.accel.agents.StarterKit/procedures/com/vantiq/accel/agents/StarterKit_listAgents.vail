@@ -1,0 +1,24 @@
+// Lists the agents in this namespace that carry a tag, with each agent's description and skill names
+// taken from its A2A agent card. The orchestrator uses it to tell its planner which agents exist; call
+// it yourself to check that a new agent is discoverable. Returns an array of {name, description, skills}.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE StarterKit.listAgents(
+    tag String DESCRIPTION "Tag to filter on, for example accel-agent. Leave it out to list every agent in the namespace."
+): Object ARRAY
+
+var qual = {isAgent: true}
+if (tag != null && tag != "") {
+    qual["ars_properties.tags"] = tag
+}
+
+var agents = []
+for (svc in SELECT name FROM system.services WHERE qual) {
+    var card = io.vantiq.ai.A2A.getAgentCard(svc.name)
+    var skills = []
+    for (skill in card.skills) {
+        skills.push(skill.name)
+    }
+    agents.push({name: svc.name, description: card.description, skills: skills})
+}
+return agents

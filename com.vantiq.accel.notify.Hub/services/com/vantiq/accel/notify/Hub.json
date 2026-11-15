@@ -1,0 +1,483 @@
+{
+  "name": "com.vantiq.accel.notify.Hub",
+  "ars_properties": {},
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "description": "Reliable outbound delivery for Vantiq sources: one call (notify, broadcast) over email, SMS, Teams and Slack webhooks, the CHATBOT source and mobile push, with a delivery log, error classification, retries with backoff and a mock-based test mode. Also Teams, Slack and email channels for Vantiq's native human-in-the-loop: requestApproval, awaitApproval and askApprover ask a designated approver and correlate the reply, behind the RequestApproval and ApprovalDecided service events and the agent a2a_requestUserInput bridge (answerUserInput).",
+  "interface": [
+    {
+      "name": "notify",
+      "description": "Sends a notification to people on one channel: email, teams, slack, sms, chatbot or push. Every attempt is recorded in the delivery log (com.vantiq.accel.notify.DeliveryLog), and transient failures are retried automatically. Returns the notificationId, the overall status (sent, retrying, partial, failed or skipped) and one summary per delivery. A channel that isn't active is skipped and nothing is sent. Throws com.vantiq.accel.notify.invalidRequest for an unknown channel, a blank message or badly formatted recipients.",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Channel to send on: email, teams, slack, sms, chatbot or push."
+        },
+        {
+          "name": "recipients",
+          "type": "String",
+          "multi": true,
+          "required": true,
+          "description": "Who to notify, in the channel's format: email addresses, with or without a display name (Jane Doe <jane@example.com>); Slack channel IDs, channel names or user IDs; E.164 phone numbers for sms; service:channel pairs such as msteams:Approvals for chatbot; Vantiq user names or group:<name> for push. Teams posts to its webhook's channel, so pass an empty array."
+        },
+        {
+          "name": "subject",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Subject line for email, bold title for Slack and Teams, first line for chatbot, title for push, prefix for SMS."
+        },
+        {
+          "name": "message",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The message text."
+        },
+        {
+          "name": "data",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional extras: html, attachments and from for email; blocks and threadTs for Slack; card (an Adaptive Card) for Teams; payload (extra fields for the mobile app) for push. Every key is kept in the delivery log."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "broadcast",
+      "description": "Fans one message out to several channels at once, under a single notificationId. Every channel is validated before anything is sent, so a typo in one channel's recipients sends nothing. Channels that aren't active are skipped and the rest still send. Returns the overall status and each channel's result in the same shape notify returns.",
+      "parameters": [
+        {
+          "name": "recipientsByChannel",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "Recipients for each channel to use, keyed by channel name, for example {email: [\"ops@example.com\"], slack: [\"C0123456789\"], teams: []}."
+        },
+        {
+          "name": "subject",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Subject line for email, bold title for Slack and Teams, first line for chatbot, title for push, prefix for SMS."
+        },
+        {
+          "name": "message",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The message text."
+        },
+        {
+          "name": "data",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional extras for each channel, as for notify. Every key is kept in the delivery log."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listChannels",
+      "description": "Lists the hub's channels (email, teams, slack, sms, chatbot, push) with their status: the source behind each one, the recipient format, whether it is active, configured, ready and in test mode, its non-secret settings, the Secrets it uses, whether it receives approval replies, and anything missing.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "channelStatus",
+      "description": "Returns one channel's status, as listChannels does, plus its delivery counts by status for the last 24 hours.",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Channel name: email, teams, slack, sms, chatbot or push."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "getDeliveries",
+      "description": "Reads the delivery log, newest first. Filter by notificationId (from notify or broadcast), channel or status (pending, sending, sent, retrying, failed, skipped). Each record has the recipients, message, attempts, whether the send was mocked, the last error and the attempt history. Records expire after 30 days.",
+      "parameters": [
+        {
+          "name": "notificationId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only deliveries of this notification."
+        },
+        {
+          "name": "channel",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only deliveries on this channel: email, teams, slack, sms, chatbot or push."
+        },
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only deliveries with this status: pending, sending, sent, retrying, failed or skipped."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Most records to return, 1 to 500. Defaults to 50."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "retryDelivery",
+      "description": "Retries one delivery now. A delivery waiting for a scheduled retry is attempted early; a failed or skipped delivery gets exactly one more attempt, for example after activating its channel or fixing its Secret. Sent deliveries are left alone. Returns the delivery summary.",
+      "parameters": [
+        {
+          "name": "deliveryId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The deliveryId from a notify or broadcast result, or from getDeliveries."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "retryPending",
+      "description": "Retries every delivery whose scheduled retry is due, up to 100 at a time. Retries normally run on their own from scheduled events; use this as a safety net, for example after a restart. Returns how many were due and their summaries.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "setTestMode",
+      "description": "Turns native Mock Mode on or off for some or all channels, where the hub's sources aren't installed resources (the author namespace, or a namespace that imported the hub's files). In a namespace that installed the hub, Vantiq doesn't allow Mock Mode on its sources, so this fails with com.vantiq.accel.notify.installedSources: reinstall with testMode set to true instead. Mock Mode is Vantiq's native Test.startSourceMocking with the hub's capture handlers preset: a channel's sends are recorded in com.vantiq.accel.notify.MockOutbox and nothing reaches the provider. Push in Mock Mode never calls Notification.sendPayload. To simulate inbound approval replies, use the native Test.sendMockSourceEvent. Mock Mode doesn't activate a channel: an inactive channel still skips its sends. Message markers [mock:fail-transient], [mock:fail-once] and [mock:fail-permanent] simulate failures. Returns each channel's Mock Mode and active state.",
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "Boolean",
+          "multi": false,
+          "required": true,
+          "description": "true to turn test mode on, false to turn it off and send for real."
+        },
+        {
+          "name": "channels",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Channels to change: email, teams, slack, sms, chatbot or push. Defaults to all of them."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks the hub and reports which channels are active, configured, ready and in test mode, and which can carry approval replies. healthy is true when no active channel has a problem (missing settings, a missing Secret, or a source that failed to activate) and the delivery log and approval store can be read. Also reports the retry policy, deliveries waiting for a retry, failures in the last 24 hours, pending and overdue approvals, and warnings.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "requestApproval",
+      "description": "Asks a designated approver, who doesn't have to be the requester, for a decision over email, Teams or Slack, and returns at once with the pending approval. The request goes out through the hub's delivery log and retries; the approver answers by replying (\"approve K7Q2XM\", \"reject K7Q2XM too expensive\", or APPROVE as the first word of an email reply), and the reply is correlated by its code. Teams and Slack use the chatbot channel; email replies need the IMAP settings. The decision arrives as the outbound ApprovalDecided event, through awaitApproval, or through getApproval. The approval expires after timeoutSeconds. Throws com.vantiq.accel.notify.invalidRequest for bad input.",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Where to ask: email, teams or slack."
+        },
+        {
+          "name": "approver",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Who must answer: an email address for email (Jane Doe <jane@example.com> is accepted, and the bare address is stored); for teams, the approver's Teams user id (29:...) or Azure AD object id; for slack, their Slack user id (U... or W..., optionally :T... for the team). Display names are refused."
+        },
+        {
+          "name": "question",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "What the approver is asked, for example 'Refund 250 USD for order 1042?'."
+        },
+        {
+          "name": "target",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "For teams and slack: the channel or conversation the bot posts the request in. Ignored for email."
+        },
+        {
+          "name": "options",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "The answers the approver can give, single words. Defaults to approve and reject."
+        },
+        {
+          "name": "context",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Your own data for this approval, for example {orderId: 1042}. It comes back in every result and ApprovalDecided event."
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Seconds until the approval expires, 60 to 604800. Defaults to approvalTimeoutSeconds."
+        },
+        {
+          "name": "requestId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional idempotency key: while an approval with this requestId is pending, asking again returns it instead of posting a second request."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "awaitApproval",
+      "description": "Waits for an approval's decision and returns its summary. Returns at once when the approval is already decided, expired, cancelled or undeliverable. Otherwise it blocks the caller, through the platform's io.vantiq.Callback service, until the approver answers, the approval expires, or timeoutSeconds pass; in the last case the result is still pending and has waitTimedOut: true. Waits are capped at approvalMaxWaitSeconds, because a blocked caller holds a thread. For long approvals, listen to the ApprovalDecided event instead.",
+      "parameters": [
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The approvalId or code from requestApproval."
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Longest wait in seconds. Defaults to and is capped at approvalMaxWaitSeconds."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "askApprover",
+      "description": "Asks a designated approver and waits for the answer in one call, through the platform's native request/reply mechanism: Event.request on the hub's RequestApproval service event, whose handler posts the request and replies with the decision. Returns the approval summary (status approved, rejected, decided, expired or undeliverable, or pending with waitTimedOut: true). The approval expires when the wait ends; both default to and are capped at approvalMaxWaitSeconds. Use requestApproval plus the ApprovalDecided event for approvals that may take longer.",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Where to ask: email, teams or slack."
+        },
+        {
+          "name": "approver",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Who must answer: an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused."
+        },
+        {
+          "name": "question",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "What the approver is asked."
+        },
+        {
+          "name": "target",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "For teams and slack: the channel or conversation to post in."
+        },
+        {
+          "name": "options",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "The answers the approver can give, single words. Defaults to approve and reject."
+        },
+        {
+          "name": "context",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Your own data for this approval; it comes back in the result."
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "How long to wait, and when the approval expires. Defaults to and is capped at approvalMaxWaitSeconds."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "answerUserInput",
+      "description": "Answers an agent's io.vantiq.ai.Agent.requestUserInput by asking a designated approver. Call it from your agent's a2a_requestUserInput bridge procedure. The platform uses the bridge when the skill runs outside an A2A task (called as a procedure), and requestUserInput then needs a contextId; inside an A2A task requestUserInput always returns input-required to the caller, so call askApprover there. When the request data is an Object it may name the route: {question, channel, approver, target, options, timeoutSeconds, context}; otherwise its text is the question and the route comes from defaultApprovalChannel, defaultApprover and defaultApprovalTarget. Returns the approval summary from askApprover, plus answer: the decision followed by the approver's comment.",
+      "parameters": [
+        {
+          "name": "userRequest",
+          "type": null,
+          "multi": false,
+          "required": false,
+          "description": "The requestData the agent passed to requestUserInput: a question, or an Object with question and route."
+        },
+        {
+          "name": "requestContext",
+          "type": null,
+          "multi": false,
+          "required": false,
+          "description": "The contextId the agent passed to requestUserInput; stored in the approval's context as agentContextId."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "getApproval",
+      "description": "Returns one approval by approvalId or code, with its full history: the request, every reply received and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable), and the final status. A reply that names an unknown code (unknownCode) matches no approval, so it is in no history.",
+      "parameters": [
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The approvalId, or the code such as K7Q2XM."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listApprovals",
+      "description": "Lists approvals, newest first, optionally only those with a status (pending, approved, rejected, decided, expired, cancelled, undeliverable) or for one approver.",
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only approvals with this status."
+        },
+        {
+          "name": "approver",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Only approvals for this approver."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Most approvals to return, 1 to 500. Defaults to 50."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "cancelApproval",
+      "description": "Cancels a pending approval, for example when the request it guards was withdrawn. ApprovalDecided is published with status cancelled and waiting callers are answered. Later replies are recorded as late. An approval that is no longer pending is returned unchanged.",
+      "parameters": [
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The approvalId or code."
+        },
+        {
+          "name": "reason",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Why it was cancelled; stored as the comment."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "internalEventHandlers": [
+    "/rules/com.vantiq.accel.notify.Hub.RetryDue",
+    "/rules/com.vantiq.accel.notify.Hub.ChatReply",
+    "/rules/com.vantiq.accel.notify.Hub.EmailReply",
+    "/rules/com.vantiq.accel.notify.Hub.ApprovalTimeout",
+    "/rules/com.vantiq.accel.notify.Hub.ApprovalWaiting"
+  ],
+  "eventTypes": {
+    "RequestApproval": {
+      "description": "Ask a designated approver for a decision. Payload: {channel: email | teams | slack, approver, question, target?, options?, context?, timeoutSeconds?, requestId?, waitForDecision?}. Send it with PUBLISH (or a VEH PublishToService) and listen to ApprovalDecided for the outcome; inside the hub, Event.request with waitForDecision true replies with the decision (askApprover).",
+      "direction": "INBOUND",
+      "isReliable": false,
+      "implementingResource": "/rules/com.vantiq.accel.notify.Hub.RequestApproval"
+    },
+    "ApprovalDecided": {
+      "description": "Published when an approval reaches a final status. Payload: the approval summary {approvalId, code, status (approved, rejected, decided, expired, cancelled, undeliverable), decision, approver, decidedBy, decidedByName, channel, target, question, options, comment, context, requestId, requestedBy, requestedAt, expiresAt, decidedAt, deliveryId, deliveryStatus}. Subscribe on /services/com.vantiq.accel.notify.Hub/ApprovalDecided.",
+      "direction": "OUTBOUND",
+      "isReliable": false
+    }
+  },
+  "ars_relationships": []
+}

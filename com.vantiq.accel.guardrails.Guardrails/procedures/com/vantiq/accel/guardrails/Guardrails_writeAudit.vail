@@ -1,0 +1,74 @@
+// Writes the native audit record for one screening decision, tagged with the A2A contextId and taskId,
+// following the auditRecords setting: tagged writes only when a contextId is known, all also writes
+// untagged records, off writes none. Ids come from the parameters, otherwise from the current A2A task.
+// The record holds decisions, categories and counts only, never the screened text or a detected value.
+// A failed write is logged as a warning and never changes the screening result.
+package com.vantiq.accel.guardrails
+
+PRIVATE STATELESS PROCEDURE Guardrails.writeAudit(
+    result Object REQUIRED DESCRIPTION "The screening result from Guardrails.screen.",
+    mode String REQUIRED DESCRIPTION "The auditRecords setting: tagged, all or off.",
+    contextId String DESCRIPTION "The A2A contextId passed by the caller, if any.",
+    taskId String DESCRIPTION "The A2A taskId passed by the caller, if any.",
+    version String DESCRIPTION "The asset version recorded in the audit record."
+): Object
+
+var ctx = contextId
+var tid = taskId
+var source = "none"
+if (ctx != null || tid != null) {
+    source = "parameters"
+}
+if (mode != "off" && (ctx == null || tid == null)) {
+    // getCurrentTask() throws outside an A2A task.
+    try {
+        var task = io.vantiq.ai.Agent.getCurrentTask()
+        if (ctx == null) {
+            ctx = task.contextId
+        }
+        if (tid == null) {
+            tid = task.id
+        }
+        if (source == "none") {
+            source = "getCurrentTask"
+        }
+    } catch (noTask) {
+        log.debug("Guardrails screening outside an A2A task")
+    }
+}
+
+var written = false
+var auditError = null
+var shouldWrite = mode == "all" || (mode == "tagged" && ctx != null)
+if (shouldWrite) {
+    var decision = "blocked"
+    if (result.allowed) {
+        decision = "allowed"
+    }
+    var record = {
+        entity: {resource: "services", resourceId: "com.vantiq.accel.guardrails.Guardrails"},
+        op: "guardrails.screen",
+        message: "Screen " + decision + " (" + result.direction + ", task " + tid + ", context " + ctx + ")",
+        ars_properties: {
+            kind: "screen",
+            decision: decision,
+            contextId: ctx,
+            taskId: tid,
+            user: Context.username(),
+            idSource: source,
+            asset: "com.vantiq.accel.guardrails.Guardrails",
+            assetVersion: version,
+            detail: {direction: result.direction, categories: result.categories, blockedBy: result.blockedBy, pii: result.pii, engine: result.engine}
+        }
+    }
+    try {
+        INSERT audits(record)
+        written = true
+    } catch (insertError) {
+        auditError = insertError.message
+        log.warn("Guardrails couldn't write its audit record: {}", [auditError])
+    }
+}
+
+var info = {mode: mode, written: written, contextId: ctx, taskId: tid, idSource: source, error: auditError}
+return info

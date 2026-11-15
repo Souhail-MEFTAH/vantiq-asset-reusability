@@ -1,0 +1,66 @@
+// Adds a document already stored in this Vantiq namespace (PDF, Word, Markdown, text and other formats
+// the server can parse) to the knowledge base. Loading runs in the background; check its status with
+// listSources. Ingesting again with the same sourceId replaces that source.
+package com.vantiq.accel.rag
+
+STATELESS PROCEDURE DocumentQA.ingestDocument(
+    documentName String REQUIRED DESCRIPTION "Name of the Vantiq document, for example policies/handbook.pdf.",
+    title String DESCRIPTION "Title shown when the document is cited. Defaults to the file name.",
+    sourceId String DESCRIPTION "Stable id for this source. Ingesting again with the same id replaces it. Defaults to the document name.",
+    metadata Object DESCRIPTION "Extra key/value pairs stored with the source and returned with its citations, for example a department or an owner."
+): Object
+
+// Accept the name with or without a leading /documents/ or /.
+var docName = ""
+if (documentName != null) {
+    docName = documentName.trim()
+}
+if (docName.startsWith("/documents/")) {
+    docName = docName.substring(11)
+} else if (docName.startsWith("/")) {
+    docName = docName.substring(1)
+}
+if (docName.length() == 0) {
+    exception("com.vantiq.accel.rag.document.empty", "documentName must not be empty.", [])
+}
+
+var doc = SELECT ONE name, fileType FROM system.documents WHERE name == docName
+if (doc == null) {
+    exception("com.vantiq.accel.rag.document.notFound", "Document {0} was not found in this namespace.", [docName])
+}
+
+var parts = docName.split("/")
+var fileName = parts[parts.size() - 1]
+
+var id = docName
+if (sourceId != null) {
+    if (sourceId.trim().length() > 0) {
+        id = sourceId.trim()
+    }
+}
+
+// Title: the argument, then metadata.title, then the file name.
+var name = null
+if (title != null) {
+    if (title.trim().length() > 0) {
+        name = title.trim()
+    }
+}
+if (name == null) {
+    if (metadata != null) {
+        if (metadata.title != null) {
+            name = "" + metadata.title
+        }
+    }
+}
+if (name == null) {
+    name = fileName
+}
+
+var entry = {resource: "/documents/" + docName, fileName: fileName}
+if (doc.fileType != null) {
+    entry.contentType = doc.fileType
+}
+
+var result = DocumentQA.addSource(entry, "document", id, name, docName, metadata)
+return result

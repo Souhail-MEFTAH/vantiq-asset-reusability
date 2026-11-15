@@ -1,0 +1,24 @@
+// Extracts structured data from a document (PDF, image or text) into the schema you choose, validates it
+// and scores it. Returns {data, missingFields, validationErrors, confidence, needsReview} plus
+// reviewReasons, injectionSuspected, injectionSignals, fieldConfidence, emptyFields, notes, schemaName,
+// documentRef and contentType. Document content is treated as data: when it contains instructions
+// (found by a text scan or reported by the model), injectionSuspected is true, needsReview is true and
+// confidence is at most 0.5. A PDF or image result also needs review while the reviewUntrustedFiles
+// setting is on (the default), unless trustedSource is true. Nothing is stored; use submit to keep a
+// record and route it through review. Documents are limited to the maxDocumentBytes setting and to the
+// organization's documentExpansion quota (about 3.75 MB per call when the quota is unset).
+package com.vantiq.accel.intake
+
+STATELESS PROCEDURE DocumentIntake.extract(
+    documentRef String REQUIRED DESCRIPTION "The document to read: system.documents/<name> for a Vantiq document (PDF, PNG, JPEG, GIF, WebP, or text such as Markdown, CSV or JSON), system.tempblobs/<id> for a Temp Blob such as an email attachment (needs the documentExpansion quota set), or an https URL of an image.",
+    schema Any REQUIRED DESCRIPTION "What to extract: the name of a Vantiq Type (its properties, required flags and nested types are used), or a JSON schema object ({type: object, properties, required}), or a field map such as {invoiceNumber: \"string\", total: \"number\", dueDate: {type: \"date\", required: true}}.",
+    instructions String DESCRIPTION "Extra guidance for this document type, for example which of several dates is the invoice date. Defaults to the defaultInstructions setting.",
+    trustedSource Boolean DESCRIPTION "Set to true only when you vouch for where the PDF or image came from, for example your own scanner. It skips the reviewUntrustedFiles rule, and the risk of an injected document then moves to you; the injection checks still apply. Default false."
+): Object
+
+var cfg = DocumentIntake.settings()
+var schemaInfo = DocumentIntake.resolveSchema(schema)
+var source = DocumentIntake.resolveDocument(documentRef, cfg.maxDocumentBytes)
+source.trusted = trustedSource == true
+var result = DocumentIntake.runExtraction(source.block, schemaInfo, instructions, source)
+return result

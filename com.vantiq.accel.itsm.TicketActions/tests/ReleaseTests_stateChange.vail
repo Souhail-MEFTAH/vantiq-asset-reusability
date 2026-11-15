@@ -1,0 +1,28 @@
+// Release test: status changes made in the target reach the caller. The ticket goes from new to in
+// progress (still open: no event), to resolved and to closed. The test's outputs expect TicketRaised,
+// then TicketChanged for resolved (closed false, with the caller's context) and for closed (closed true).
+// The key is fixed so the outputs can name it. A ticket left with that key by an earlier run fails the
+// test instead of being closed here, because closing it would publish the very events the outputs wait
+// for.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.stateChange(): Object
+
+var failures = []
+var key = "RT-STATE-CHANGE"
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A ticket with key " + key + " is left from an earlier run; run ReleaseTests.cleanup first.")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var req = {key: key, title: "Release test: state change", context: {releaseTest: true, collaborationId: "rt-collab"}}
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+if (opened.ok) {
+    var working = com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "inProgress")
+    ReleaseTests.expect(failures, working.ticket.status == "open", "In progress should still be open: " + stringify(working.ticket))
+    var resolved = com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "resolved")
+    ReleaseTests.expect(failures, resolved.ticket.status == "resolved" && resolved.ticket.closed == false, "Resolved should be resolved, not closed: " + stringify(resolved.ticket))
+    var closed = com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "closed")
+    ReleaseTests.expect(failures, closed.ticket.status == "closed" && closed.ticket.closed == true && closed.ticket.closedAt != null, "Closed should be closed: " + stringify(closed.ticket))
+}
+var result = {passed: failures.size() == 0, failures: failures}
+return result

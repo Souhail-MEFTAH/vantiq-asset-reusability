@@ -1,0 +1,9 @@
+# Credentials and machine-local state: never commit
+.mcp.json
+.locks/
+verification/
+
+# Tool and editor leftovers
+__pycache__/
+*.pyc
+~$*

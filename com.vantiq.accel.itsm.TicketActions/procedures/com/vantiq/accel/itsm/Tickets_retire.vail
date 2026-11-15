@@ -1,0 +1,45 @@
+// Frees the key of a ticket raised under another configuration (see belongs), so the configured system
+// can open its own ticket for the key: an emulated ticket must not stand in for a real one, nor one
+// instance's incident for another's. A ticket keeps its last known status and gets retiredAt, which keeps
+// it out of the sync for good, and a syncError saying why. A creating claim is deleted instead, with its
+// approval kept used, because its raise may have created a ticket somewhere. Another writer may change
+// the row between the read and the update, so the update is tried once more on the fresh row. Returns
+// whether the key is free.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.retire(
+    row Object REQUIRED DESCRIPTION "The ticket row as read, including ars_version.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Boolean
+
+var ref = row.ticketRef
+var wantedKey = row.key
+var mode = cfg.target
+if (cfg.emulating) {
+    mode = cfg.target + " in testMode"
+}
+var reason = "The configured target is now " + mode + " (" + cfg.targetRef + "), so this ticket let go of its key and isn't synced."
+var current = row
+for (attempt in range(0, 2, 1)) {
+    if (current != null && current.openKey == wantedKey) {
+        if (current.status == "creating") {
+            Tickets.release(current, [], false)
+        } else {
+            var at = now()
+            var steps = []
+            if (current.history != null) {
+                steps = current.history
+            }
+            steps.push({at: at, from: current.status, to: current.status, via: reason})
+            var changes = {openKey: wantedKey + "/" + ref, retiredAt: at, history: steps, syncError: reason, updatedAt: at, ars_version: current.ars_version}
+            try {
+                UPDATE com.vantiq.accel.itsm.Ticket(changes) WHERE ticketRef == ref
+            } catch (updateError) {
+                Tickets.lostRace(updateError, ref, current.ars_version)
+            }
+        }
+        current = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == ref
+    }
+}
+var free = current == null || current.openKey != wantedKey
+return free

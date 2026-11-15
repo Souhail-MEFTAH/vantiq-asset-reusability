@@ -1,0 +1,16 @@
+// A mock ticket as the adapter contract returns it. New, in-progress and on-hold tickets are open;
+// closed and cancelled ones are closed. The mock has no web page, so url is null.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.adapterView(
+    row Object REQUIRED DESCRIPTION "A MockTicket row."
+): Object
+
+var status = "open"
+if (row.status == "resolved") {
+    status = "resolved"
+} else if (["closed", "cancelled"].includes(row.status)) {
+    status = "closed"
+}
+var ticket = {ticketId: row.ticketId, number: row.number, url: null, status: status, targetStatus: row.status}
+return ticket

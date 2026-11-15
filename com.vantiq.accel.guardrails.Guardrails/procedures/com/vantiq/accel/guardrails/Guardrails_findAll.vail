@@ -1,0 +1,28 @@
+// Returns every non-overlapping match of a regular expression in a text, left to right, like a global
+// regex search, without String.match() (bug B20: one match() call can break the generated code of the
+// whole service). replace() wraps each match in \u0001 marks using the $0 backreference, and indexOf and
+// substring cut the matches out, so lookarounds behave exactly as in the pattern. The text's own \u0001
+// characters become \u0002 first, so the marks are the only \u0001 left. The pattern must not be able to
+// match either character, as none of the personal-data patterns can; then the swap changes no match.
+package com.vantiq.accel.guardrails
+
+PRIVATE STATELESS PROCEDURE Guardrails.findAll(
+    text String DESCRIPTION "The text to search.",
+    pattern String REQUIRED DESCRIPTION "A Java regular expression, as a String, that can't match \\u0001 or \\u0002."
+): String ARRAY
+
+var found = []
+if (text != null && text.length() > 0) {
+    var working = text.replace(regExp("\u0001"), "\u0002")
+    var marked = working.replace(regExp(pattern), "\u0001$0\u0001")
+    // Each match added two marks, so this loop runs once per match. VAIL's indexOf takes no start
+    // index, so each pass cuts the text it has read off the front.
+    var rest = marked
+    for (k in range(0, marked.length() - working.length(), 2)) {
+        var afterStart = rest.substring(rest.indexOf("\u0001") + 1)
+        var end = afterStart.indexOf("\u0001")
+        found.push(afterStart.substring(0, end))
+        rest = afterStart.substring(end + 1)
+    }
+}
+return found

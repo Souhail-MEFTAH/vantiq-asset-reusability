@@ -1,0 +1,20 @@
+// Turns a suite or case id into a name native tests accept: letters, digits and underscores, starting
+// with a letter or underscore, at most 60 characters.
+package com.vantiq.accel.eval
+
+PRIVATE STATELESS PROCEDURE Evaluators.safeName(value String DESCRIPTION "The id to clean."): String
+
+var s = ""
+if (value != null) {
+    s = value.trim().replace(regExp("[^A-Za-z0-9_]"), "_")
+}
+if (s.length() == 0) {
+    s = "_"
+}
+if (!s.substring(0, 1).matches(regExp("[A-Za-z_]"))) {
+    s = "_" + s
+}
+if (s.length() > 60) {
+    s = s.substring(0, 60)
+}
+return s

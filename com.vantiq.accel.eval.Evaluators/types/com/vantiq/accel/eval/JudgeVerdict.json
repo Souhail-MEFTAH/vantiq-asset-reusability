@@ -1,0 +1,17 @@
+{
+  "name": "com.vantiq.accel.eval.JudgeVerdict",
+  "role": "schema",
+  "properties": {
+    "score": {
+      "type": "Integer",
+      "required": true,
+      "description": "1 to 5. 5 fully meets every point of the rubric; 4 meets it with a minor omission; 3 partly meets it with a notable gap; 2 mostly fails it or states something that contradicts the reference; 1 fails it, is off-topic or refuses."
+    },
+    "reason": {
+      "type": "String",
+      "required": true,
+      "description": "One sentence explaining the score, naming the missing or wrong point if any."
+    }
+  },
+  "ars_relationships": []
+}

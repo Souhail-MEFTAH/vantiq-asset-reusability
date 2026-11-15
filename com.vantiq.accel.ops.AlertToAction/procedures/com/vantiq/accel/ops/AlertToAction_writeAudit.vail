@@ -1,0 +1,47 @@
+// Writes the native audit record for one decision in an incident: the triage proposal, an approval
+// requested, decided or simulated in demo mode, an escalation, a ticket raised, a repeated alarm, a
+// failure, or a manual close. The
+// record follows the agent audit trail recipe, with the incident id as its contextId, so every record is
+// tagged and auditRecords tagged and all write the same records; off writes none, except for simulated
+// demo actions (demoDecision, demoTicketChange), which are always recorded. It holds decisions,
+// ids, codes and counts, never the summary text, the operator note or an approver's address. A failed
+// write is logged and never changes the incident.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.writeAudit(
+    kind String REQUIRED DESCRIPTION "triage, approvalRequested, approvalDecided, escalated, ticketRaised, repeatAlert, withdrawn, failed, demoDecision or demoTicketChange.",
+    decision String REQUIRED DESCRIPTION "The outcome, for example approved, created, or lubrication severity 3.",
+    incidentId String REQUIRED DESCRIPTION "The incident, recorded as the contextId.",
+    detail Object DESCRIPTION "Ids, codes and counts for this decision.",
+    cfg Object REQUIRED DESCRIPTION "AlertToAction.settings()."
+): Object
+
+var written = false
+var auditError = null
+if (cfg.auditRecords != "off" || kind.startsWith("demo")) {
+    var record = {
+        entity: {resource: "services", resourceId: "com.vantiq.accel.ops.AlertToAction"},
+        op: "alertToAction." + kind,
+        message: "Incident " + incidentId + ": " + kind + " " + decision,
+        ars_properties: {
+            kind: kind,
+            decision: decision,
+            contextId: incidentId,
+            taskId: null,
+            user: Context.username(),
+            idSource: "incident",
+            asset: "com.vantiq.accel.ops.AlertToAction",
+            assetVersion: cfg.assetVersion,
+            detail: detail
+        }
+    }
+    try {
+        INSERT audits(record)
+        written = true
+    } catch (insertError) {
+        auditError = insertError.message
+        log.warn("AlertToAction couldn't write its {} audit record for {}: {}", [kind, incidentId, auditError])
+    }
+}
+var info = {written: written, error: auditError}
+return info

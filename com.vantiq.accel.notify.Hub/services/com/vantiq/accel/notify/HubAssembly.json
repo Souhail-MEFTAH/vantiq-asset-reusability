@@ -1,0 +1,26 @@
+{
+  "name": "com.vantiq.accel.notify.HubAssembly",
+  "ars_properties": {},
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "description": "Install support for Reliable outbound delivery (com.vantiq.accel.notify.Hub): the assembly's customGenerationProcedure, which turns the channel settings and Secret names into complete source configurations. Consumers don't call it.",
+  "interface": [
+    {
+      "name": "generateResourceConfigs",
+      "description": "Configuration generator for the hub assembly (its customGenerationProcedure). It runs when the hub is installed or reconfigured. A source credential must be written as a /system.secrets/<name> or @secrets(<name>) reference, but a Secret-typed configuration property only supplies the bare Secret name, so this procedure builds each channel source's complete config from the channel settings and Secret names. It then generates the resource configurations exactly as the platform's AssemblyGeneration.generateAssemblyResourceConfigs does.",
+      "parameters": [
+        {
+          "name": "assemblyName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the assembly being configured: com.vantiq.accel.notify.Hub."
+        }
+      ],
+      "returnType": null
+    }
+  ],
+  "ars_relationships": []
+}

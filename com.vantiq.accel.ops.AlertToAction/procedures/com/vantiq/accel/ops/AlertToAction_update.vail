@@ -1,0 +1,72 @@
+// Applies a step to an incident with an optimistic-concurrency update, so an approval decision, an
+// escalation and a manual close that arrive together can't overwrite each other: only one update made
+// from a given version wins. A change that left the status, the approval and the ticket as they were,
+// such as a repeated alert's note, doesn't make a step lose: the step is applied on top of it once, with
+// the history merged. The step goes into the history, and when the update wins the incident's view is
+// published as IncidentChanged. Returns {applied, incident} with the incident as stored afterwards. Only
+// a lost race returns applied: false; any other failed update is rethrown.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.update(
+    incident Object REQUIRED DESCRIPTION "The incident as read, including ars_version.",
+    changes Object REQUIRED DESCRIPTION "The fields to change.",
+    step String REQUIRED DESCRIPTION "What happened, for the history and the event: opened, triaged, approvalRequested, escalated, decided, ticketRaised, ticketFailed, ticketChanged, repeatAlert, closed, withdrawn or failed.",
+    detail Object DESCRIPTION "A short detail for the history: ids, codes and counts, never free text."
+): Object
+
+var id = incident.incidentId
+var at = now()
+var history = []
+if (incident.history != null) {
+    history = incident.history
+}
+var entry = {at: at, step: step, status: incident.status}
+if (changes.status != null) {
+    entry.status = changes.status
+}
+if (detail != null) {
+    entry.detail = detail
+}
+history.push(entry)
+changes.history = history
+changes.updatedAt = at
+changes.ars_version = incident.ars_version
+var won = false
+try {
+    UPDATE com.vantiq.accel.ops.Incident(changes) WHERE incidentId == id
+    won = true
+} catch (updateError) {
+    var current = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == id
+    if (current == null || current.ars_version == incident.ars_version) {
+        // The version didn't move, so this wasn't a concurrent change.
+        rethrow(updateError)
+    }
+    var ticketBefore = incident.ticket
+    var ticketNow = current.ticket
+    var sameTicket = (ticketBefore == null && ticketNow == null) || (ticketBefore != null && ticketNow != null && ticketBefore.key == ticketNow.key && ticketBefore.status == ticketNow.status)
+    if (current.status == incident.status && current.approvalId == incident.approvalId && sameTicket) {
+        var merged = []
+        if (current.history != null) {
+            merged = current.history
+        }
+        merged.push(entry)
+        changes.history = merged
+        changes.ars_version = current.ars_version
+        try {
+            UPDATE com.vantiq.accel.ops.Incident(changes) WHERE incidentId == id
+            won = true
+        } catch (secondError) {
+            log.debug("AlertToAction: incident {} changed twice during {}", [id, step])
+        }
+    } else {
+        log.debug("AlertToAction: incident {} changed concurrently during {}", [id, step])
+    }
+}
+var latest = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == id
+if (won) {
+    var changed = AlertToAction.view(latest)
+    changed.step = step
+    PUBLISH changed TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/IncidentChanged"
+}
+var result = {applied: won, incident: latest}
+return result

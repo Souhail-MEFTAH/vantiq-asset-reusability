@@ -1,0 +1,25 @@
+// Checks that a Teams or Slack approver is written as a chat platform id, the only thing chat replies are
+// matched on, and returns the problem, or null when it is fine. Teams: the Bot Framework user id the bot
+// sees in from.id (29:...), or the Azure AD object id (a GUID, matched with from.aadObjectId). Slack: the
+// Slack user id (U... or W..., Enterprise Grid), optionally followed by :T... as Bot Framework writes
+// from.id for Slack. A display name such as Pat Lee is refused.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.chatIdProblem(
+    channel String REQUIRED DESCRIPTION "teams or slack.",
+    approver String REQUIRED DESCRIPTION "The approver as given, trimmed."
+): String
+
+var problem = null
+if (channel == "teams") {
+    var teamsId = approver.matches(regExp("^29:\\S+$"))
+    var objectId = approver.matches(regExp("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"))
+    if (!teamsId && !objectId) {
+        problem = "'" + approver + "' is not a Teams user id. Give the approver's Bot Framework id (29:..., as from.id shows it in an approval's history) or Azure AD object id; display names are not accepted."
+    }
+} else if (channel == "slack") {
+    if (!approver.matches(regExp("^[UW][A-Z0-9]{6,}(:T[A-Z0-9]{6,})?$"))) {
+        problem = "'" + approver + "' is not a Slack user id. Give the approver's Slack member id (U... or W..., for example U0123ABCD); display names are not accepted."
+    }
+}
+return problem

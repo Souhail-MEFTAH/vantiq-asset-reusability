@@ -1,0 +1,31 @@
+// Whether the ITSM asset's ticket store records the incident's ticket as finished when the incident
+// doesn't know it yet: "closed", or "resolved" when the incident recorded another status, or else null
+// (open, still creating, already known as resolved, or unreadable). A ticket the raise returned already
+// resolved stays with its incident until that ticket closes or its status moves; the technicians were
+// told it is resolved. It reads the store only, with no call to the ITSM system. A ticket keeps its key
+// until it closes, so another ticket holding the incident's key means the incident's own ticket closed. Used where the TicketChanged event
+// that should have closed the incident may have been missed: on the asset's next alert
+// (AlertToAction.closeIfTicketDone) and in healthCheck.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.ticketDone(
+    incident Object REQUIRED DESCRIPTION "An incident in ticketRaised, as read."
+): String
+
+var doneAs = null
+if (incident.ticket != null && incident.ticket.key != null) {
+    try {
+        var current = com.vantiq.accel.itsm.Tickets.getTicket(incident.ticket.key)
+        if (current != null) {
+            var mine = incident.ticket.ticketId
+            if (mine != null && current.ticketId != null && current.ticketId != mine) {
+                doneAs = "closed"
+            } else if (current.status == "closed" || (current.status == "resolved" && incident.ticket.status != "resolved")) {
+                doneAs = current.status
+            }
+        }
+    } catch (readError) {
+        log.warn("AlertToAction: couldn't read the ticket of {}: {}", [incident.incidentId, readError.code])
+    }
+}
+return doneAs

@@ -1,0 +1,76 @@
+// Loads or updates a golden dataset: upserts each case {caseId, input, expected, labels, description}
+// into com.vantiq.accel.eval.Case under the dataset name, and embeds every expected.reference text in
+// the References index for the similarity evaluator (one embedding call per new reference; loading
+// takes a few seconds in the background). replace true deletes the dataset's other cases first. An
+// input given as a String becomes {text}. Returns {dataset, loaded, removed, referencesQueued,
+// warnings}. Generated tests copy the cases, so run generateTests again after changing a dataset.
+package com.vantiq.accel.eval
+
+STATELESS PROCEDURE Evaluators.loadDataset(
+    dataset String REQUIRED DESCRIPTION "Dataset name, for example support.answers.",
+    cases Object ARRAY REQUIRED DESCRIPTION "The cases, each {caseId, input, expected, labels, description}. caseId must be unique in the dataset.",
+    replace Boolean DESCRIPTION "true deletes the dataset's cases that are not in this list. Defaults to false."
+): Object
+
+var name = dataset.trim()
+if (name.length() == 0) {
+    exception("com.vantiq.accel.eval.dataset.name", "The dataset name is empty.", [])
+}
+var warnings = []
+var ids = []
+var loaded = 0
+var queued = 0
+var n = 0
+for (c in cases) {
+    n = n + 1
+    if (c.caseId == null) {
+        exception("com.vantiq.accel.eval.case.id", "Case {0} of dataset {1} has no caseId.", [n, name])
+    }
+    var id = ("" + c.caseId).trim()
+    if (ids.includes(id)) {
+        exception("com.vantiq.accel.eval.case.duplicate", "Case id {0} appears twice in dataset {1}.", [id, name])
+    }
+    ids.push(id)
+    var input = c.input
+    if (input != null && typeOf(input) == "String") {
+        input = {text: input}
+    }
+    var expected = c.expected
+    if (expected != null && typeOf(expected) != "Object" && typeOf(expected) != "Map") {
+        warnings.push("Case " + id + ": expected must be an Object such as {label} or {reference}; it was stored as {value}.")
+        expected = {value: expected}
+    }
+    var labels = []
+    if (c.labels != null) {
+        if (typeOf(c.labels) == "List") {
+            for (l in c.labels) {
+                labels.push("" + l)
+            }
+        } else {
+            labels.push("" + c.labels)
+        }
+    }
+    UPSERT com.vantiq.accel.eval.Case(dataset: name, caseId: id, input: input, expected: expected, labels: labels, description: c.description)
+    loaded = loaded + 1
+    if (expected != null) {
+        if (expected.reference != null) {
+            var refText = "" + expected.reference
+            var ref = Evaluators.addReference(refText)
+            if (ref.added) {
+                queued = queued + 1
+            }
+        }
+    }
+}
+var removed = 0
+if (replace == true) {
+    var existing = SELECT caseId FROM com.vantiq.accel.eval.Case WHERE dataset == name
+    for (row in existing) {
+        if (!ids.includes(row.caseId)) {
+            DELETE com.vantiq.accel.eval.Case WHERE dataset == name AND caseId == row.caseId
+            removed = removed + 1
+        }
+    }
+}
+var result = {dataset: name, loaded: loaded, removed: removed, referencesQueued: queued, warnings: warnings}
+return result

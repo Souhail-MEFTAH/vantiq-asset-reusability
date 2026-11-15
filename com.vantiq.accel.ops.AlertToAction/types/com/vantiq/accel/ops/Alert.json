@@ -1,0 +1,37 @@
+{
+  "name": "com.vantiq.accel.ops.Alert",
+  "role": "schema",
+  "properties": {
+    "assetId": {
+      "type": "String",
+      "required": true,
+      "description": "The asset's id, matching MonitoredAsset.assetId."
+    },
+    "condition": {
+      "type": "String",
+      "required": true,
+      "description": "What was detected, as a short identifier: temperatureHigh, vibrationHigh, or your own for alerts from another system."
+    },
+    "detectedBy": {
+      "type": "String",
+      "description": "The detector: dwell, threshold, or the name of the system that raised the alert."
+    },
+    "readings": {
+      "type": "Object",
+      "description": "The measurements behind the alert, for example {temperature: 88.5, vibration: 3.1}."
+    },
+    "limits": {
+      "type": "Object",
+      "description": "The limits that were crossed, for example {temperatureMax: 80}."
+    },
+    "statusText": {
+      "type": "String",
+      "description": "Free text from the controller or the operator. Treated as untrusted: screened before it reaches a model or leaves the namespace."
+    },
+    "observedAt": {
+      "type": "DateTime",
+      "description": "When the condition was observed."
+    }
+  },
+  "ars_relationships": []
+}

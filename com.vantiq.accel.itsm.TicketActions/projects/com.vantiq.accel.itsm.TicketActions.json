@@ -1,0 +1,492 @@
+{
+  "name": "com.vantiq.accel.itsm.TicketActions",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "description": "**Governed ITSM ticket actions**: opens and tracks tickets in ServiceNow, Jira Service Management, a mock or a custom adapter from Vantiq alerts, with no LLM in the write path and only after a server-verified, single-use approval bound to the ticket key (Reliable outbound delivery's approvals by default, or your own). The interface service `com.vantiq.accel.itsm.Tickets` has `ticketKey`, `raise`, `tryRaise`, `addNote`, `getTicket`, `listTickets`, `syncNow` and `healthCheck`, and publishes `TicketRaised` and `TicketChanged`; repeated and concurrent raises with one key never open a second ticket, and a scheduled sync brings status changes back. `com.vantiq.accel.itsm.MockItsm` is the mock target, the reference custom adapter and the testMode emulator. Settings: `target`, `testMode`, `requireApproval`, `approvalProcedure`, the ServiceNow or Jira connection, `allowedFields`, `syncIntervalSeconds`, `auditRecords`. See `com/vantiq/accel/itsm/TicketActions/README.md`. Version 0.1.1."
+  },
+  "resources": [
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.Ticket"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.ApprovalUse"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.MockTicket"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.MockRequest"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.TicketsState"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.itsm.ServiceNow"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.itsm.ServiceNowOAuth"
+    },
+    {
+      "resourceReference": "/sources/com.vantiq.accel.itsm.Jira"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.itsm.Tickets"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.itsm.MockItsm"
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.itsm.TicketsAssembly"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.adapterView"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.addNote"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.create"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.digits"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.emulate"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.emulateJira"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.emulateServiceNow"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.findByKey"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.get"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.injectedFailure"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.jiraStatus"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.serviceNowRecord"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.MockItsm.setStatus"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.TicketsAssembly.generateResourceConfigs"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.TicketsAssembly.setting"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.addNote"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.adf"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.applyRemote"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.callAdapter"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.callFailure"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.claim"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.currentTicket"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.deriveKey"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.fail"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.getTicket"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.healthCheck"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.jira"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.jiraTicket"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.listTickets"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.normalizeRequest"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.raise"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.raiseCore"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.refresh"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.release"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.scheduledSync"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.send"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.serviceAdapter"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.serviceNow"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.serviceNowTicket"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.settings"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.syncNow"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.text"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.ticketKey"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.tryRaise"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.verifyApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.view"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.writeAudit"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/itsm/TicketActions/README.md"
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/itsm/TicketActions/AGENTS.md"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.belongs"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.lostRace"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.retire"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.useApproval"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.itsm.Tickets",
+      "description": "Interface: ticketKey, raise, tryRaise, addNote, getTicket, listTickets, syncNow, healthCheck; outbound events TicketRaised and TicketChanged."
+    },
+    {
+      "resourceReference": "/services/com.vantiq.accel.itsm.MockItsm",
+      "description": "Mock target and reference adapter (create, findByKey, get, addNote), setStatus for demos, and the testMode emulator (emulate)."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.Ticket",
+      "description": "One row per ticket raised: key, target, ids, URL, status, context, approval and status history. Rows expire after 365 days."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.MockTicket",
+      "description": "Tickets of the mock target and the testMode emulator. Rows expire after 30 days."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.MockRequest",
+      "description": "Requests the testMode emulator answered. Rows expire after 1 day."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/itsm/TicketActions/README.md",
+      "description": "The asset guide: configuration, approvals, targets, custom adapters, events, test mode, privileges and data."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/itsm/TicketActions/AGENTS.md",
+      "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+    }
+  ],
+  "configurationProperties": {
+    "target": {
+      "type": "String",
+      "required": false,
+      "default": "mock",
+      "description": "Where tickets go: mock (a local stand-in, the default), servicenow, jira, or custom (the service named in customAdapterService)."
+    },
+    "testMode": {
+      "type": "Boolean",
+      "required": false,
+      "default": false,
+      "description": "Dry run for servicenow and jira: requests go to the built-in emulator and are logged in com.vantiq.accel.itsm.MockRequest, and nothing is sent. The sources stay inactive."
+    },
+    "requireApproval": {
+      "type": "Boolean",
+      "required": false,
+      "default": true,
+      "description": "raise needs a verified approval bound to the ticket key before it writes. Turn it off only where something else governs the call."
+    },
+    "approvalProcedure": {
+      "type": "String",
+      "required": false,
+      "default": "com.vantiq.accel.notify.Hub.getApproval",
+      "description": "The procedure that returns an approval by approvalId: Reliable outbound delivery's Hub.getApproval, or your own with the same result shape (README, Approvals)."
+    },
+    "approvalMaxAgeSeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 3600,
+      "description": "How long after its decision an approval can still open a ticket. 60 to 604800."
+    },
+    "claimTimeoutSeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 300,
+      "description": "How long a raise may take, target lookup and create together, before another raise may take its key over. 60 to 3600. Set it above your custom adapter's slowest create."
+    },
+    "syncIntervalSeconds": {
+      "type": "Integer",
+      "required": false,
+      "default": 300,
+      "description": "How often open and resolved tickets are read back from the target, in seconds: 60 to 86400, or 0 to turn the scheduled sync off."
+    },
+    "allowedFields": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "Comma-separated target field names a request may set in fields, for example u_site,cmdb_ci for ServiceNow or components for Jira. Empty allows none."
+    },
+    "auditRecords": {
+      "type": "String",
+      "required": false,
+      "default": "tagged",
+      "description": "Native audit records for raise and addNote decisions: tagged (the default) writes one when the request context carries a contextId, all writes every decision, off writes none."
+    },
+    "customAdapterService": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For target custom: the service that implements create, findByKey, get and addNote (README, Custom adapters)."
+    },
+    "serviceNowInstanceUrl": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For servicenow: the instance URL, for example https://dev12345.service-now.com/."
+    },
+    "serviceNowTable": {
+      "type": "String",
+      "required": false,
+      "default": "incident",
+      "description": "For servicenow: the table tickets are created in."
+    },
+    "serviceNowAuth": {
+      "type": "String",
+      "required": false,
+      "default": "basic",
+      "description": "For servicenow: basic (user and password) or oauth (client credentials)."
+    },
+    "serviceNowUser": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For servicenow with basic auth: the integration user's name."
+    },
+    "serviceNowPasswordSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.itsm.ServiceNowPassword",
+      "description": "For servicenow with basic auth: the Secret holding the user's password."
+    },
+    "serviceNowClientId": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For servicenow with oauth: the OAuth client id from the instance's Application Registry."
+    },
+    "serviceNowClientSecretSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.itsm.ServiceNowClientSecret",
+      "description": "For servicenow with oauth: the Secret holding the OAuth client secret."
+    },
+    "serviceNowResolvedStates": {
+      "type": "String",
+      "required": false,
+      "default": "6",
+      "description": "For servicenow: comma-separated state values that mean resolved. 6 is Resolved on the incident table."
+    },
+    "jiraSiteUrl": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For jira: the site URL, for example https://yourcompany.atlassian.net/."
+    },
+    "jiraUser": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For jira: the email address of the account the API token belongs to."
+    },
+    "jiraApiTokenSecret": {
+      "type": "Secret",
+      "required": false,
+      "default": "com.vantiq.accel.itsm.JiraApiToken",
+      "description": "For jira: the Secret holding the API token."
+    },
+    "jiraProjectKey": {
+      "type": "String",
+      "required": false,
+      "default": "",
+      "description": "For jira: the key of the project tickets are created in, for example OPS."
+    },
+    "jiraIssueType": {
+      "type": "String",
+      "required": false,
+      "default": "Task",
+      "description": "For jira: the issue type name, for example Task, or the incident type of a Jira Service Management project."
+    },
+    "jiraPriorityNames": {
+      "type": "String",
+      "required": false,
+      "default": "Highest,High,Medium,Low,Lowest",
+      "description": "For jira: five comma-separated priority names for severity 1 to 5. Empty leaves the priority to Jira."
+    }
+  },
+  "configurationMappings": {
+    "target": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "target"
+      }
+    ],
+    "testMode": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "testMode"
+      }
+    ],
+    "requireApproval": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "requireApproval"
+      }
+    ],
+    "approvalProcedure": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "approvalProcedure"
+      }
+    ],
+    "approvalMaxAgeSeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "approvalMaxAgeSeconds"
+      }
+    ],
+    "syncIntervalSeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "syncIntervalSeconds"
+      }
+    ],
+    "allowedFields": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "allowedFields"
+      }
+    ],
+    "auditRecords": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "auditRecords"
+      }
+    ],
+    "customAdapterService": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "customAdapterService"
+      }
+    ],
+    "serviceNowTable": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "serviceNowTable"
+      }
+    ],
+    "serviceNowResolvedStates": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "serviceNowResolvedStates"
+      }
+    ],
+    "jiraProjectKey": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "jiraProjectKey"
+      }
+    ],
+    "jiraIssueType": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "jiraIssueType"
+      }
+    ],
+    "jiraPriorityNames": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "jiraPriorityNames"
+      }
+    ],
+    "claimTimeoutSeconds": [
+      {
+        "resource": "procedures",
+        "resourceId": "com.vantiq.accel.itsm.Tickets.settings",
+        "property": "claimTimeoutSeconds"
+      }
+    ]
+  },
+  "customGenerationProcedure": "com.vantiq.accel.itsm.TicketsAssembly.generateResourceConfigs",
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.1",
+    "tags": "#accelerator\n#itsm\n#servicenow\n#jira\n#tickets\n#approvals\n#idempotency"
+  },
+  "ars_relationships": []
+}

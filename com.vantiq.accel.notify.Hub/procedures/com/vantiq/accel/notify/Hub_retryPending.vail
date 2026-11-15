@@ -1,0 +1,20 @@
+// Retries every delivery whose scheduled retry is due, up to 100 at a time. Retries normally run on
+// their own from scheduled events; use this as a safety net, for example after a restart. Returns how
+// many were due and their summaries.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.retryPending(): Object
+
+var cutoff = now()
+var due = SELECT deliveryId FROM com.vantiq.accel.notify.DeliveryLog WITH LIMIT = 100 WHERE status == "retrying" AND nextAttemptAt <= cutoff ORDER BY nextAttemptAt ASC
+var summaries = []
+var counts = {sent: 0, retrying: 0, failed: 0, skipped: 0}
+for (row in due) {
+    var summary = Hub.processRetry(row.deliveryId, false)
+    summaries.push(summary)
+    if (counts.has(summary.status)) {
+        counts[summary.status] = counts[summary.status] + 1
+    }
+}
+var result = {checkedAt: cutoff, due: summaries.size(), counts: counts, deliveries: summaries}
+return result

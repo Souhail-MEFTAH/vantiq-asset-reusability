@@ -1,0 +1,139 @@
+// Reports one channel's state from its configured source: whether it is active, available and in
+// test mode (the testMode setting, or native Mock Mode on the source), its non-secret connection settings, the Secrets it uses and whether they exist, whether it
+// receives replies (email over IMAP, the chatbot), the settings still missing, and any issues that make
+// an active channel unusable.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.inspectChannel(
+    entry Object REQUIRED DESCRIPTION "A channel registry entry from Hub.registry."
+): Object
+
+var current = Hub.settings()
+var status = {
+    channel: entry.channel,
+    source: entry.source,
+    provider: entry.provider,
+    recipientFormat: entry.recipientFormat,
+    activationProperty: entry.activationProperty,
+    active: false,
+    available: false,
+    testMode: false,
+    configured: false,
+    ready: false,
+    receivesReplies: false,
+    settings: {},
+    secret: null,
+    secretExists: false,
+    secrets: [],
+    missing: [],
+    issues: []
+}
+// The configure option applies the install-time configuration, which a plain select doesn't show.
+var src = SELECT ONE FROM system.sources WITH configure = true WHERE name == entry.source
+if (src == null) {
+    status.missing.push("source " + entry.source)
+    status.issues.push("Source " + entry.source + " is missing. Reinstall the hub, or set pushSourceName to an existing PUSH_NOTIF source.")
+} else {
+    var cfg = {}
+    if (src.config != null) {
+        cfg = src.config
+    }
+    status.active = src.active == true
+    status.available = src.isUnavailable != true
+    status.testMode = src.mockMode == true
+    if (current.testMode) {
+        status.testMode = true
+    }
+    var secretRefs = []
+    if (entry.channel == "email") {
+        status.settings = {host: cfg.host, port: cfg.port, username: cfg.username, from: cfg.from, ssl: cfg.ssl == true}
+        secretRefs.push({ref: cfg.password, property: "emailPasswordSecret"})
+        if (!Hub.isSet(cfg.host)) {
+            status.missing.push("emailHost")
+        }
+        if (!Hub.isSet(cfg.username)) {
+            status.missing.push("emailUsername")
+        }
+        if (!Hub.isSet(cfg.from)) {
+            status.missing.push("emailFrom")
+        }
+        if (cfg.imap != null) {
+            status.receivesReplies = true
+            status.settings.imap = {host: cfg.imap.host, folder: cfg.imap.folder, pollingInterval: cfg.imap.pollingInterval}
+        }
+    } else if (entry.channel == "teams") {
+        secretRefs.push({ref: cfg.uri, property: "teamsWebhookSecret"})
+        status.settings = {webhookUrl: "read from the Secret"}
+    } else if (entry.channel == "slack") {
+        status.settings = {apiBase: cfg.uri}
+        secretRefs.push({ref: cfg.accessToken, property: "slackBotTokenSecret"})
+    } else if (entry.channel == "sms") {
+        var sid = cfg.twilioAccountSID
+        var shownSid = sid
+        if (Hub.isSet(sid)) {
+            if (sid.length() > 6) {
+                shownSid = sid.substring(0, 6) + "..."
+            }
+        } else {
+            status.missing.push("twilioAccountSid")
+        }
+        if (!Hub.isSet(cfg.twilioFromPhone)) {
+            status.missing.push("twilioFromPhone")
+        }
+        status.settings = {accountSid: shownSid, fromPhone: cfg.twilioFromPhone}
+        secretRefs.push({ref: cfg.twilioAuthToken, property: "twilioAuthTokenSecret"})
+    } else if (entry.channel == "chatbot") {
+        status.receivesReplies = true
+        status.settings = {
+            appId: cfg.clientId,
+            messagingEndpoint: Context.serverUri() + "/private/chatbot/" + Context.namespace() + "/" + entry.source
+        }
+        if (!Hub.isSet(cfg.clientId)) {
+            status.missing.push("botAppId")
+        }
+        secretRefs.push({ref: cfg.clientSecret, property: "botAppSecretSecret"})
+        secretRefs.push({ref: cfg.directLineSecret, property: "botDirectLineSecret"})
+    } else if (entry.channel == "push") {
+        status.settings = {sourceName: entry.source, targetVantiqApp: cfg.targetVantiqApp == true}
+    }
+    var allExist = true
+    for (item in secretRefs) {
+        var secretName = Hub.secretName(item.ref)
+        if (secretName == null) {
+            allExist = false
+            status.missing.push(item.property)
+            status.secrets.push({property: item.property, name: null, exists: false})
+        } else {
+            var secretRecord = SELECT ONE name FROM system.secrets WHERE name == secretName
+            var exists = secretRecord != null
+            if (!exists) {
+                allExist = false
+                status.missing.push("Secret " + secretName + " (" + item.property + ")")
+            }
+            status.secrets.push({property: item.property, name: secretName, exists: exists})
+        }
+    }
+    if (secretRefs.size() > 0) {
+        status.secret = status.secrets[0].name
+        status.secretExists = allExist
+    } else {
+        status.secretExists = true
+    }
+}
+status.configured = status.missing.size() == 0
+if (status.active) {
+    if (!status.configured) {
+        status.issues.push("Channel " + entry.channel + " is active but not configured. Missing: " + status.missing.join(", ") + ".")
+    }
+    if (!status.available) {
+        status.issues.push("Source " + entry.source + " failed to activate and is unavailable. Check the connection settings and the Secrets' values, then reinstall with " + entry.activationProperty + " set to true.")
+    }
+}
+if (status.active) {
+    if (status.available) {
+        if (status.configured) {
+            status.ready = true
+        }
+    }
+}
+return status

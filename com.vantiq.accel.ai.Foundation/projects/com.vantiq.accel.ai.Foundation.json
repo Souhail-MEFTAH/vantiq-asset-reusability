@@ -1,0 +1,190 @@
+{
+  "name": "com.vantiq.accel.ai.Foundation",
+  "type": "dev",
+  "isAssembly": true,
+  "options": {
+    "v": 6,
+    "filterBitArray": "ffffffffffffffffffffffffffffffff",
+    "showGrid": true,
+    "isModeloProject": true,
+    "description": "**Accelerator LLM bindings** (formerly AI Foundation, OpenAI): the shared LLM layer for com.vantiq.accel AI assets. It ships a generative LLM (`com.vantiq.accel.ai.Generative`, openai/gpt-4.1-mini) and an embedding LLM (`com.vantiq.accel.ai.Embedding`, openai/text-embedding-3-small, 1536 dimensions), plus `com.vantiq.accel.ai.Models.healthCheck()`. At install, set `openAIKeySecret` to a Secret holding your OpenAI key. See `com/vantiq/accel/ai/Foundation/README.md`. Version 0.1.2.",
+    "dockDimensions": {
+      "right": 220,
+      "bottom": 200,
+      "left": 210,
+      "via": 450,
+      "viewtabs": 0,
+      "top": 0,
+      "debug": [
+        0,
+        0,
+        0
+      ]
+    },
+    "openFolders": [
+      "com.vantiq.accel.ai",
+      "com.vantiq.accel.ai/llm",
+      "com.vantiq.accel.ai/services"
+    ],
+    "viewUUID": "MAINVIEW",
+    "rootViewFlavor": 5,
+    "type": "dev",
+    "addRelatedResources": false,
+    "dockCollapsed": {
+      "right": false,
+      "bottom": false,
+      "left": false,
+      "viewtabs": false,
+      "top": false,
+      "via": true
+    },
+    "layoutStyle": "flex",
+    "structure": {
+      "fraction": 1,
+      "type": "R[0]"
+    },
+    "partitionsSettings": {}
+  },
+  "resources": [
+    {
+      "name": "com.vantiq.accel.ai.Embedding",
+      "type": 80,
+      "resourceReference": "/system.llms/com.vantiq.accel.ai.Embedding",
+      "label": "com.vantiq.accel.ai.Embedding",
+      "timestamp": "2026-10-19T02:45:24.369Z"
+    },
+    {
+      "name": "com.vantiq.accel.ai.Generative",
+      "type": 80,
+      "resourceReference": "/system.llms/com.vantiq.accel.ai.Generative",
+      "label": "com.vantiq.accel.ai.Generative",
+      "timestamp": "2026-10-19T02:45:22.877Z"
+    },
+    {
+      "name": "com.vantiq.accel.ai.Models",
+      "type": 63,
+      "resourceReference": "/services/com.vantiq.accel.ai.Models",
+      "label": "com.vantiq.accel.ai.Models",
+      "timestamp": "2026-10-19T02:46:32.256Z"
+    },
+    {
+      "name": "com.vantiq.accel.ai.Models.healthCheck",
+      "type": 3,
+      "resourceReference": "/procedures/com.vantiq.accel.ai.Models.healthCheck",
+      "packageName": "com.vantiq.accel.ai",
+      "serviceName": "Models",
+      "procedureName": "healthCheck",
+      "label": "com.vantiq.accel.ai.Models.healthCheck",
+      "timestamp": "2026-10-19T02:46:39.476Z"
+    },
+    {
+      "name": "com.vantiq.accel.ai.Models.js",
+      "type": 19,
+      "resourceReference": "/documents/com.vantiq.accel.ai.Models.js",
+      "isGenerated": true,
+      "timestamp": "2026-10-19T02:46:32.391Z"
+    },
+    {
+      "name": "com/vantiq/accel/ai/Foundation/README.md",
+      "type": 19,
+      "resourceReference": "/documents/com/vantiq/accel/ai/Foundation/README.md",
+      "label": "com/vantiq/accel/ai/Foundation/README.md",
+      "timestamp": "2026-10-19T02:46:52.717Z"
+    },
+    {
+      "name": "com/vantiq/accel/ai/Foundation/AGENTS.md",
+      "type": 19,
+      "resourceReference": "/documents/com/vantiq/accel/ai/Foundation/AGENTS.md",
+      "label": "com/vantiq/accel/ai/Foundation/AGENTS.md"
+    }
+  ],
+  "visibleResources": [
+    {
+      "resourceReference": "/services/com.vantiq.accel.ai.Models",
+      "description": "Interface: healthCheck() checks the configured key and model."
+    },
+    {
+      "resourceReference": "/system.llms/com.vantiq.accel.ai.Generative",
+      "description": "Shared generative LLM. Reference it from GenAI flows, procedures and agents."
+    },
+    {
+      "resourceReference": "/system.llms/com.vantiq.accel.ai.Embedding",
+      "description": "Shared embedding LLM. Reference it from semantic indexes."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/ai/Foundation/README.md",
+      "description": "Installation and usage guide."
+    },
+    {
+      "resourceReference": "/documents/com/vantiq/accel/ai/Foundation/AGENTS.md",
+      "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+    }
+  ],
+  "configurationProperties": {
+    "openAIKeySecret": {
+      "type": "Secret",
+      "required": true,
+      "description": "The Secret holding your OpenAI API key, applied to both LLMs. You can reuse VANTIQ_A2A_SECRET."
+    }
+  },
+  "configurationMappings": {
+    "openAIKeySecret": [
+      {
+        "resource": "llms",
+        "resourceId": "com.vantiq.accel.ai.Generative",
+        "property": "config.apiKeySecret"
+      },
+      {
+        "resource": "llms",
+        "resourceId": "com.vantiq.accel.ai.Embedding",
+        "property": "config.apiKeySecret"
+      }
+    ]
+  },
+  "ars_properties": {
+    "importedProject": true,
+    "accelVersion": "0.1.2",
+    "tags": "#accelerator\n#ai\n#llm"
+  },
+  "links": [
+    {
+      "source": "services/com.vantiq.accel.ai.Models",
+      "target": "procedure/com.vantiq.accel.ai.Models.healthCheck"
+    },
+    {
+      "source": "services/com.vantiq.accel.ai.Models",
+      "target": "document/com.vantiq.accel.ai.Models.js"
+    }
+  ],
+  "partitions": [],
+  "selectData": {},
+  "tools": [
+    {
+      "name": "Errors",
+      "type": 13,
+      "isPinned": false
+    },
+    {
+      "name": "Inactive Panes",
+      "type": 99,
+      "isPinned": false,
+      "dockLocation": "top"
+    },
+    {
+      "name": "Project Contents",
+      "type": 2,
+      "isPinned": false
+    }
+  ],
+  "views": [
+    {
+      "name": "Project Contents",
+      "projectToolKeys": [
+        "errorviewer/Errors",
+        "tiledock/Inactive Panes",
+        "list/Project Contents"
+      ]
+    }
+  ],
+  "ars_relationships": []
+}

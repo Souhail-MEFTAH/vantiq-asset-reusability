@@ -1,0 +1,27 @@
+// Release test: rejected and pending approvals are refused with approvalInvalid, and so is an unknown
+// approval id where the approval source returns null for one (the stub; Reliable outbound delivery
+// throws instead, which a native test would count as a failure). Nothing is opened.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.approvalNotApproved(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("notapproved")
+var req = ReleaseTests.request(key, "Release test: not approved")
+var cases = [["rejected", "its status is rejected"], ["pending", "its status is pending"]]
+var procName = ReleaseTests.setting("approvalProcedure", "com.vantiq.accel.notify.Hub.getApproval")
+for (item in cases) {
+    var id = ReleaseTests.approval(item[0], 60, key)
+    var outcome = com.vantiq.accel.itsm.Tickets.tryRaise(req, id)
+    ReleaseTests.expect(failures, !outcome.ok && outcome.error.name == "approvalInvalid" && outcome.error.message.includes(item[1]),
+        "A " + item[0] + " approval should give approvalInvalid: " + stringify(outcome))
+}
+if (procName != "com.vantiq.accel.notify.Hub.getApproval") {
+    var unknown = com.vantiq.accel.itsm.Tickets.tryRaise(req, "no-such-approval")
+    ReleaseTests.expect(failures, !unknown.ok && unknown.error.name == "approvalInvalid" && unknown.error.message.includes("has no such approval"),
+        "An unknown approval should give approvalInvalid: " + stringify(unknown))
+}
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A refused raise left a ticket.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

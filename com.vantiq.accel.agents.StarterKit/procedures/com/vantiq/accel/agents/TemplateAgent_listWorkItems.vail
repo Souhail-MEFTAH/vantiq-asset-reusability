@@ -1,0 +1,31 @@
+// Lists work items. Dispatch to this skill when the user asks to 'list', 'show', 'review' or 'what
+// are' their work items, tasks, tickets or to-dos, or asks which items are open or done. Input: an
+// optional status filter (open or done) and an optional flag to include every discussion instead of
+// only the current one. Returns: an array of work item Objects (itemId, title, details, priority,
+// status, contextId), newest first and at most 50. The array is empty when nothing matches.
+package com.vantiq.accel.agents
+
+STATELESS PROCEDURE TemplateAgent.listWorkItems(
+    status String DESCRIPTION "Optional status filter: open or done. Leave it out to list items in any status.",
+    allDiscussions Boolean DESCRIPTION "Set to true only when the user asks for items from every conversation. By default only the current discussion's items are listed."
+): Object ARRAY
+
+var context = TemplateAgent.taskContext()
+
+var qual = {}
+if (status != null && status != "") {
+    qual.status = status.toLowerCase()
+}
+// Scope to the current discussion unless asked otherwise. Outside a task there is no discussion,
+// so every item is listed.
+if (allDiscussions != true && context.contextId != null) {
+    qual.contextId = context.contextId
+}
+
+// Newest first, capped so a long-running discussion can't flood the dispatcher's context. Only the
+// entity's own fields are returned, without system properties such as _id.
+var items = []
+for (row in SELECT FROM com.vantiq.accel.agents.WorkItem WITH LIMIT = 50 WHERE qual ORDER BY createdAt DESC) {
+    items.push({itemId: row.itemId, title: row.title, details: row.details, priority: row.priority, status: row.status, contextId: row.contextId, createdAt: row.createdAt})
+}
+return items

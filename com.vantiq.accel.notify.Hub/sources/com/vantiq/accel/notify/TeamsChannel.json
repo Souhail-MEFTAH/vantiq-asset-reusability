@@ -1,0 +1,19 @@
+{
+  "name": "com.vantiq.accel.notify.TeamsChannel",
+  "type": "REMOTE",
+  "active": false,
+  "config": {
+    "uri": "@secrets(com.vantiq.accel.notify.TeamsWebhookUrl)",
+    "requestDefaults": {
+      "requestTimeout": "30 seconds"
+    }
+  },
+  "isUnavailable": false,
+  "autoUnwind": false,
+  "mockMode": false,
+  "mockProcedures": {
+    "query": "com.vantiq.accel.notify.HubMock.mockQuery",
+    "publish": "com.vantiq.accel.notify.HubMock.mockPublish"
+  },
+  "ars_relationships": []
+}

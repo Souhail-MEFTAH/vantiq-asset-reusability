@@ -1,0 +1,43 @@
+// Checks every MCP server created by the kit in this namespace and reports healthy: true
+// when none has issues. Also reports the kit version and its configuration.
+package com.vantiq.accel.mcp
+
+STATELESS PROCEDURE ServerKit.healthCheck(): Object
+
+var allowedPrefixes = []
+var defaultNaming = "short"
+try {
+    var configuredPrefixes = ResourceConfig.get("allowedServicePrefixes")
+    if (configuredPrefixes != null) {
+        allowedPrefixes = configuredPrefixes
+    }
+} catch (prefixConfigError) {
+    log.debug("ServerKit: no allowedServicePrefixes configuration")
+}
+try {
+    var configuredNaming = ResourceConfig.get("defaultToolNaming")
+    if (configuredNaming != null) {
+        defaultNaming = configuredNaming
+    }
+} catch (namingConfigError) {
+    log.debug("ServerKit: no defaultToolNaming configuration")
+}
+
+var servers = []
+var issueCount = 0
+for (s in ServerKit.listServers()) {
+    var d = ServerKit.describeServer(s.server)
+    servers.push({server: s.server, service: d.service, endpoint: d.endpoint, tools: d.tools.size(), healthy: d.healthy, issues: d.issues})
+    issueCount = issueCount + d.issues.size()
+}
+
+var result = {
+    checkedAt: now(),
+    kitVersion: "0.1.3",
+    namespace: Context.namespace(),
+    healthy: issueCount == 0,
+    serverCount: servers.size(),
+    servers: servers,
+    configuration: {allowedServicePrefixes: allowedPrefixes, defaultToolNaming: defaultNaming}
+}
+return result

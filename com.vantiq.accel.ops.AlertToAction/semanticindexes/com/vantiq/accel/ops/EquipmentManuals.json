@@ -1,0 +1,7 @@
+{
+  "name": "com.vantiq.accel.ops.EquipmentManuals",
+  "embeddingModel": "com.vantiq.accel.ai.Embedding",
+  "defaultQAModel": "com.vantiq.accel.ai.Generative",
+  "description": "Equipment manuals and SOPs that the Alert-to-Action triage agent searches. Each entry carries metadata.assetClass (for example centrifugal-pump), which must match MonitoredAsset.assetClass. Add entries with com.vantiq.accel.ops.AlertToAction.addManual(documentName, assetClass); startDemo loads the synthetic demo manual. Native answerQuestion and the AnswerQuestion activity pattern work on it too.",
+  "ars_relationships": []
+}

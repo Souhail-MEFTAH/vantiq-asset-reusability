@@ -1,0 +1,407 @@
+{
+  "name": "com.vantiq.accel.mcpclient.ClientKit",
+  "description": "MCP tool policy interface (formerly MCP Client Kit). Keeps one registry of external MCP servers (alias, URL, token Secret name, allowedTools, writeTools), generates per-server GenAI procedures in com.vantiq.accel.mcpclient.McpServers with the connection in their saved configuration, authorizes every tool call against the registry, explains decisions, and checks that every server answers and its generated flows are in sync.",
+  "interface": [
+    {
+      "name": "registerServer",
+      "description": "Registers an MCP server under an alias, or replaces the registration when the alias exists, and generates its GenAI procedures in com.vantiq.accel.mcpclient.McpServers (<alias>_ask, <alias>_askWrites, <alias>_listTools, <alias>_listResources, <alias>_listPrompts, <alias>_readResource, <alias>_renderPrompt) with the connection in their saved configuration. Keep the bearer token in a Secret and pass the Secret's name as tokenSecret; never pass a token. When the Secret exists, the server is listed once to verify it and cache its tools (no LLM call). A new registration, or a new URL, pins every tool the server lists (name, description, input schema and annotations). Registering the same URL again keeps the pins: a tool that changed since stays pending until approveToolChanges. Generated flow names use the alias with - replaced by _, so two aliases must not map to one prefix. A new URL means a different server, so its cached tool catalog and its pins no longer apply. Discarding the pins of an existing registration is recorded, with any changes that were pending.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Short name for the server, used in every other call, for example jira or crm. Starts with a letter; letters, digits, - and _ only; at most 40 characters."
+        },
+        {
+          "name": "url",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The server's MCP endpoint URL, for example https://mcp.example.com/mcp."
+        },
+        {
+          "name": "tokenSecret",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Name of the Secret in this namespace that holds the bearer token. It is sent as Authorization: Bearer <token>. Omit it for servers that need no token."
+        },
+        {
+          "name": "transport",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "streamable_http (the default) or sse for legacy servers."
+        },
+        {
+          "name": "headers",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Extra HTTP headers as name/value pairs. Credentials must come from Secrets: write them as @secrets(<secret name>)."
+        },
+        {
+          "name": "allowedTools",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Names of the tools the LLM may call on this server. Empty means every tool the server offers."
+        },
+        {
+          "name": "writeTools",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Names of tools that change state, such as create, update, delete or send. Only <alias>_askWrites and the write authorizer run them. Tools the server annotates as not read-only are treated the same way."
+        },
+        {
+          "name": "description",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "What the server is for. Shown by listServers."
+        },
+        {
+          "name": "enabled",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "false keeps the registration but blocks every call: the authorizer denies its tools and its generated procedures are replaced by stubs that raise an error."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "removeServer",
+      "description": "Removes a server from the registry and deletes its generated GenAI procedures. Afterwards the authorizer denies its tools and calls to its generated procedures fail as undefined. Secrets the registration referenced are left in place.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Alias of the registered server to remove."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listServers",
+      "description": "Lists the registered MCP servers, sorted by alias: URL, transport, the token Secret's name (never its value), the names of extra headers, each cached tool with its policy (allowed, stateChanging), the names of the generated procedures to call, and the result of the last check.",
+      "parameters": [
+        {
+          "name": "includeDisabled",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "false lists only enabled servers."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "regenerate",
+      "description": "Rebuilds the generated GenAI procedures from the registry: for one alias, or for every registered server when alias is empty, in which case kit-generated flows of unregistered aliases are deleted too. Each enabled server's tool catalog is refreshed on the way (no LLM call) and checked against its pins; a server registered before 0.3.0 is pinned now. Run it after changing the kit's configuration, after upgrading the kit, or when healthCheck reports stale or missing flows.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Alias of one registered server. Omit it to rebuild every server's flows and remove orphaned ones."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "removeGenerated",
+      "description": "Deletes every GenAI procedure the kit generated, the host service when the kit created it and nothing else remains in it, and the pending scheduled tool check. The registry and its pins are kept, so regenerate() restores everything. Run it before uninstalling the kit: uninstall doesn't remove resources created in code.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "checkTool",
+      "description": "Explains what the authorizer would decide for a tool, without calling it or the approval procedure: allowed, the reason, the servers offering it and whether it changes state. Use it to check a registration's allowedTools and writeTools.",
+      "parameters": [
+        {
+          "name": "toolName",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Tool name as listed by listTools."
+        },
+        {
+          "name": "allowWrites",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "true evaluates as the write authorizer (authorizeWriteTool) would; false as the read-only one."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "reviewToolChanges",
+      "description": "Shows what changed in a server's tools since they were approved, for a person to review before approving: for each changed, added or removed tool, the approved (pinned) definition and the live one side by side (description, inputSchema, annotations), their hashes and a short summary. It lists the server's tools live first (no LLM call), so it also records any drift it finds. Each pending change is stamped as reviewed at its live hash: approveToolChanges approves only a definition that still has the reviewed hash, so a change made after the review needs a new one.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Alias of the registered server to review."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "approveToolChanges",
+      "description": "Approves a server's changed tools after a person has reviewed them with reviewToolChanges. It lists the tools live again (no LLM call) and pins the current definition of each named tool, or of every pending change when tools is empty; a removed tool loses its pin. Only a reviewed definition is approved: each tool's live hash must equal the hash in liveHashes when given, otherwise the hash reviewToolChanges stamped on the change. Anything else is refused and nothing is approved. Then it rebuilds the server's generated flows from the new pins. Once approved, an added tool can be called if allowedTools permits it. With nothing pending it changes nothing.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Alias of the registered server whose tool changes were reviewed."
+        },
+        {
+          "name": "tools",
+          "type": "String",
+          "multi": true,
+          "required": false,
+          "description": "Names of the tools to approve. Empty approves every pending change."
+        },
+        {
+          "name": "liveHashes",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "The liveHashes returned by reviewToolChanges, by tool name. Without it, each change must have been reviewed with reviewToolChanges in its current form."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "authorizeTool",
+      "description": "Tool authorizer for GenAI Tool tasks that use registered MCP servers, read-only policy: allows a tool only when an enabled registered server offers it and its allowedTools permits it, and denies tools that change state. Set it as the authorizer of your own Tool tasks. With auditRecords all, it writes an untagged audit record for each decision (a Tool authorizer never receives the A2A ids).",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the tool the LLM selected."
+        },
+        {
+          "name": "arguments",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Arguments the LLM selected for the tool."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "authorizeWriteTool",
+      "description": "Tool authorizer for GenAI Tool tasks that may change state: like authorizeTool, but also allows tools that change state, after the configured writeApprovalProcedure (if any) approves each call. Set it as the authorizer of your own Tool tasks that may change state. With auditRecords all, it writes an untagged audit record for each decision.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the tool the LLM selected."
+        },
+        {
+          "name": "arguments",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Arguments the LLM selected for the tool."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "authorizeAskTool",
+      "description": "Tool authorizer of the generated <alias>_ask flows: the same read-only policy as authorizeTool, and its audit records carry the contextId and taskId that the caller passed in the flow's input (through the run askBegin recorded). Don't set it on your own Tool tasks; use authorizeTool there.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the tool the LLM selected."
+        },
+        {
+          "name": "arguments",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Arguments the LLM selected for the tool."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "authorizeAskWriteTool",
+      "description": "Tool authorizer of the generated <alias>_askWrites flows: the same policy as authorizeWriteTool, including writeApprovalProcedure, and its audit records carry the contextId and taskId that the caller passed in the flow's input. Don't set it on your own Tool tasks; use authorizeWriteTool there.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Name of the tool the LLM selected."
+        },
+        {
+          "name": "arguments",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Arguments the LLM selected for the tool."
+        }
+      ],
+      "returnType": {
+        "type": "Boolean",
+        "multi": false
+      }
+    },
+    {
+      "name": "askBegin",
+      "description": "First step of the generated <alias>_ask and <alias>_askWrites flows. It checks the server's live tools against their pins (checkToolsOnAsk, no LLM call) before the Tool task shows them to the model. The Tool task exposes every tool of the server and the authorizer only sees a call's name and arguments, so with onToolDrift block the run is refused while any tool has changed or been added since approval: that keeps unapproved tool text away from the model. Then it passes the question and instructions on to the prompt and, unless auditRecords is off, records the run with the caller's contextId and taskId, so the flow's authorizer can put them on its audit records. Purges runs older than the run window. Public only so the generated flows can call it; don't call it yourself. Tool pinning gate. With onToolDrift block it fails closed: a run is refused while any tool of the server changed or was added since approval, and also when the tool check itself fails, since the Tool task would then list tools the kit hasn't compared. Names in the messages are capped at 10.",
+      "parameters": [
+        {
+          "name": "alias",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "Alias of the MCP server the generated flow belongs to."
+        },
+        {
+          "name": "writes",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "True for <alias>_askWrites, false for <alias>_ask."
+        },
+        {
+          "name": "question",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The request the flow answers."
+        },
+        {
+          "name": "instructions",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional extra system instructions."
+        },
+        {
+          "name": "contextId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The A2A contextId the caller passed, if any."
+        },
+        {
+          "name": "taskId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The A2A taskId the caller passed, if any."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "askEnd",
+      "description": "Last step of the generated <alias>_ask and <alias>_askWrites flows: closes the run that askBegin recorded and returns the answer unchanged. Public only so the generated flows can call it; don't call it yourself.",
+      "parameters": [
+        {
+          "name": "runId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The run id from askBegin, or null when no run was recorded."
+        },
+        {
+          "name": "answer",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The answer of the flow's Tool task."
+        }
+      ],
+      "returnType": {
+        "type": "String",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks that the MCP tool policy works: every enabled registered server answers tools/list through its generated flow (which also refreshes its tool catalog, no LLM call), its tools still match their pins (no tool changed, added or removed since approval), each token Secret exists, the generated procedures match the registry and settings (none missing, stale, failing to compile, orphaned or blocked by a foreign flow), and the LLM the ask flows use exists. It also keeps the scheduled tool check running. Returns healthy: true when all of that holds, with per-server results, the effective settings, the next tool check and a list of issues. Contact each enabled server first, so the drift check below sees the refreshed catalogs.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "eventTypes": {
+    "ToolDrift": {
+      "direction": "OUTBOUND",
+      "isReliable": false,
+      "description": "Published when a check finds that registered MCP server tools changed since they were approved: {alias, url, mode (block or warn), source (registerServer, regenerate, healthCheck, scheduled, ask, review or approve), tools: [{tool, change (changed, added or removed), fields, summary}], detectedAt}. It carries no tool text beyond the short summary. Subscribe on /services/com.vantiq.accel.mcpclient.ClientKit/ToolDrift."
+    }
+  },
+  "internalEventHandlers": [
+    "/rules/com.vantiq.accel.mcpclient.ClientKit.ToolCheckDue"
+  ],
+  "ars_relationships": []
+}

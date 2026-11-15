@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vantiq:accel:asset-metadata:1.0",
+  "title": "com.vantiq.accel asset metadata (asset.json)",
+  "description": "One asset.json sits at the root of each asset folder. It is the machine-readable record of who owns the asset, where it is in its lifecycle, what it supports and when it was last verified. The catalog, CI and a field landing page read this file. Standards section 11 explains each field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name",
+    "title",
+    "version",
+    "class",
+    "stage",
+    "wave",
+    "supportLabel",
+    "badges",
+    "owner",
+    "backup",
+    "summary",
+    "dependsOn",
+    "callsModels",
+    "agentic",
+    "packaging",
+    "readme",
+    "notes",
+    "verifications"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^com\\.vantiq\\.accel\\.[a-z]+\\.[A-Z][A-Za-z0-9]*$",
+      "description": "The assembly name, which is also the folder name."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "description": "The name the field sees, naming the gap the asset fills."
+    },
+    "formerTitle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The previous field name, if the asset was renamed."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semver. Must equal ars_properties.accelVersion and the 'Version x.y.z' at the end of the project description."
+    },
+    "class": {
+      "enum": [
+        "Building block",
+        "Solution accelerator",
+        "Playbook"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "Idea",
+        "Planning",
+        "Design",
+        "Development",
+        "Validation",
+        "Preview",
+        "Released",
+        "Retired"
+      ],
+      "description": "The roadmap stage. It changes only when the stage's exit gate is met (standards section 12)."
+    },
+    "wave": {
+      "enum": [
+        "0 Harden",
+        "1 Differentiate",
+        "2 Physical AI",
+        "3 Reach",
+        "4 Deferred"
+      ]
+    },
+    "supportLabel": {
+      "enum": [
+        "Not listed",
+        "Community / Field",
+        "Vantiq Validated",
+        "Partner Supported",
+        "Vantiq Supported",
+        "Deprecated"
+      ],
+      "description": "Who stands behind the asset. Idea to Validation: Not listed. Preview: Community / Field. Released: Vantiq Validated or Partner Supported. Retired: Deprecated."
+    },
+    "badges": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "Verified on GA",
+          "Security reviewed",
+          "AI evaluated"
+        ]
+      },
+      "description": "What was checked. Each badge needs a matching entry in verifications."
+    },
+    "owner": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The named owner. Null until the asset council names one; required from Planning on for new assets."
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The backup owner, on a different team from the owner."
+    },
+    "partner": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "organization",
+        "supportContact"
+      ],
+      "properties": {
+        "organization": {
+          "type": "string"
+        },
+        "supportContact": {
+          "type": "string"
+        }
+      },
+      "description": "Required when supportLabel is Partner Supported."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 400,
+      "description": "One or two sentences on what the asset adds beyond native Vantiq."
+    },
+    "dependsOn": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Assemblies declared in dependentAssemblies."
+    },
+    "callsModels": {
+      "type": "boolean",
+      "description": "True when any path calls an LLM or embedding model. Such assets need an AI evaluation suite to pass Validation."
+    },
+    "agentic": {
+      "type": "boolean",
+      "description": "True when the asset lets a model take actions (tool calls, agent skills). Such assets need a Responsible AI note."
+    },
+    "evaluationExempt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why an asset that calls models has no evaluation suite, for example model bindings with no prompt of their own (standards section 15). Null otherwise."
+    },
+    "packaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cloud",
+        "edgeDocker",
+        "edgeJar"
+      ],
+      "properties": {
+        "cloud": {
+          "$ref": "#/$defs/support"
+        },
+        "edgeDocker": {
+          "$ref": "#/$defs/support"
+        },
+        "edgeJar": {
+          "$ref": "#/$defs/support"
+        }
+      },
+      "description": "Where the asset runs: verified (run there), expected (matches the package contents, not run), no."
+    },
+    "readme": {
+      "type": "string",
+      "description": "Path of the README document, relative to the asset folder."
+    },
+    "notes": {
+      "type": "string",
+      "description": "Path of the build log, relative to the asset folder."
+    },
+    "assistantContext": {
+      "const": "AGENTS.md",
+      "description": "The AI-assistant context file at the asset folder root (standards section 3, item 7). Expected from Development on."
+    },
+    "replacedBy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "For a retired asset: the recipe or asset that replaces it."
+    },
+    "retiredOn": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "verifications": {
+      "type": "array",
+      "description": "Newest first. Written by the release checks and, later, by the re-verification pipeline.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "build",
+          "namespace",
+          "date",
+          "checks",
+          "result"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string",
+            "description": "The Vantiq build, for example 1.45.0-SNAPSHOT or 1.45.0."
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "checks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "install",
+                "healthCheck",
+                "release suite",
+                "sample run",
+                "MCP protocol",
+                "AI evaluation",
+                "security review",
+                "live provider"
+              ]
+            }
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail",
+              "partial"
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "description": "Where the details are, for example NOTES.md#0.2.2."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "support": {
+      "enum": [
+        "verified",
+        "expected",
+        "no"
+      ]
+    }
+  }
+}

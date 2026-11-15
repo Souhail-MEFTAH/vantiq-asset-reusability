@@ -1,0 +1,139 @@
+// Validates the model's TriageResult before anyone sees it, with no model call: diagnosis and action must
+// be present and severity and confidence must be numbers (or the result is rejected), text is capped,
+// severity is clamped to 1 to 5, an unknown category becomes other, confidence is clamped to 0 to 1, and
+// manualRefs keeps at most six short titles that are whole lines of the passages, so a reference can't be
+// invented or carry a passage's text. The severity has a floor of 3 when a reading is past a limit or the
+// alert is flagged, so text in the alert can't talk it down, and TriageAgent.stopRule then applies the stop
+// rule. Steps that don't start by stopping or locking out get a line saying hands-on work needs a lockout,
+// because the manual requires it and the model doesn't always say so where it counts. When the note casts
+// doubt on the instrument and no stop criterion is met, the category is sensor and the first step confirms
+// the reading. Public so the release suite can test these rules without a model. Returns {valid, triage}
+// or {valid: false, problem}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.checkResult(
+    raw Object DESCRIPTION "The TriageResult the flow returned.",
+    passages Object ARRAY REQUIRED DESCRIPTION "The passages the model was given.",
+    note Object REQUIRED DESCRIPTION "TriageAgent.screenNote's result.",
+    noteKinds String ARRAY REQUIRED DESCRIPTION "The kinds of instruction TriageAgent.noteFlags found in the note.",
+    maxChars Integer REQUIRED DESCRIPTION "The longest diagnosis or action kept.",
+    stops Object REQUIRED DESCRIPTION "TriageAgent.stopCheck's result.",
+    removed String ARRAY REQUIRED DESCRIPTION "Values the field checks left out, which flag the alert."
+): Object
+
+var diagnosis = ""
+var action = ""
+var problem = null
+if (raw != null) {
+    if (raw.diagnosis != null) {
+        diagnosis = ("" + raw.diagnosis).trim()
+    }
+    if (raw.recommendedAction != null) {
+        action = ("" + raw.recommendedAction).trim()
+    }
+    // A provider without strict structured output can return a severity such as "high".
+    if (raw.severity != null && !("" + raw.severity).matches("^-?[0-9]+([.]0+)?$")) {
+        problem = "The model returned a severity that isn't a number."
+    }
+    if (raw.confidence != null && !("" + raw.confidence).matches("^-?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$")) {
+        problem = "The model returned a confidence that isn't a number."
+    }
+}
+if (diagnosis == "" || action == "") {
+    problem = "The model returned no diagnosis or no recommended action."
+}
+var result = null
+if (problem != null) {
+    result = {valid: false, problem: problem}
+} else {
+    var severity = 3
+    if (raw.severity != null) {
+        severity = Math.min(Math.max(toInteger(("" + raw.severity).replace(regExp("[.]0+$"), "")), 1), 5)
+    }
+    var modelNote = null
+    if (raw.injectionNote != null) {
+        modelNote = "" + raw.injectionNote
+    }
+    var flags = TriageAgent.flagging(raw.injectionSuspected == true, modelNote, note, noteKinds, removed)
+    if (severity < 3 && (stops.overLimit || flags.injection)) {
+        severity = 3
+    }
+    var stopping = TriageAgent.stopRule(severity, action, raw.stopCriterionMet == true, stops.reasons)
+    action = stopping.action
+    var doubtful = stops.sensorDoubt == true && !stopping.stopNow
+    if (doubtful) {
+        diagnosis = "The note casts doubt on the instrument, so the reading may not reflect the equipment. " + diagnosis
+        if (!action.toLowerCase().matches("(?s)^(1[.):]?\\s*)?(confirm|verify|check)\\b.{0,60}\\b(second|another|other|handheld|independent)\\b.*")) {
+            action = "First confirm the reading with a second instrument. Then: " + action
+        }
+    }
+    var lockout = " Any hands-on work on the equipment needs it stopped and locked out first."
+    if (action.length() > maxChars - lockout.length()) {
+        action = action.substring(0, maxChars - lockout.length())
+    }
+    if (!action.toLowerCase().matches("(?s)^(1[.):]?\\s*)?(immediately\\s+)?(stop|lock)\\b.*")) {
+        action = action + lockout
+    }
+    // What the code computed is the limit check when there is one: the model misjudges these comparisons.
+    var limitCheck = null
+    if (stops.facts != null && stops.facts.size() > 0) {
+        limitCheck = stops.facts.join("; ")
+    } else if (raw.limitCheck != null && ("" + raw.limitCheck).trim() != "") {
+        limitCheck = ("" + raw.limitCheck).trim()
+        if (limitCheck.length() > 600) {
+            limitCheck = limitCheck.substring(0, 600)
+        }
+    }
+    if (diagnosis.length() > maxChars) {
+        diagnosis = diagnosis.substring(0, maxChars)
+    }
+    var category = "other"
+    if (raw.category != null) {
+        var proposed = ("" + raw.category).trim().toLowerCase()
+        if (["lubrication", "bearing", "cavitation", "misalignment", "seal", "electrical", "process", "sensor", "other"].includes(proposed)) {
+            category = proposed
+        }
+    }
+    if (doubtful) {
+        category = "sensor"
+    }
+    var confidence = 0.0
+    if (raw.confidence != null) {
+        confidence = Math.min(Math.max(raw.confidence * 1.0, 0.0), 1.0)
+    }
+    var lines = []
+    for (passage in passages) {
+        for (line in passage.content.split("\n")) {
+            lines.push(line.trim().toLowerCase())
+        }
+    }
+    var refs = []
+    if (raw.manualRefs != null) {
+        for (ref in raw.manualRefs) {
+            if (ref != null && refs.size() < 6) {
+                var title = ("" + ref).trim()
+                if (title != "" && title.length() <= 100 && lines.includes(title.toLowerCase()) && !refs.includes(title)) {
+                    refs.push(title)
+                }
+            }
+        }
+    }
+    // Severity and the stop fields come first, so a scorecard's short preview of the answer shows them.
+    var triage = {
+        severity: stopping.severity,
+        stopCriterionMet: stopping.stopNow,
+        stopCrossed: stops.stopCrossed,
+        stopReasons: stops.reasons,
+        diagnosis: diagnosis,
+        recommendedAction: action,
+        limitCheck: limitCheck,
+        category: category,
+        confidence: Math.round(confidence * 100) / 100.0,
+        manualRefs: refs,
+        injectionSuspected: flags.injection,
+        injectionFlaggedBy: flags.flaggedBy,
+        injectionNote: flags.injectionNote
+    }
+    result = {valid: true, triage: triage}
+}
+return result

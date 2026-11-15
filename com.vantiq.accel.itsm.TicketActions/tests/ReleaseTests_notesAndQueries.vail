@@ -1,0 +1,35 @@
+// Release test: addNote reaches the ticket and reports the note, getTicket shows the stored ticket with
+// its context and approval, listTickets filters by status and honours limit, and an unknown key gives
+// null.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.notesAndQueries(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("queries")
+var req = ReleaseTests.request(key, "Release test: queries")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+if (opened.ok) {
+    var note = com.vantiq.accel.itsm.Tickets.addNote(key, "A note from the release suite.")
+    ReleaseTests.expect(failures, note.internal == true && note.ticketId == opened.ticket.ticketId && note.addedAt != null, "addNote: " + stringify(note))
+    var shown = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, shown.title == req.title && shown.severity == 2 && shown.status == "open" && shown.closed == false
+        && shown.context.releaseTest == true && shown.approvalId == approvalId && shown.number == opened.ticket.number, "getTicket: " + stringify(shown))
+    var openTickets = com.vantiq.accel.itsm.Tickets.listTickets("open", 500)
+    var listed = false
+    for (row in openTickets) {
+        if (row.key == key) {
+            listed = true
+        }
+        ReleaseTests.expect(failures, row.status == "open", "listTickets(open) returned a " + row.status + " ticket.")
+    }
+    ReleaseTests.expect(failures, listed, "listTickets(open) doesn't list " + key + ".")
+    var one = com.vantiq.accel.itsm.Tickets.listTickets(null, 1)
+    ReleaseTests.expect(failures, one.size() == 1, "listTickets(limit 1) returned " + one.size() + ".")
+}
+var unknown = com.vantiq.accel.itsm.Tickets.getTicket("RT-never-raised")
+ReleaseTests.expect(failures, unknown == null, "getTicket for an unknown key should be null.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

@@ -1,0 +1,10 @@
+// Test material. A raise request for a release test, with severity 2 and context.releaseTest set.
+package com.vantiq.accel.itsm.tests
+
+PRIVATE STATELESS PROCEDURE ReleaseTests.request(
+    key String REQUIRED DESCRIPTION "The ticket key, starting with RT- so that cleanup finds it.",
+    title String REQUIRED DESCRIPTION "The title."
+): Object
+
+var built = {key: key, title: title, description: "Raised by the ITSM ticket actions release suite.", severity: 2, context: {releaseTest: true}}
+return built

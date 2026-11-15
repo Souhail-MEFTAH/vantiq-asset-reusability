@@ -1,0 +1,31 @@
+// Closes the asset's open collaborations whose incident no longer exists, usually because it passed its 90
+// days under a ticket that stayed open, or is already final, because a close that should have followed
+// failed. Such a collaboration would drop the asset's alerts for good, and there is no open incident left
+// to withdraw. A collaboration still opening has no incident recorded yet, so it isn't touched. A failure
+// is logged and leaves things as they were. Returns how many it closed.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.releaseOrphans(
+    assetId String REQUIRED DESCRIPTION "The asset whose alert is on its way."
+): Integer
+
+var released = 0
+var cfg = AlertToAction.settings()
+try {
+    var actives = AlertToAction.ActiveCollabsGetActive()
+    for (active in actives) {
+        if (active.entities != null && active.entities.asset != null && active.entities.asset.assetId == assetId && active.results != null && active.results.incident != null) {
+            var wanted = active.results.incident.incidentId
+            var row = SELECT ONE incidentId, status FROM com.vantiq.accel.ops.Incident WHERE incidentId == wanted
+            if (row == null || !cfg.openStatuses.includes(row.status)) {
+                AlertToAction.stopTimer(active.id)
+                AlertToAction.ActiveCollabsUpdateStatus(active.id, "completed")
+                released = released + 1
+                log.warn("AlertToAction: closed collaboration {} of {}, whose incident {} no longer exists or is already final", [active.id, assetId, wanted])
+            }
+        }
+    }
+} catch (collabError) {
+    log.warn("AlertToAction: couldn't check the open collaborations of {}: {}", [assetId, collabError.code])
+}
+return released

@@ -1,0 +1,8 @@
+// Returns the Vantiq namespace, server URI and current server time for the namespace
+// that hosts this MCP server.
+package com.vantiq.accel.mcptest
+
+STATELESS PROCEDURE EchoTools.namespaceInfo(): Object
+
+var result = {namespace: Context.namespace(), serverUri: Context.serverUri(), serverTime: now()}
+return result

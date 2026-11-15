@@ -1,0 +1,46 @@
+// Lists incidents, newest first, as short views: ids, asset, condition, status, severity, the current
+// approval and the ticket. Filter by status (open lists every incident that isn't closed yet) and by asset.
+// Throws com.vantiq.accel.ops.invalidRequest for an unknown status.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.listIncidents(
+    status String DESCRIPTION "open, or one status: awaitingApproval, escalated, ticketRaised, ticketFailed, closed, rejected, expired, failed or withdrawn. Leave out for all.",
+    assetId String DESCRIPTION "Only this asset's incidents.",
+    limit Integer DESCRIPTION "How many to return, 1 to 200. Defaults to 50."
+): Object ARRAY
+
+var cfg = AlertToAction.settings()
+var known = []
+for (each in cfg.openStatuses) {
+    known.push(each)
+}
+for (each in cfg.closedStatuses) {
+    known.push(each)
+}
+var wanted = null
+if (status != null && status.trim() != "") {
+    wanted = status.trim()
+    if (!known.includes(wanted)) {
+        exception("com.vantiq.accel.ops.invalidRequest", "listIncidents failed: status must be open or one of " + known.join(", ") + ", not " + wanted + ".", [])
+    }
+}
+var count = 50
+if (limit != null) {
+    count = Math.min(Math.max(limit, 1), 200)
+}
+var where = {}
+if (wanted == "open") {
+    where.status = {"$in": cfg.openStatuses}
+} else if (wanted != null) {
+    where.status = wanted
+}
+if (assetId != null && assetId.trim() != "") {
+    where.assetId = assetId.trim()
+}
+var views = []
+var found = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = count WHERE where ORDER BY detectedAt DESC
+for (incident in found) {
+    var shown = AlertToAction.view(incident)
+    views.push(shown)
+}
+return views

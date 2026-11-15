@@ -1,0 +1,35 @@
+// Calls an adapter service: the mock target's com.vantiq.accel.itsm.MockItsm, or the service a custom
+// target names. The procedure <service>.<op> is called by name with named arguments, so an adapter is
+// any service that implements create, findByKey, get and addNote (README, "Custom adapters"). An adapter
+// reports a failure by throwing, which is retryable when the error code ends in .retryable, or by
+// returning {error: {message, retryable}}. Returns {value, failure}.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.serviceAdapter(
+    cfg Object REQUIRED DESCRIPTION "The settings.",
+    op String REQUIRED DESCRIPTION "findByKey, get, create or addNote.",
+    args Object REQUIRED DESCRIPTION "The named arguments."
+): Object
+
+var procName = cfg.adapterService + "." + op
+var outcome = {value: null, failure: null}
+try {
+    outcome.value = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: procName, object: args})
+} catch (adapterError) {
+    var code = Tickets.text(adapterError.code, "")
+    outcome.failure = {code: "targetError", message: procName + " failed: " + adapterError.message, retryable: code.endsWith(".retryable")}
+}
+if (outcome.value != null && typeOf(outcome.value) == "Object") {
+    if (outcome.value.error != null) {
+        var reported = outcome.value.error
+        var said = reported
+        var again = false
+        if (typeOf(reported) == "Object") {
+            said = reported.message
+            again = reported.retryable == true
+        }
+        outcome.failure = {code: "targetError", message: procName + " failed: " + said, retryable: again}
+        outcome.value = null
+    }
+}
+return outcome

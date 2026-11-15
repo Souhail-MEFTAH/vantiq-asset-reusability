@@ -1,0 +1,59 @@
+{
+  "name": "com.vantiq.accel.notify.HubMock",
+  "description": "Hub test mode: mock publish, query and push handlers for the channel sources. They record would-be sends in com.vantiq.accel.notify.MockOutbox instead of contacting any provider. Hub.setTestMode switches channels to these handlers through native source Mock Mode.",
+  "interface": [
+    {
+      "name": "mockPublish",
+      "description": "Mock publish handler for the hub's channel sources. While a channel is in test mode (Hub.setTestMode), every PUBLISH to its source lands here instead of reaching the provider, and the request is recorded in com.vantiq.accel.notify.MockOutbox. A message containing [mock:fail-transient] always fails with a simulated timeout, [mock:fail-once] fails only the first time, and [mock:fail-permanent] fails with a simulated rejection, so retry handling can be tested.",
+      "parameters": [
+        {
+          "name": "pubDesc",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "The publish request the platform passes to a mock publish procedure: message plus the USING fields."
+        }
+      ],
+      "returnType": null
+    },
+    {
+      "name": "mockQuery",
+      "description": "Mock query handler for the hub's REST channel sources (Teams and Slack). While a channel is in test mode (Hub.setTestMode), every SELECT against its source lands here instead of reaching the provider. The request is recorded in com.vantiq.accel.notify.MockOutbox and a provider-shaped success response is returned. The same [mock:...] markers as mockPublish simulate HTTP 503 and HTTP 400 failures.",
+      "parameters": [
+        {
+          "name": "queryDesc",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "The query request the platform passes to a mock query procedure: the WITH-clause options as top-level keys."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "mockPush",
+      "description": "Mock handler for the push channel. While the push source is in test mode the hub calls this instead of Notification.sendPayload, because sendPayload stores the message for its recipients' mobile apps even when the push itself is mocked. The request is recorded in com.vantiq.accel.notify.MockOutbox, and the [mock:...] markers simulate failures as in mockPublish. Returns a summary of the capture.",
+      "parameters": [
+        {
+          "name": "request",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "The push that would have been sent: pushSourceName, users, groups, title, body and payload."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "ars_relationships": []
+}

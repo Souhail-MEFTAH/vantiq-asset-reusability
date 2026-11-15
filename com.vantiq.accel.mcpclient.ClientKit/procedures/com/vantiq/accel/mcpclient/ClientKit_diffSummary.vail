@@ -1,0 +1,148 @@
+// Compares two pins of one tool (the approved one and the live one) and returns the fields that changed
+// and a short summary for audit records, events, logs and denial reasons. Everything in the summary is
+// either the kit's own words, a length or count, a boolean hint value, or a name the server chose that
+// passes a strict identifier check; no description text and no other server value. Either side may be
+// null: a new or a removed tool.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.diffSummary(
+    pinned Object DESCRIPTION "The approved pin, or null for a tool the server added.",
+    live Object DESCRIPTION "The live pin, or null for a tool the server removed."
+): Object
+
+var hints = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]
+var fields = []
+var notes = []
+if (pinned == null && live != null) {
+    var schema = parse(live.inputSchemaJson)
+    var newProps = 0
+    if (schema != null && typeOf(schema) == "Object" && schema.properties != null && typeOf(schema.properties) == "Object") {
+        for (k in schema.properties.keySet()) {
+            newProps = newProps + 1
+        }
+    }
+    var newLength = 0
+    if (live.description != null) {
+        newLength = live.description.length()
+    }
+    var propWord = "input properties"
+    if (newProps == 1) {
+        propWord = "input property"
+    }
+    fields = ["description", "inputSchema", "annotations"]
+    notes.push("new tool (description of " + newLength + " characters, " + newProps + " " + propWord + ")")
+} else if (pinned != null && live == null) {
+    notes.push("tool removed by the server")
+} else if (pinned != null && live != null) {
+    if (pinned.description != live.description) {
+        fields.push("description")
+        var oldLength = 0
+        if (pinned.description != null) {
+            oldLength = pinned.description.length()
+        }
+        var newDescLength = 0
+        if (live.description != null) {
+            newDescLength = live.description.length()
+        }
+        notes.push("description changed (" + oldLength + " to " + newDescLength + " characters)")
+    }
+
+    if (pinned.inputSchemaJson != live.inputSchemaJson) {
+        fields.push("inputSchema")
+        var oldSchema = parse(pinned.inputSchemaJson)
+        var newSchema = parse(live.inputSchemaJson)
+        var oldProps = {}
+        if (oldSchema != null && typeOf(oldSchema) == "Object" && oldSchema.properties != null && typeOf(oldSchema.properties) == "Object") {
+            oldProps = oldSchema.properties
+        }
+        var liveProps = {}
+        if (newSchema != null && typeOf(newSchema) == "Object" && newSchema.properties != null && typeOf(newSchema.properties) == "Object") {
+            liveProps = newSchema.properties
+        }
+        var added = []
+        var removed = []
+        var changed = []
+        for (p in liveProps.keySet()) {
+            if (oldProps[p] == null) {
+                added.push(p)
+            } else {
+                var oldText = ClientKit.canonical(oldProps[p])
+                var newText = ClientKit.canonical(liveProps[p])
+                if (oldText != newText) {
+                    changed.push(p)
+                }
+            }
+        }
+        for (p in oldProps.keySet()) {
+            if (liveProps[p] == null) {
+                removed.push(p)
+            }
+        }
+        var schemaNotes = []
+        if (added.size() > 0) {
+            var addedText = ClientKit.safeNames(added)
+            schemaNotes.push("added " + addedText)
+        }
+        if (removed.size() > 0) {
+            var removedText = ClientKit.safeNames(removed)
+            schemaNotes.push("removed " + removedText)
+        }
+        if (changed.size() > 0) {
+            var changedText = ClientKit.safeNames(changed)
+            schemaNotes.push("changed " + changedText)
+        }
+        if (schemaNotes.size() == 0) {
+            schemaNotes.push("required list or other keywords changed")
+        }
+        notes.push("inputSchema: " + schemaNotes.join("; "))
+    }
+
+    if (pinned.annotationsJson != live.annotationsJson) {
+        fields.push("annotations")
+        var oldA = parse(pinned.annotationsJson)
+        var newA = parse(live.annotationsJson)
+        if (oldA == null || typeOf(oldA) != "Object") {
+            oldA = {}
+        }
+        if (newA == null || typeOf(newA) != "Object") {
+            newA = {}
+        }
+        var annNotes = []
+        var otherKeys = []
+        var seenKeys = []
+        for (k in oldA.keySet()) {
+            seenKeys.push(k)
+        }
+        for (k in newA.keySet()) {
+            if (!seenKeys.includes(k)) {
+                seenKeys.push(k)
+            }
+        }
+        seenKeys.sort()
+        for (k in seenKeys) {
+            var was = oldA[k]
+            var becomes = newA[k]
+            if (ClientKit.canonical(was) != ClientKit.canonical(becomes)) {
+                var isHint = hints.includes(k)
+                var wasBool = was == null || typeOf(was) == "Boolean"
+                var becomesBool = becomes == null || typeOf(becomes) == "Boolean"
+                if (isHint && wasBool && becomesBool) {
+                    annNotes.push(k + " " + stringify(was) + " to " + stringify(becomes))
+                } else {
+                    otherKeys.push(k)
+                }
+            }
+        }
+        if (otherKeys.size() > 0) {
+            var otherText = ClientKit.safeNames(otherKeys)
+            annNotes.push("changed " + otherText)
+        }
+        notes.push("annotations: " + annNotes.join(", "))
+    }
+}
+var summary = notes.join("; ")
+if (summary.length() > 300) {
+    summary = summary.substring(0, 297) + "..."
+}
+var result = {fields: fields, summary: summary}
+return result

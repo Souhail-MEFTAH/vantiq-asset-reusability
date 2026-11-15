@@ -1,0 +1,36 @@
+// Release test: target failures come back as targetError with the right retryable flag (HTTP 503 and
+// 400 from the emulator, the adapter's own flag from the mock) and leave no claim behind. A retryable
+// create failure may still have reached the target, so the approval stays reserved for this key (its
+// records kept with outcome unknown); a permanent one frees it. Either way the same approval opens the
+// ticket once the target recovers.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.targetErrors(): Object
+
+var failures = []
+var target = ReleaseTests.setting("target", "mock")
+var key = ReleaseTests.newKey("errors")
+var wantedKey = key
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var cases = [["[mock:itsm-fail-transient]", true, 503, 2], ["[mock:itsm-fail-permanent]", false, 400, 0]]
+for (item in cases) {
+    var failing = ReleaseTests.request(key, "Release test " + item[0])
+    var outcome = com.vantiq.accel.itsm.Tickets.tryRaise(failing, approvalId)
+    var statusOk = true
+    if (target == "servicenow" || target == "jira") {
+        statusOk = !outcome.ok && outcome.error.httpStatus == item[2]
+    }
+    ReleaseTests.expect(failures, !outcome.ok && outcome.error.name == "targetError" && outcome.error.retryable == item[1] && statusOk,
+        item[0] + " should give targetError with retryable " + item[1] + ": " + stringify(outcome))
+    var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, leftover == null, "A failed raise left a ticket row for " + item[0] + ".")
+    var kept = SELECT approvalId FROM com.vantiq.accel.itsm.ApprovalUse WHERE key == wantedKey AND outcome == "unknown"
+    ReleaseTests.expect(failures, kept.size() == item[3], "After " + item[0] + " the approval should have " + item[3] + " reserved records, not " + kept.size() + ".")
+}
+var healthy = ReleaseTests.request(key, "Release test: target recovered")
+var recovered = com.vantiq.accel.itsm.Tickets.tryRaise(healthy, approvalId)
+ReleaseTests.expect(failures, recovered.ok && recovered.ticket.created == true, "After the failures the same approval should open the ticket: " + stringify(recovered))
+var used = SELECT approvalId, outcome FROM com.vantiq.accel.itsm.ApprovalUse WHERE key == wantedKey
+ReleaseTests.expect(failures, used.size() == 2 && used[0].outcome == null && used[1].outcome == null, "The opened ticket's approval should be used, not reserved: " + stringify(used))
+var result = {passed: failures.size() == 0, failures: failures}
+return result

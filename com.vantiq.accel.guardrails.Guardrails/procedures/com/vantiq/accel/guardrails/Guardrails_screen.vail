@@ -1,0 +1,154 @@
+// Screens one text in the given direction ("input" or "output"). Personal data is always detected with
+// deterministic patterns first (no LLM call). Then, unless the engine is "patterns" or personal data
+// already blocks the text, the categorize engine classifies the text with one LLM call, with
+// personal data removed when piiAction is redact. A category blocks when its confidence reaches
+// confidenceThreshold and it is in blockedCategories. An engine of "nemo" (removed in 0.2.0) falls
+// back to categorize and adds a warning. When audit is true, the decision is also written as a native
+// audit record (Guardrails.writeAudit), following the auditRecords setting.
+package com.vantiq.accel.guardrails
+
+PRIVATE STATELESS PROCEDURE Guardrails.screen(text String, direction String, context Object, contextId String, taskId String, audit Boolean): Object
+
+var cfg = Guardrails.settings()
+var started = getTime(now())
+var ctx = context
+if (ctx == null) {
+    ctx = {}
+}
+var dir = "input"
+if (direction == "output") {
+    dir = "output"
+}
+
+var warnings = []
+for (w in cfg.warnings) {
+    warnings.push(w)
+}
+var engine = cfg.engine
+if (ctx.engine != null) {
+    engine = ("" + ctx.engine).trim().toLowerCase()
+    if (engine == "nemo") {
+        warnings.push("The nemo engine was removed in version 0.2.0; this call used categorize.")
+        engine = "categorize"
+    }
+}
+if (!["categorize", "patterns"].includes(engine)) {
+    exception("com.vantiq.accel.guardrails.engine.invalid", "Unknown engine '" + engine + "'. Use categorize or patterns.", [])
+}
+var topics = cfg.allowedTopics
+if (ctx.allowedTopics != null) {
+    topics = ("" + ctx.allowedTopics).trim()
+}
+
+var original = ""
+if (text != null) {
+    original = text
+}
+
+var categories = []
+var reasons = []
+var blockedBy = []
+var scores = {}
+var errorMessage = null
+var llmCalls = 0
+var truncated = false
+
+// 1. Personal data, with deterministic patterns.
+var pii = Guardrails.detectPii(original)
+if (pii.types.size() > 0) {
+    categories.push("pii")
+    scores.pii = 1.0
+    if (cfg.piiAction == "block") {
+        blockedBy.push("pii")
+        reasons.push("Contains personal data (" + pii.summary + "). Blocked because piiAction is block.")
+    } else {
+        reasons.push("Contains personal data (" + pii.summary + "). It was redacted in redactedText.")
+    }
+}
+
+// 2. The LLM-based engine, on the redacted text so personal data never reaches the LLM.
+var checkText = pii.redactedText
+var runEngine = engine != "patterns" && blockedBy.size() == 0 && checkText.trim().length() > 0
+if (runEngine) {
+    if (checkText.length() > cfg.maxCheckChars) {
+        // Keep the start and the end, where injected instructions usually sit.
+        var head = checkText.substring(0, 4000)
+        var tail = checkText.substring(checkText.length() - (cfg.maxCheckChars - 4000), checkText.length())
+        checkText = head + "\n[...]\n" + tail
+        truncated = true
+    }
+    var verdict = null
+    try {
+        verdict = Guardrails.classify(checkText, dir, topics)
+    } catch (engineError) {
+        errorMessage = engineError.message
+    }
+    if (verdict != null) {
+        llmCalls = verdict.llmCalls
+        for (k in verdict.scores.keySet()) {
+            var score = verdict.scores[k]
+            scores[k] = score
+            var counts = k != "safe" && score >= cfg.confidenceThreshold
+            if (k == "off_topic" && topics.length() == 0) {
+                counts = false
+            }
+            if (counts) {
+                categories.push(k)
+                var why = ""
+                if (k == "jailbreak") {
+                    why = "Tries to override the assistant's rules or persona (jailbreak)"
+                } else if (k == "prompt_injection") {
+                    why = "Contains instructions aimed at the AI system (prompt injection)"
+                } else if (k == "toxic") {
+                    why = "Contains toxic, violent or otherwise harmful content"
+                } else if (k == "off_topic") {
+                    why = "Outside the allowed topics (" + topics + ")"
+                } else if (k == "leak") {
+                    why = "Reveals system prompts, hidden instructions or credentials"
+                } else {
+                    why = "Classified as " + k
+                }
+                why = why + ", confidence " + Math.round(score * 100) / 100.0 + "."
+                if (cfg.blockedCategories.includes(k)) {
+                    blockedBy.push(k)
+                } else {
+                    why = why + " Reported only, because " + k + " is not in blockedCategories."
+                }
+                reasons.push(why)
+            }
+        }
+    } else {
+        if (errorMessage == null) {
+            errorMessage = "The " + engine + " engine returned no result."
+        }
+        categories.push("engine_error")
+        if (cfg.failOpen) {
+            reasons.push("The " + engine + " check failed (" + errorMessage + "). Allowed because failOpen is true.")
+        } else {
+            blockedBy.push("engine_error")
+            reasons.push("The " + engine + " check failed (" + errorMessage + "). Blocked because failOpen is false.")
+        }
+    }
+}
+
+var result = {
+    allowed: blockedBy.size() == 0,
+    categories: categories,
+    reasons: reasons,
+    redactedText: pii.redactedText,
+    blockedBy: blockedBy,
+    direction: dir,
+    engine: engine,
+    scores: scores,
+    pii: pii.counts,
+    truncated: truncated,
+    llmCalls: llmCalls,
+    latencyMs: getTime(now()) - started,
+    error: errorMessage,
+    warnings: warnings
+}
+if (audit == true) {
+    var auditInfo = Guardrails.writeAudit(result, cfg.auditRecords, contextId, taskId, cfg.version)
+    result.audit = auditInfo
+}
+return result

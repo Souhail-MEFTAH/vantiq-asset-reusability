@@ -1,0 +1,43 @@
+// Screens the alert's operator or controller note with PII Redaction and Safety Screen before any model
+// sees it. An allowed note continues with personal data replaced by placeholders; a blocked note, or one
+// that couldn't be screened, is withheld from the triage prompt (fail closed), including one the screen
+// passed with engine_error because it is set to fail open. The screen is told the note is about
+// equipment maintenance. Returns the decision and counts, plus the redacted text only when the note may
+// be used.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.screenNote(
+    note String DESCRIPTION "The alert's statusText, as received.",
+    contextId String DESCRIPTION "Correlation id passed on to the screening audit record.",
+    taskId String DESCRIPTION "The A2A taskId, if any.",
+    maxChars Integer REQUIRED DESCRIPTION "The longest note kept; longer notes are cut before screening.",
+    topics String REQUIRED DESCRIPTION "What the note is about, passed to the screen as allowedTopics."
+): Object
+
+var text = ""
+if (note != null) {
+    text = note.trim()
+}
+var result = {provided: text != "", used: false, text: null, allowed: null, categories: [], blockedBy: [], pii: {}, injection: false, llmCalls: 0, error: null}
+if (text != "") {
+    if (text.length() > maxChars) {
+        text = text.substring(0, maxChars)
+    }
+    try {
+        var check = com.vantiq.accel.guardrails.Guardrails.screenInput(text: text, context: {allowedTopics: topics}, contextId: contextId, taskId: taskId)
+        result.allowed = check.allowed
+        result.categories = check.categories
+        result.blockedBy = check.blockedBy
+        result.pii = check.pii
+        result.llmCalls = check.llmCalls
+        result.injection = check.blockedBy.includes("prompt_injection") || check.blockedBy.includes("jailbreak")
+        if (check.allowed && !check.categories.includes("engine_error")) {
+            result.used = true
+            result.text = check.redactedText
+        }
+    } catch (screenError) {
+        result.error = TriageAgent.errorSummary("screen", screenError)
+        log.warn("TriageAgent: the operator note couldn't be screened, so it was withheld: {}", [screenError.code])
+    }
+}
+return result

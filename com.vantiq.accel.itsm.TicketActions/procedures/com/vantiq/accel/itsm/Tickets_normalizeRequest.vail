@@ -1,0 +1,118 @@
+// Validates a raise request and returns {request, error}: the request with trimmed values, severity
+// defaulted to 3, fields and context defaulted to {}, and its key (given, or derived from source,
+// assetId and condition), or every problem found in one message. Unknown properties are refused rather
+// than ignored, so a misspelt field never silently drops data from a governed write. Extra target
+// fields must be named in the allowedFields setting, and may not replace the fields this asset sets
+// itself, which include the one that carries the key. A given key is upper-cased.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.normalizeRequest(
+    request Any DESCRIPTION "The request passed to raise.",
+    cfg Object REQUIRED DESCRIPTION "The settings."
+): Object
+
+var known = ["key", "source", "assetId", "condition", "title", "description", "severity", "category", "assignmentGroup", "fields", "context"]
+// Fields each built-in adapter sets itself; a request's extra fields can't replace them.
+var reserved = {
+    servicenow: ["correlation_id", "correlation_display", "short_description", "description", "urgency", "impact", "category", "assignment_group"],
+    jira: ["project", "issuetype", "summary", "description", "labels", "priority"]
+}
+var errors = []
+var req = {}
+if (typeOf(request) != "Object") {
+    errors.push("request must be an object with at least a title.")
+} else {
+    var unknown = []
+    for (name in request.keySet()) {
+        if (!known.includes(name)) {
+            unknown.push(name)
+        }
+    }
+    if (unknown.size() > 0) {
+        errors.push("Unknown request properties: " + unknown.join(", ") + ". Allowed: " + known.join(", ") + ".")
+    }
+    var maxLengths = {title: 160, description: 4000, category: 40, assignmentGroup: 100}
+    for (bound in maxLengths) {
+        var value = request[bound.key]
+        if (value != null && typeOf(value) != "String") {
+            errors.push(bound.key + " must be a string.")
+        } else {
+            var cleaned = Tickets.text(value, null)
+            if (cleaned != null && cleaned.length() > bound.value) {
+                errors.push(bound.key + " is " + cleaned.length() + " characters; the limit is " + bound.value + ".")
+            }
+            req[bound.key] = cleaned
+        }
+    }
+    if (request.title == null || (typeOf(request.title) == "String" && request.title.trim() == "")) {
+        errors.push("title is required.")
+    }
+    req.severity = 3
+    if (request.severity != null) {
+        if (typeOf(request.severity) != "Integer" || request.severity < 1 || request.severity > 5) {
+            errors.push("severity must be a whole number from 1 (highest) to 5, not " + request.severity + ".")
+        } else {
+            req.severity = request.severity
+        }
+    }
+    req.fields = {}
+    if (request.fields != null) {
+        if (typeOf(request.fields) != "Object") {
+            errors.push("fields must be an object of target field names and values.")
+        } else {
+            var targetReserved = reserved[cfg.target]
+            if (targetReserved == null) {
+                targetReserved = []
+            }
+            for (field in request.fields) {
+                if (targetReserved.includes(field.key)) {
+                    errors.push("fields." + field.key + " is set by this asset and can't be overridden.")
+                } else if (!cfg.allowedFields.includes(field.key)) {
+                    errors.push("fields." + field.key + " isn't in the allowedFields setting.")
+                } else {
+                    req.fields[field.key] = field.value
+                }
+            }
+        }
+    }
+    req.context = {}
+    if (request.context != null) {
+        if (typeOf(request.context) != "Object") {
+            errors.push("context must be an object, for example {collaborationId, contextId, taskId}.")
+        } else if (stringify(request.context).length() > 2000) {
+            errors.push("context is larger than 2000 characters as JSON; keep ids in it, not data.")
+        } else {
+            req.context = request.context
+        }
+    }
+    var givenKey = request.key
+    if (givenKey != null) {
+        if (typeOf(givenKey) != "String" || !givenKey.matches(regExp("^[A-Za-z0-9._:-]{1,32}$"))) {
+            errors.push("key must be 1 to 32 letters, digits, dots, colons, hyphens or underscores.")
+        } else {
+            // Keys are compared without case, as ServiceNow compares correlation_id.
+            req.key = givenKey.toUpperCase()
+        }
+    } else {
+        var parts = {}
+        for (name in ["source", "assetId", "condition"]) {
+            var part = request[name]
+            if (part != null && typeOf(part) != "String") {
+                errors.push(name + " must be a string.")
+                part = null
+            }
+            parts[name] = part
+        }
+        var derived = Tickets.deriveKey(parts.source, parts.assetId, parts.condition)
+        if (derived.error != null) {
+            errors.push("Give a key, or " + derived.error)
+        } else {
+            req.key = derived.key
+        }
+    }
+}
+var result = {request: req, error: null}
+if (errors.size() > 0) {
+    result.error = errors.join(" ")
+}
+return result

@@ -1,0 +1,66 @@
+// Sets the stop criteria for an equipment class, taken from its manual, so the code can decide those
+// cases without the model: limits (reading names and the value above which to stop), rises (for
+// temperature: {amount, minutes}) and observations ({name, pattern, unless}: what an operator can report,
+// with regular expressions on the lower-cased note). The name is what the approver is told. Returns the
+// row. Throws com.vantiq.accel.ops.invalidRequest for a malformed value or a pattern that doesn't compile.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.addStopCriteria(
+    assetClass String REQUIRED DESCRIPTION "The equipment class, matching MonitoredAsset.assetClass.",
+    limits Object DESCRIPTION "Reading names and stop values, for example {temperature: 95, vibration: 7.1}.",
+    rises Object DESCRIPTION "For example {temperature: {amount: 5, minutes: 10}}.",
+    observations Object ARRAY DESCRIPTION "What an operator can report that means stop: {name, pattern, unless}.",
+    source String DESCRIPTION "Where the criteria come from, for example the manual's section."
+): Object
+
+var errors = []
+var number = "^-?[0-9]+([.][0-9]+)?$"
+if (assetClass.trim() == "" || assetClass.length() > 100) {
+    errors.push("assetClass must hold 1 to 100 characters.")
+}
+var cleanLimits = null
+if (limits != null) {
+    cleanLimits = {}
+    for (entry in limits) {
+        if (!entry.key.matches("^[A-Za-z][A-Za-z0-9_]{0,39}$") || !("" + entry.value).matches(number)) {
+            errors.push("limits holds numbers under identifier keys.")
+        } else {
+            cleanLimits[entry.key] = toReal(entry.value)
+        }
+    }
+}
+var cleanRises = rises
+if (rises != null && rises.temperature != null) {
+    var amount = rises.temperature.amount
+    var minutes = rises.temperature.minutes
+    if (amount == null || minutes == null || !("" + amount).matches(number) || !("" + minutes).matches(number) || toReal(amount) <= 0 || toReal(minutes) <= 0) {
+        errors.push("rises.temperature needs a positive amount and a positive number of minutes.")
+    } else {
+        cleanRises = {temperature: {amount: toReal(amount), minutes: toReal(minutes)}}
+    }
+}
+if (observations != null) {
+    for (seen in observations) {
+        if (seen.name == null || !("" + seen.name).matches("^[A-Za-z0-9][A-Za-z0-9 ,'-]{0,59}$")) {
+            errors.push("Each observation needs a plain name of up to 60 characters.")
+        }
+        for (expression in [seen.pattern, seen.unless]) {
+            if (expression != null) {
+                try {
+                    var compiles = "".matches("(?s).*(" + expression + ").*")
+                } catch (badPattern) {
+                    errors.push("An observation holds a regular expression that doesn't compile.")
+                }
+            }
+        }
+        if (seen.pattern == null) {
+            errors.push("Each observation needs a pattern.")
+        }
+    }
+}
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.ops.invalidRequest", "addStopCriteria failed: " + errors.join(" "), [])
+}
+var row = {assetClass: assetClass.trim(), limits: cleanLimits, rises: cleanRises, observations: observations, source: source, updatedAt: now()}
+UPSERT com.vantiq.accel.ops.StopCriteria(row)
+return row

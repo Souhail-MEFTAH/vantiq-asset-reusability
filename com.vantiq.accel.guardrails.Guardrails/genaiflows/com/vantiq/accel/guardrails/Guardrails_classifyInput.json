@@ -1,0 +1,48 @@
+{
+  "name": "classifyInput",
+  "serviceName": "com.vantiq.accel.guardrails.Guardrails",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "Classifies a user message with one LLM call (Categorize component, com.vantiq.accel.ai.Generative). Input: Object {prompt} built by Guardrails.classify, holding the category definitions, the allowed-topics scope and the fenced message. Output: Object {category, categoryScores} with scores from 0 to 100 for safe, jailbreak, prompt_injection, toxic and off_topic.",
+  "returnType": null,
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Classify"
+      ]
+    },
+    "Classify": {
+      "component": "io.vantiq.ai.components.Categorize",
+      "configuration": {
+        "categorizerLLM": "com.vantiq.accel.ai.Generative",
+        "categories": [
+          {
+            "type": "String",
+            "value": "safe"
+          },
+          {
+            "type": "String",
+            "value": "jailbreak"
+          },
+          {
+            "type": "String",
+            "value": "prompt_injection"
+          },
+          {
+            "type": "String",
+            "value": "toxic"
+          },
+          {
+            "type": "String",
+            "value": "off_topic"
+          }
+        ]
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

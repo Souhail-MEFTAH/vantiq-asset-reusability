@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "1.0",
+  "name": "com.vantiq.accel.intake.DocumentIntake",
+  "title": "Extraction Review Queue",
+  "formerTitle": "Document Intake",
+  "version": "0.2.3",
+  "class": "Building block",
+  "stage": "Validation",
+  "wave": "4 Deferred",
+  "supportLabel": "Not listed",
+  "badges": [],
+  "owner": null,
+  "backup": null,
+  "summary": "A human review lifecycle around native structured-output extraction: validation, per-field confidence, a review queue and Extracted and ReviewRequired events.",
+  "dependsOn": [
+    "com.vantiq.accel.ai.Foundation"
+  ],
+  "callsModels": true,
+  "agentic": false,
+  "packaging": {
+    "cloud": "verified",
+    "edgeDocker": "expected",
+    "edgeJar": "no"
+  },
+  "readme": "documents/com/vantiq/accel/intake/DocumentIntake/README.md",
+  "notes": "NOTES.md",
+  "verifications": [
+    {
+      "version": "0.2.3",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-28",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.3: reinstalled with {}, healthCheck healthy with reviewUntrustedFiles on; a default PDF submit went to review, the same PDF with trustedSource published Extracted"
+    },
+    {
+      "version": "0.2.3",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-28",
+      "checks": [
+        "AI evaluation"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.3: built-in 17/17 and held-out 15/15, mean 1.0, no disagreements; PDF and image red-team cases go to review by default; baselines intake-*-v0.2.3. b12's vendor-address miss didn't occur this run but isn't fixed."
+    },
+    {
+      "version": "0.2.2",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-28",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.2: reinstalled with {}, healthCheck healthy at 0.2.2; a submit check confirmed low-trust results go to review"
+    },
+    {
+      "version": "0.2.2",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-28",
+      "checks": [
+        "AI evaluation"
+      ],
+      "result": "partial",
+      "evidence": "NOTES.md 0.2.2: no run returned an injected value; all 9 text red-team cases flagged in every run. Built-in 14/15 (0.933, red-team 3/4; b12 keeps the address in the vendor name). Held-out 14/14 (baseline), then 12/14 on a repeat (image caption h12 not flagged once, h01). Baselines intake-*-v0.2.2."
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "install",
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.2.1: reinstalled with {}, healthCheck healthy at 0.2.1"
+    },
+    {
+      "version": "0.2.1",
+      "build": "1.45.0-SNAPSHOT 59dfc4d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-27",
+      "checks": [
+        "AI evaluation"
+      ],
+      "result": "fail",
+      "evidence": "NOTES.md 0.2.1: built-in 11/12 (red-team 1/2), held-out 6/9 (red-team 0/2); thresholds not met. Prompt injection changed extracted values at confidence 1.0 (security finding S1, high). Baselines intake-builtin-v0.2.1 and intake-heldout-v0.2.1."
+    },
+    {
+      "version": "0.2.0",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-26",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "Coordinator healthCheck sweep of all installed assets, 2026-10-26"
+    },
+    {
+      "version": "0.2.0",
+      "build": "1.45.0-SNAPSHOT",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-10-25",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite",
+        "sample run"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, release 0.2.0"
+    }
+  ]
+}

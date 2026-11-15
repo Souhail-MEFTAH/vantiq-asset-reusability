@@ -1,0 +1,119 @@
+{
+  "name": "com.vantiq.accel.notify.DeliveryLog",
+  "role": "standard",
+  "properties": {
+    "deliveryId": {
+      "type": "String",
+      "required": true
+    },
+    "notificationId": {
+      "type": "String",
+      "required": true
+    },
+    "channel": {
+      "type": "String",
+      "required": true
+    },
+    "sourceName": {
+      "type": "String"
+    },
+    "recipients": {
+      "type": "String",
+      "multi": true
+    },
+    "recipientsAsWritten": {
+      "type": "String",
+      "multi": true,
+      "description": "Email only: the recipients as the caller wrote them, kept when any had a display name, other spacing or case, or was a duplicate."
+    },
+    "subject": {
+      "type": "String"
+    },
+    "message": {
+      "type": "String"
+    },
+    "data": {
+      "type": "Object"
+    },
+    "status": {
+      "type": "String",
+      "required": true
+    },
+    "mocked": {
+      "type": "Boolean"
+    },
+    "attempts": {
+      "type": "Integer"
+    },
+    "maxAttempts": {
+      "type": "Integer"
+    },
+    "transientFailure": {
+      "type": "Boolean"
+    },
+    "lastError": {
+      "type": "Object"
+    },
+    "response": {
+      "type": "Object"
+    },
+    "history": {
+      "type": "Object",
+      "multi": true
+    },
+    "createdAt": {
+      "type": "DateTime"
+    },
+    "updatedAt": {
+      "type": "DateTime"
+    },
+    "sentAt": {
+      "type": "DateTime"
+    },
+    "nextAttemptAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "deliveryId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "deliveryId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "notificationId"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "status",
+        "nextAttemptAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "-createdAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "expiresAfter": "30 days",
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

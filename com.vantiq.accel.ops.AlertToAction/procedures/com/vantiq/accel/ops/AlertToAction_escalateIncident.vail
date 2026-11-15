@@ -1,0 +1,79 @@
+// Runs when the incident loop's native Escalate task fires: the first approver gave no decision within
+// escalateAfterSeconds. The pending approval is cancelled first. If the approver answered at that very
+// moment, the cancel finds the approval decided, and that decision is delivered into the loop again
+// (applyDecision ignores a second copy), so a lost ApprovalDecided event can't leave the incident
+// waiting. Otherwise the escalation approver is asked (level 2), or, with no escalation approver set, the
+// incident closes as expired. A cancel that fails twice doesn't stop the escalation, because asking the
+// next person matters more: a late decision on the old approval is ignored, since applyDecision accepts
+// only the current approval. A level 2 request whose incident changed meanwhile is cancelled again.
+// Returns {incidentId, outcome, closeAs}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.escalateIncident(
+    incidentId String REQUIRED DESCRIPTION "The incident whose approval is overdue."
+): Object
+
+var cfg = AlertToAction.settings()
+var result = {incidentId: incidentId, outcome: "ignored", closeAs: null}
+// The parameter has the field's name, so the query compares against a copy.
+var wanted = incidentId
+var incident = SELECT ONE FROM com.vantiq.accel.ops.Incident WHERE incidentId == wanted
+if (incident != null && incident.status == "awaitingApproval") {
+    var cancelled = null
+    for (attempt in [1, 2]) {
+        if (cancelled == null) {
+            try {
+                cancelled = com.vantiq.accel.notify.Hub.cancelApproval(incident.approvalId, "Escalated after " + cfg.escalateAfterSeconds + " seconds without a decision.")
+            } catch (cancelError) {
+                log.warn("AlertToAction: attempt {} to cancel approval {} of {} for escalation failed: {}", [attempt, incident.approvalId, incidentId, cancelError.code])
+            }
+        }
+    }
+    if (cancelled == null) {
+        cancelled = {status: "cancelFailed"}
+    }
+    if (!["cancelled", "cancelFailed"].includes(cancelled.status)) {
+        var decision = {incidentId: incidentId, collaborationId: incident.collaborationId, assetId: incident.assetId, approvalId: cancelled.approvalId, status: cancelled.status, decision: cancelled.decision, decidedBy: cancelled.decidedBy, comment: cancelled.comment, decidedAt: cancelled.decidedAt}
+        PUBLISH decision TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/ApprovalOutcome"
+        result.outcome = "decided"
+    } else {
+        var approval = incident.approval
+        approval.status = cancelled.status
+        if (cfg.escalationApprover == "") {
+            var expired = AlertToAction.update(incident, {status: "expired", approval: approval, closedAt: now(), closeReason: "No decision within " + cfg.escalateAfterSeconds + " seconds, and no escalation approver is set."}, "escalated", {approvalId: incident.approvalId, level: 1})
+            if (expired.applied) {
+                AlertToAction.writeAudit("escalated", "noEscalationApprover", incidentId, {approvalId: incident.approvalId, cancelStatus: cancelled.status}, cfg)
+                result.outcome = "expired"
+                result.closeAs = "completed"
+            }
+        } else {
+            var next = null
+            var escalationError = null
+            try {
+                next = AlertToAction.requestDecision(incident, 2, cfg)
+                if (next.status != "pending") {
+                    exception("com.vantiq.accel.ops.approvalUndeliverable", "The escalation request couldn't be delivered (" + next.status + "): " + next.comment, [])
+                }
+            } catch (requestError) {
+                escalationError = {stage: "escalation", code: requestError.code, message: requestError.message}
+            }
+            if (escalationError == null) {
+                var escalated = AlertToAction.update(incident, {status: "escalated", approvalId: next.approvalId, approval: {level: 2, channel: next.channel, code: next.code, status: next.status, requestedAt: next.requestedAt, expiresAt: next.expiresAt}}, "escalated", {approvalId: next.approvalId, level: 2})
+                if (escalated.applied) {
+                    AlertToAction.writeAudit("escalated", "level 2", incidentId, {cancelledApprovalId: incident.approvalId, cancelStatus: cancelled.status, approvalId: next.approvalId}, cfg)
+                    result.outcome = "escalated"
+                } else {
+                    com.vantiq.accel.notify.Hub.cancelApproval(next.approvalId, "The incident changed before the escalation was recorded.")
+                }
+            } else {
+                var failed = AlertToAction.update(incident, {status: "failed", approval: approval, error: escalationError, closedAt: now(), closeReason: "Failed at escalation: " + escalationError.code}, "failed", {stage: "escalation", code: escalationError.code})
+                if (failed.applied) {
+                    AlertToAction.writeAudit("failed", "escalation", incidentId, {stage: "escalation", code: escalationError.code}, cfg)
+                    result.outcome = "failed"
+                    result.closeAs = "failed"
+                }
+            }
+        }
+    }
+}
+return result

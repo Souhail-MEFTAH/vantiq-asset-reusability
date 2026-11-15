@@ -1,0 +1,18 @@
+// Release test: a raise with no approval, or a blank one, is refused with approvalRequired and opens
+// nothing.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.approvalMissing(): Object
+
+var failures = []
+var key = ReleaseTests.newKey("missing")
+var req = ReleaseTests.request(key, "Release test: no approval")
+for (given in [null, "  "]) {
+    var outcome = com.vantiq.accel.itsm.Tickets.tryRaise(req, given)
+    ReleaseTests.expect(failures, !outcome.ok && outcome.error.name == "approvalRequired" && outcome.error.code == "com.vantiq.accel.itsm.approvalRequired" && outcome.error.retryable == false,
+        "approvalId " + given + " should give approvalRequired: " + stringify(outcome))
+}
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A refused raise left a ticket.")
+var result = {passed: failures.size() == 0, failures: failures}
+return result

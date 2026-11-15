@@ -1,0 +1,18 @@
+// Maps free text such as "High please" or "it's low" to one of high, medium or low.
+// Returns null when the text names none of them.
+package com.vantiq.accel.agents
+
+PRIVATE STATELESS PROCEDURE TemplateAgent.normalizePriority(text String): String
+
+var level = null
+if (text != null) {
+    var lower = text.toLowerCase()
+    if (lower.indexOf("high") >= 0 || lower.indexOf("urgent") >= 0) {
+        level = "high"
+    } else if (lower.indexOf("low") >= 0) {
+        level = "low"
+    } else if (lower.indexOf("medium") >= 0 || lower.indexOf("normal") >= 0) {
+        level = "medium"
+    }
+}
+return level

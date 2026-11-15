@@ -1,0 +1,155 @@
+// Lists the tools of one registered server through its generated <alias>_listTools flow (no LLM
+// call) and stores the catalog (names, short descriptions and safety annotations) on its registry
+// row, together with the result of the check. It is also the tool-pinning check: every listing is
+// compared with the server's pins (toolCheck), the drift found is stored on the row, and new drift is
+// announced with an audit record, the ToolDrift service event and a warning in the log. A server that
+// was never pinned is pinned from this listing. Returns the full tool rows, including inputSchema.
+package com.vantiq.accel.mcpclient
+
+PRIVATE STATELESS PROCEDURE ClientKit.fetchTools(
+    row Object REQUIRED,
+    source String DESCRIPTION "What asked for the listing: registerServer, regenerate, healthCheck, scheduled, ask, review or approve.",
+    ids Object DESCRIPTION "{contextId, taskId, idSource} when the listing runs inside a tagged ask run."
+): Object
+
+var cfg = ClientKit.settings()
+var prefix = row.alias.replace("-", "_")
+var procName = cfg.hostService + "." + prefix + "_listTools"
+var started = now()
+var listing = null
+var failure = null
+try {
+    listing = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: procName, object: {input: {}}})
+} catch (listError) {
+    failure = ClientKit.cleanError(listError.message)
+    if (failure.includes("has not been defined") || failure.includes("procedure.undefined")) {
+        failure = "The generated flow " + procName + " is missing. Run ClientKit.regenerate(\"" + row.alias + "\")."
+    } else if (failure.includes("401") || failure.includes("403")) {
+        if (row.tokenSecret != null) {
+            failure = failure + " The server rejected the credentials. Check that the Secret " + row.tokenSecret + " holds a valid, unexpired access token (only the token string) for the namespace that hosts the server. The token is sent from the generated flows' saved configuration, because a runtime config override can't carry @secrets (FINDINGS B17); if the registration was changed outside registerServer, run ClientKit.regenerate(\"" + row.alias + "\")."
+        } else {
+            failure = failure + " The server needs credentials: register it with tokenSecret or an @secrets(...) header."
+        }
+    }
+}
+var elapsed = now().toEpochMilli() - started.toEpochMilli()
+
+var tools = []
+var catalog = []
+if (listing != null) {
+    for (t in listing) {
+        var desc = t.description
+        if (desc != null) {
+            if (desc.length() > 500) {
+                desc = desc.substring(0, 500) + "..."
+            }
+        }
+        var entry = {name: t.name, description: desc}
+        if (t.title != null) {
+            entry.title = t.title
+        }
+        if (t.annotations != null) {
+            if (t.annotations.readOnlyHint != null) {
+                entry.readOnlyHint = t.annotations.readOnlyHint
+            }
+            if (t.annotations.destructiveHint != null) {
+                entry.destructiveHint = t.annotations.destructiveHint
+            }
+        }
+        catalog.push(entry)
+        tools.push(t)
+    }
+}
+
+var check = {ok: failure == null, at: now(), ms: elapsed, toolCount: catalog.size(), source: source}
+if (failure != null) {
+    check.error = failure
+}
+var pinCheck = {pinnedNow: false, pins: row.toolPins, drift: row.toolDrift, newDrift: []}
+if (failure == null) {
+    try {
+        pinCheck = ClientKit.toolCheck(row, tools)
+    } catch (compareError) {
+        // A listing the kit can't compare (malformed or hostile) blocks the server instead of passing
+        // unchecked; the next comparable listing replaces this entry.
+        log.warn("MCP tool policy: the tool listing of {} couldn't be compared with its pins: {}", [row.alias, compareError.message])
+        var stuck = {tool: "*", change: "changed", fields: [], summary: "the tool listing could not be compared with the pins", pinHash: null, liveHash: "uncomparable", detectedAt: now()}
+        var isNew = true
+        if (row.toolDrift != null) {
+            for (prior in row.toolDrift) {
+                if (prior.tool == "*") {
+                    stuck.detectedAt = prior.detectedAt
+                    isNew = false
+                }
+            }
+        }
+        var newEntries = []
+        if (isNew) {
+            newEntries.push(stuck)
+        }
+        pinCheck = {pinnedNow: false, pins: row.toolPins, drift: [stuck], newDrift: newEntries}
+    }
+}
+if (pinCheck.drift == null) {
+    pinCheck.drift = []
+}
+
+// The catalog and the check are always stored. Pins and drift are stored only if the pins haven't
+// changed since this check read the row, so a stale check can't undo an approval or a newer pin.
+var stored = true
+var applied = false
+var who = Context.username()
+var serverAlias = row.alias
+var readPinnedAt = row.pinnedAt
+var pinTime = now()
+try {
+    if (failure != null) {
+        UPDATE com.vantiq.accel.mcpclient.McpServerConnection(lastCheck: check) WHERE alias == serverAlias
+    } else {
+        UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolCatalog: catalog, catalogRefreshedAt: now(), lastCheck: check) WHERE alias == serverAlias
+        if (pinCheck.pinnedNow) {
+            UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolPins: pinCheck.pins, pinnedAt: pinTime, pinnedBy: who, pinSource: source, toolDrift: []) WHERE alias == serverAlias AND pinnedAt == null
+        } else if (readPinnedAt != null) {
+            UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolDrift: pinCheck.drift) WHERE alias == serverAlias AND pinnedAt == readPinnedAt
+        } else {
+            UPDATE com.vantiq.accel.mcpclient.McpServerConnection(toolDrift: pinCheck.drift) WHERE alias == serverAlias AND pinnedAt == null
+        }
+    }
+} catch (writeError) {
+    stored = false
+    log.warn("MCP tool policy: could not store the tool catalog of {}: {}", [serverAlias, writeError.message])
+}
+var stateNow = SELECT ONE toolDrift, pinnedAt, pinnedBy FROM com.vantiq.accel.mcpclient.McpServerConnection WHERE alias == serverAlias
+var currentDrift = pinCheck.drift
+if (stateNow != null) {
+    currentDrift = stateNow.toolDrift
+    if (currentDrift == null) {
+        currentDrift = []
+    }
+    if (stored && failure == null) {
+        if (pinCheck.pinnedNow) {
+            applied = stateNow.pinnedBy == who && ("" + stateNow.pinnedAt) == ("" + pinTime)
+        } else {
+            applied = ("" + stateNow.pinnedAt) == ("" + readPinnedAt)
+        }
+    }
+}
+
+// Announce only what was stored, so the audit trail and the registry agree.
+if (applied && pinCheck.pinnedNow) {
+    var pinnedNames = []
+    for (pp in pinCheck.pins) {
+        if (pinnedNames.size() < 20) {
+            pinnedNames.push(pp.name)
+        }
+    }
+    var pinDetail = {server: serverAlias, source: source, tools: pinnedNames, pinned: pinCheck.pins.size()}
+    var pinMessage = "MCP server " + serverAlias + ": pinned " + pinCheck.pins.size() + " tool definition(s) on first check (" + source + ")"
+    var pinWritten = ClientKit.writeKitAudit("mcpclient.pin", "pin", "pin", pinMessage, pinDetail, ids, true, cfg)
+}
+if (applied && pinCheck.newDrift.size() > 0) {
+    var announced = ClientKit.announceDrift(row, pinCheck.newDrift, source, ids, cfg)
+}
+
+var result = {alias: serverAlias, ok: failure == null, error: failure, tools: tools, catalog: catalog, check: check, stored: stored, pinnedNow: pinCheck.pinnedNow && applied, drift: currentDrift, newDrift: pinCheck.newDrift}
+return result

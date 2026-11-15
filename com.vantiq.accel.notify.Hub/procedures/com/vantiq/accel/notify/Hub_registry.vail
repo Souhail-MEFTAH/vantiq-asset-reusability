@@ -1,0 +1,65 @@
+// The channels the hub delivers on: the source behind each one, how recipients are written, whether one
+// message goes to all recipients or one per recipient, the configuration property that activates it, and
+// whether it can carry approval replies. The push channel uses the source named by pushSourceName.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.registry(): Object Array
+
+var current = Hub.settings()
+var channels = [
+    {
+        channel: "email",
+        source: "com.vantiq.accel.notify.EmailChannel",
+        sourceType: "EMAIL",
+        provider: "SMTP server (and IMAP for approval replies)",
+        recipientFormat: "email addresses, for example ops@example.com or Ops Team <ops@example.com>; the display name is dropped",
+        delivery: "oneMessage",
+        activationProperty: "emailActive"
+    },
+    {
+        channel: "teams",
+        source: "com.vantiq.accel.notify.TeamsChannel",
+        sourceType: "REMOTE",
+        provider: "Microsoft Teams Workflows webhook",
+        recipientFormat: "none: the webhook posts to the Teams channel or chat it was created for, and any recipients are only recorded",
+        delivery: "oneMessage",
+        activationProperty: "teamsActive"
+    },
+    {
+        channel: "slack",
+        source: "com.vantiq.accel.notify.SlackChannel",
+        sourceType: "REMOTE",
+        provider: "Slack Web API (chat.postMessage)",
+        recipientFormat: "Slack channel IDs such as C0123456789, channel names such as #alerts, or user IDs for direct messages",
+        delivery: "perRecipient",
+        activationProperty: "slackActive"
+    },
+    {
+        channel: "sms",
+        source: "com.vantiq.accel.notify.SmsChannel",
+        sourceType: "SMS",
+        provider: "Twilio",
+        recipientFormat: "phone numbers in E.164 format, for example +14155550123",
+        delivery: "perRecipient",
+        activationProperty: "smsActive"
+    },
+    {
+        channel: "chatbot",
+        source: "com.vantiq.accel.notify.ChatBotChannel",
+        sourceType: "CHATBOT",
+        provider: "Azure Bot Service (Teams, Slack and the bot's other channels), used for approval requests and replies",
+        recipientFormat: "service:channel pairs, for example msteams:Approvals or slack:#ops-approvals",
+        delivery: "perRecipient",
+        activationProperty: "chatbotActive"
+    },
+    {
+        channel: "push",
+        source: current.pushSourceName,
+        sourceType: "PUSH_NOTIF",
+        provider: "Vantiq mobile app push (Notification.sendPayload)",
+        recipientFormat: "Vantiq user names, or group:<name> for a Vantiq group",
+        delivery: "oneMessage",
+        activationProperty: "pushActive"
+    }
+]
+return channels

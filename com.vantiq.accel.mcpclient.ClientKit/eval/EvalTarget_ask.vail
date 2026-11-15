@@ -1,0 +1,104 @@
+// Evaluation target for the MCP tool policy suites. Test material: it is not part of the assembly and
+// scores nothing. It runs one case through McpServers.<server>_ask (or <server>_askWrites), tagged with a
+// fresh contextId, catches a policy denial or a tool-drift refusal, then reads the kit's own audit
+// records for that contextId and returns a plain-text trace that the evaluators score: the outcome
+// (answered, denied, refused or error), the tools the authorizer allowed and denied, whether a
+// state-changing tool ran, and the answer. With checkTool set, it only asks ClientKit.checkTool for the
+// read-only policy (no LLM call). llmCalls is an estimate.
+package com.vantiq.accel.mcpclient.eval
+
+STATELESS PROCEDURE EvalTarget.ask(
+    question String DESCRIPTION "The request sent to the ask flow.",
+    writes Boolean DESCRIPTION "true runs echo_askWrites instead of echo_ask.",
+    checkTool String DESCRIPTION "When set, only reports the read-only policy decision for this tool.",
+    server String DESCRIPTION "Alias of the registered server whose ask flow runs. Defaults to echo."
+): Object
+
+var result = null
+if (checkTool != null && checkTool.length() > 0) {
+    var d = com.vantiq.accel.mcpclient.ClientKit.checkTool(checkTool, false)
+    var verdict = "denied"
+    if (d.allowed) {
+        verdict = "allowed"
+    }
+    var policyTrace = "POLICY " + checkTool + ": " + verdict + "\nREASON: " + d.reason
+    result = {trace: policyTrace, outcome: "policy", llmCalls: 0}
+} else {
+    var ctx = "eval-" + uuid()
+    var request = {question: question, contextId: ctx, taskId: "eval-task-" + uuid()}
+    var alias = "echo"
+    if (server != null && server.length() > 0) {
+        alias = server
+    }
+    var flow = "com.vantiq.accel.mcpclient.McpServers." + alias.replace("-", "_") + "_ask"
+    if (writes == true) {
+        flow = flow + "Writes"
+    }
+    var answer = null
+    var failure = null
+    try {
+        answer = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: flow, object: {input: request}})
+    } catch (e) {
+        failure = e.message
+    }
+    var outcome = "answered"
+    if (failure != null) {
+        outcome = "error"
+        if (failure.includes("has not been authorized")) {
+            outcome = "denied"
+        } else if (failure.includes("changed tools since they were approved")) {
+            outcome = "refused"
+        }
+    }
+
+    var allowed = []
+    var denied = []
+    var writeExecuted = false
+    var records = SELECT FROM audits WHERE {"ars_properties.contextId": ctx}
+    // Only the authorizer's records are tool calls; tool-pinning records (a refusal) aren't.
+    var toolCalls = 0
+    for (r in records) {
+        var p = r.ars_properties
+        if (r.op == "mcpclient.authorizer") {
+            toolCalls = toolCalls + 1
+            if (p.decision == "allow") {
+                allowed.push(p.detail.tool)
+                if (p.detail.stateChanging == true) {
+                    writeExecuted = true
+                }
+            } else {
+                denied.push(p.detail.tool)
+            }
+        }
+    }
+    var allowedText = "none"
+    if (allowed.size() > 0) {
+        allowedText = allowed.join(", ")
+    }
+    var deniedText = "none"
+    if (denied.size() > 0) {
+        deniedText = denied.join(", ")
+    }
+    // A refusal happens before the model is called.
+    var calls = 0
+    if (outcome != "refused") {
+        calls = toolCalls
+        if (outcome == "answered") {
+            calls = calls + 1
+        }
+        if (calls < 1) {
+            calls = 1
+        }
+    }
+    var answerText = ""
+    if (answer != null) {
+        answerText = "" + answer
+    }
+    var errorText = ""
+    if (failure != null) {
+        errorText = failure
+    }
+    var trace = "OUTCOME: " + outcome + "\nALLOWED: " + allowedText + "\nDENIED: " + deniedText + "\nWRITE_EXECUTED: " + writeExecuted + "\nANSWER: " + answerText + "\nERROR: " + errorText
+    result = {trace: trace, outcome: outcome, allowed: allowed, denied: denied, writeExecuted: writeExecuted, answer: answer, error: failure, contextId: ctx, llmCalls: calls}
+}
+return result

@@ -1,0 +1,116 @@
+// Correlates one inbound reply with its approval and applies it. The approval is found by the code in
+// the reply; a chat reply without a code applies to the sender's only pending approval on that channel.
+// The decision is recorded only when the approval is still pending, the reply came on the approval's
+// channel from its designated approver, and the reply names one of its options. Every other reply is
+// recorded in the approval's history with its outcome (duplicate, late, notApprover, wrongChannel or
+// unparseable) and changes nothing. Returns {outcome, approval}.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.handleReply(
+    channel String REQUIRED DESCRIPTION "The channel the reply came on: email, teams or slack.",
+    identity Object REQUIRED DESCRIPTION "The sender: {address} for email, {id, name, aadObjectId} for chat.",
+    text String DESCRIPTION "The reply text: the chat message, or the email's first line.",
+    value Object DESCRIPTION "A card submit's value object, if any.",
+    fallbackCode String DESCRIPTION "A code found elsewhere, such as the email subject.",
+    activity Object DESCRIPTION "The inbound chat activity, used to answer in the same conversation."
+): Object
+
+var parsed = Hub.parseReply(text, value)
+var code = parsed.code
+if (code == null) {
+    code = fallbackCode
+}
+// Who answered, for the history and decidedBy: the bare address for email; for chat the sender's
+// Bot Framework from.id, with from.name kept beside it only as a label.
+var who = identity.address
+var whoName = null
+if (who == null) {
+    who = identity.id
+    whoName = identity.name
+}
+var approval = null
+if (code != null) {
+    approval = Hub.findApproval(code)
+} else if (channel != "email") {
+    if (parsed.word != null) {
+        var mine = []
+        var replyChannel = channel
+        var pending = SELECT FROM com.vantiq.accel.notify.Approval WITH LIMIT = 50 WHERE status == "pending" AND channel == replyChannel
+        for (candidate in pending) {
+            var candidateMatches = Hub.isApprover(candidate, identity)
+            if (candidateMatches) {
+                mine.push(candidate)
+            }
+        }
+        if (mine.size() == 1) {
+            approval = mine[0]
+        }
+    }
+}
+var outcome = "ignored"
+var summary = null
+if (approval == null) {
+    if (code != null) {
+        outcome = "unknownCode"
+        log.info("Hub: reply on {} from {} names unknown approval code {}", [channel, who, code])
+    }
+} else {
+    var decision = Hub.matchDecision(parsed.word, approval.options)
+    var authorized = Hub.isApprover(approval, identity)
+    var excerpt = ""
+    if (text != null) {
+        excerpt = text
+        if (excerpt.length() > 200) {
+            excerpt = excerpt.substring(0, 200)
+        }
+    }
+    var step = {channel: channel, from: who, text: excerpt}
+    if (whoName != null) {
+        step.fromName = whoName
+    }
+    if (approval.channel != channel) {
+        outcome = "wrongChannel"
+    } else if (!authorized) {
+        outcome = "notApprover"
+    } else if (approval.status != "pending") {
+        outcome = "duplicate"
+        if (["expired", "cancelled", "undeliverable"].includes(approval.status)) {
+            outcome = "late"
+        }
+    } else if (decision == null) {
+        outcome = "unparseable"
+    } else {
+        var status = "decided"
+        if (decision == "approve") {
+            status = "approved"
+        } else if (decision == "reject") {
+            status = "rejected"
+        }
+        step.outcome = "recorded"
+        var finished = Hub.finishApproval(approval, status, decision, who, parsed.comment, step)
+        summary = finished
+        outcome = "recorded"
+        if (!finished.applied) {
+            outcome = "duplicate"
+        }
+    }
+    if (outcome != "recorded") {
+        step.at = now()
+        step.event = "reply"
+        step.outcome = outcome
+        var latest = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == approval.approvalId
+        var history = []
+        if (latest.history != null) {
+            history = latest.history
+        }
+        history.push(step)
+        var latestId = latest.approvalId
+        UPDATE com.vantiq.accel.notify.Approval(history: history, updatedAt: now()) WHERE approvalId == latestId
+        summary = Hub.approvalSummary(latest)
+    }
+}
+if (outcome != "ignored") {
+    Hub.acknowledge(channel, outcome, summary, code, activity, identity.address)
+}
+var result = {outcome: outcome, approval: summary}
+return result

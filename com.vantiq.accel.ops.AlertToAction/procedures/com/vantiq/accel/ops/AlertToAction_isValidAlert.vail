@@ -1,0 +1,25 @@
+// The incident loop's check on alerts that other systems publish to the Alert event: every field must
+// meet TriageAgent.checkFields. Unless acceptUnknownAssets is set, the asset must be in MonitoredAsset,
+// which bounds how many incidents, model calls and approval requests outside systems can cause. A rejected
+// alert opens nothing and leaves a warning naming the failed checks, never the alert's text.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.isValidAlert(
+    alert Object REQUIRED DESCRIPTION "The Alert event."
+): Boolean
+
+var checked = com.vantiq.accel.ops.TriageAgent.checkFields(alert)
+var problems = checked.rejected
+if (problems.size() == 0) {
+    var cfg = AlertToAction.settings()
+    if (!cfg.acceptUnknownAssets) {
+        var known = SELECT ONE assetId FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == alert.assetId
+        if (known == null) {
+            problems.push("assetId not in MonitoredAsset")
+        }
+    }
+}
+if (problems.size() > 0) {
+    log.warn("AlertToAction: ignored an Alert event that failed these checks: {}", [problems.join(", ")])
+}
+return problems.size() == 0

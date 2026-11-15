@@ -1,0 +1,21 @@
+// Cancels a pending approval, for example when the request it guards was withdrawn. ApprovalDecided is
+// published with status cancelled and waiting callers are answered. Later replies are recorded as late.
+// An approval that is no longer pending is returned unchanged.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.cancelApproval(
+    approvalId String REQUIRED DESCRIPTION "The approvalId or code.",
+    reason String DESCRIPTION "Why it was cancelled; stored as the comment."
+): Object
+
+var approval = Hub.findApproval(approvalId)
+var result = null
+if (approval == null) {
+    exception("com.vantiq.accel.notify.approvalNotFound", "No approval with id or code " + approvalId + ". Approvals are kept for 90 days.", [approvalId])
+} else if (approval.status != "pending") {
+    result = Hub.approvalSummary(approval)
+    result.note = "The approval is " + approval.status + ", so it wasn't cancelled."
+} else {
+    result = Hub.finishApproval(approval, "cancelled", null, Context.username(), reason, {by: Context.username()})
+}
+return result

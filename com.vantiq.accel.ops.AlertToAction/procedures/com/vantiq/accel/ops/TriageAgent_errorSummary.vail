@@ -1,0 +1,19 @@
+// The error a triage step records: its stage, the code and a message cut to 300 characters. Provider
+// errors can echo part of an API key ("Incorrect API key provided: sk-...abcd"), so that part is masked
+// before the message is stored or published.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.errorSummary(
+    stage String REQUIRED DESCRIPTION "Where it failed: screen, search, model or validation.",
+    failure Object REQUIRED DESCRIPTION "The caught exception, or {code, message}."
+): Object
+
+var message = ""
+if (failure.message != null) {
+    message = ("" + failure.message).replace(regExp("(?i)(api key provided: )\\S+"), "$1[hidden]")
+}
+if (message.length() > 300) {
+    message = message.substring(0, 300)
+}
+var summary = {stage: stage, code: failure.code, message: message}
+return summary

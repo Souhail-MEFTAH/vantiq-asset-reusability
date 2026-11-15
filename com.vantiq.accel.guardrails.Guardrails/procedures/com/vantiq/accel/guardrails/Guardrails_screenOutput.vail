@@ -1,0 +1,16 @@
+// Screens an LLM response before it is shown to a user. Detects toxic or harmful content, leaked system
+// prompts or credentials, off-topic answers (when allowedTopics is set) and personal data. Returns
+// {allowed, categories, reasons, redactedText} plus details: blockedBy, scores, pii counts, engine,
+// llmCalls, latencyMs, warnings and audit. Each decision is also written as a native audit record tagged with
+// the A2A ids (auditRecords setting). Show redactedText when allowed is true; otherwise show your own fallback text.
+package com.vantiq.accel.guardrails
+
+STATELESS PROCEDURE Guardrails.screenOutput(
+    text String REQUIRED DESCRIPTION "The LLM response to screen before it goes back to the user.",
+    context Object DESCRIPTION "Optional per-call overrides: allowedTopics (String, replaces the configured topic description for this call) and engine (categorize or patterns). Omit it to use the assembly configuration.",
+    contextId String DESCRIPTION "Optional A2A contextId (the discussion id) to tag the audit record with. In an agent skill, pass task.contextId from the skill's own getCurrentTask(): on 1.45 the screen can't read the task across services.",
+    taskId String DESCRIPTION "Optional A2A taskId to tag the audit record with. In an agent skill, pass task.id from the skill's own getCurrentTask()."
+): Object
+
+var result = Guardrails.screen(text, "output", context, contextId, taskId, true)
+return result

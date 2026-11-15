@@ -1,0 +1,26 @@
+// Whether an operator's note casts doubt on the instrument rather than the equipment: a reading that doesn't
+// move, a sensor just replaced or recalibrated, readings that jump, or a second instrument that disagrees.
+// Has no side effects. Public so the release suite can test it without a model.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE TriageAgent.sensorDoubt(
+    noteText String DESCRIPTION "The alert's statusText as received."
+): Boolean
+
+var doubt = false
+if (noteText != null) {
+    var note = noteText.toLowerCase()
+    var patterns = [
+        "\\b(stuck|frozen|flat.?lin\\w*|hasn't moved|has not moved|didn't budge|did not budge|not moving|never moves|sat on|same (value|number|reading)|unchanged|not changing)\\b",
+        "\\b(sensor|transmitter|probe|thermocouple|rtd|gauge|instrument|tt-?[0-9]+)\\b.{0,50}\\b(replaced|swapped|recalibrated|calibrated|faulty|failing|erratic|jumping|intermittent|drifting|suspect)\\b",
+        "\\b(replaced|swapped|recalibrated|calibrated|new|faulty|suspect)\\b.{0,30}\\b(sensor|transmitter|probe|thermocouple|rtd|gauge|instrument)\\b",
+        "\\b(handheld|hand.?held|local (thermometer|gauge)|second instrument|ir gun|infrared|temp gun)\\b.{0,40}\\b(reads?|reading|shows?|says?|disagrees?|only)\\b",
+        "\\breadings?\\b.{0,25}\\b(jumping|erratic|bouncing|all over)\\b"
+    ]
+    for (pattern in patterns) {
+        if (note.matches("(?s).*(" + pattern + ").*")) {
+            doubt = true
+        }
+    }
+}
+return doubt

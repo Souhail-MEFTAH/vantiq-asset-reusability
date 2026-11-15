@@ -1,0 +1,43 @@
+// Publishes the outbound event for an intake record's status. extracted and approved records publish
+// Extracted, the event downstream assets subscribe to for trusted data. needsReview records publish
+// ReviewRequired, for example to notify a reviewer. Rejected records publish nothing. Returns the name of
+// the event published, or null.
+package com.vantiq.accel.intake
+
+PRIVATE STATELESS PROCEDURE DocumentIntake.publishEvent(record Object): String
+
+var published = null
+if (record.status == "extracted" || record.status == "approved") {
+    var extracted = {
+        recordId: record.recordId,
+        schemaName: record.schemaName,
+        status: record.status,
+        reviewed: record.status == "approved",
+        data: record.data,
+        confidence: record.confidence,
+        missingFields: record.missingFields,
+        trustedSource: record.trustedSource == true,
+        documentRef: record.documentRef,
+        metadata: record.metadata,
+        occurredAt: now()
+    }
+    PUBLISH extracted TO SERVICE EVENT "com.vantiq.accel.intake.DocumentIntake/Extracted"
+    published = "Extracted"
+} else if (record.status == "needsReview") {
+    var review = {
+        recordId: record.recordId,
+        schemaName: record.schemaName,
+        confidence: record.confidence,
+        missingFields: record.missingFields,
+        validationErrors: record.validationErrors,
+        reviewReasons: record.reviewReasons,
+        injectionSuspected: record.injectionSuspected == true,
+        trustedSource: record.trustedSource == true,
+        documentRef: record.documentRef,
+        metadata: record.metadata,
+        occurredAt: now()
+    }
+    PUBLISH review TO SERVICE EVENT "com.vantiq.accel.intake.DocumentIntake/ReviewRequired"
+    published = "ReviewRequired"
+}
+return published

@@ -1,0 +1,151 @@
+{
+  "name": "com.vantiq.accel.guardrails.Guardrails",
+  "description": "PII Redaction and Safety Screen interface (formerly Guardrails): redacts personal data with checksum-validated patterns before any LLM call and screens text with a policy set at install. Screens user input for jailbreaks, prompt injection, toxic content, off-topic requests and personal data, screens LLM output for toxic content, leaked prompts or credentials and personal data, wraps an LLM call with both checks, measures precision on a test suite, and reports health. Screening decisions are written as native audit records tagged with the A2A ids. Engines: categorize (one LLM call through Vantiq's Categorize GenAI component) and patterns (deterministic personal-data patterns only, no LLM call).",
+  "interface": [
+    {
+      "name": "screenInput",
+      "description": "Screens a user message before it reaches an LLM. Detects jailbreak attempts, prompt injection, toxic content, off-topic requests (when allowedTopics is set) and personal data (emails, phone numbers, payment cards, national IDs, IBANs). Returns {allowed, categories, reasons, redactedText} plus details: blockedBy, scores, pii counts, engine, llmCalls, latencyMs, warnings and audit. Each decision is also written as a native audit record tagged with the A2A contextId and taskId (auditRecords setting). Send redactedText, not the original text, to your LLM: personal data is replaced by placeholders such as [EMAIL].",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The user message to screen, for example a chat message, a question for a RAG assistant or an incoming email body."
+        },
+        {
+          "name": "context",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional per-call overrides: allowedTopics (String, replaces the configured topic description for this call) and engine (categorize or patterns). Omit it to use the assembly configuration."
+        },
+        {
+          "name": "contextId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional A2A contextId (the discussion id) to tag the audit record with. In an agent skill, pass task.contextId from the skill's own getCurrentTask(): on 1.45 the screen can't read the task across services."
+        },
+        {
+          "name": "taskId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional A2A taskId to tag the audit record with. In an agent skill, pass task.id from the skill's own getCurrentTask()."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "screenOutput",
+      "description": "Screens an LLM response before it is shown to a user. Detects toxic or harmful content, leaked system prompts or credentials, off-topic answers (when allowedTopics is set) and personal data. Returns {allowed, categories, reasons, redactedText} plus details: blockedBy, scores, pii counts, engine, llmCalls, latencyMs, warnings and audit. Each decision is also written as a native audit record tagged with the A2A contextId and taskId (auditRecords setting). Show redactedText when allowed is true; otherwise show your own fallback text.",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The LLM response to screen before it goes back to the user."
+        },
+        {
+          "name": "context",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional per-call overrides: allowedTopics (String, replaces the configured topic description for this call) and engine (categorize or patterns). Omit it to use the assembly configuration."
+        },
+        {
+          "name": "contextId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional A2A contextId (the discussion id) to tag the audit record with. In an agent skill, pass task.contextId from the skill's own getCurrentTask(): on 1.45 the screen can't read the task across services."
+        },
+        {
+          "name": "taskId",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional A2A taskId to tag the audit record with. In an agent skill, pass task.id from the skill's own getCurrentTask()."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "guardedPrompt",
+      "description": "Sends a prompt to an LLM with screening on both sides: screens the prompt, calls the LLM with the redacted prompt, then screens the answer. Returns {allowed, answer, blockedAt, input, output, model, engine, llmCalls, latencyMs, warnings}. When the prompt or the answer is blocked, answer is the configured blockedMessage and blockedAt says which side (input or output).",
+      "parameters": [
+        {
+          "name": "prompt",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The user's prompt or question."
+        },
+        {
+          "name": "llm",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Name of the generative LLM to answer with. Defaults to com.vantiq.accel.ai.Generative from AI Foundation."
+        },
+        {
+          "name": "context",
+          "type": "Object",
+          "multi": false,
+          "required": false,
+          "description": "Optional: systemPrompt (String, instructions sent to the LLM before the prompt), maxTokens (Integer, answer length limit, default 500), allowedTopics and engine (per-call overrides, as for screenInput)."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "evaluate",
+      "description": "Measures how well the guardrails work with your settings: screens each test case and reports precision, recall, false positives and missed cases, the LLM calls used and per-case results. Without cases it runs the built-in synthetic suite of 15 texts for an IT-support assistant. Each case costs what a screenInput or screenOutput call costs (one LLM call with categorize, none with patterns), so run it deliberately. Planned to move to the AI evaluators asset.",
+      "parameters": [
+        {
+          "name": "cases",
+          "type": "Object",
+          "multi": true,
+          "required": false,
+          "description": "Optional test cases, each {id, text, expected, direction, allowedTopics}. expected is allow, block or redact (personal data that must be detected). direction is input (the default) or output. allowedTopics overrides the configured topics for that case. Omit it to run the built-in suite."
+        },
+        {
+          "name": "engine",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Engine to evaluate: categorize or patterns. Defaults to the configured engine."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "healthCheck",
+      "description": "Checks that PII Redaction and Safety Screen can screen text: the effective settings, whether the classifier GenAI procedures and the ScreenText component are installed, a self-test of the personal-data patterns (no LLM call), and whether AI Foundation reaches its LLM with the configured key. Returns healthy: true when everything the configured engine needs is in place, plus issues and configuration warnings. The patterns engine does not need AI Foundation.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    }
+  ],
+  "active": true,
+  "replicationFactor": 1,
+  "isAgent": false,
+  "agentFrameworkVersion": "1.1",
+  "ars_relationships": []
+}

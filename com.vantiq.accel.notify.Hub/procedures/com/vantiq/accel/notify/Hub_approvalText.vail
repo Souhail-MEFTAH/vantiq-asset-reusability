@@ -1,0 +1,38 @@
+// Builds the approval request an approver receives: a chat message that asks for "<option> <code>",
+// or an email whose subject carries [APR-<code>] and whose first reply word is the decision.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.approvalText(
+    approval Object REQUIRED DESCRIPTION "The new approval record."
+): Object
+
+var code = approval.code
+var replies = []
+var words = []
+for (option in approval.options) {
+    replies.push("\"" + option + " " + code + "\"")
+    words.push(option.toUpperCase())
+}
+var expires = "" + approval.expiresAt
+var shortQuestion = approval.question
+if (shortQuestion.length() > 60) {
+    shortQuestion = shortQuestion.substring(0, 57) + "..."
+}
+var text = null
+var subject = null
+var html = null
+if (approval.channel == "email") {
+    subject = "Approval needed [APR-" + code + "]: " + shortQuestion
+    text = approval.question + "\n\n" +
+        "Reply to this email with " + words.join(" or ") + " as the first word of your reply, optionally followed by a comment. Keep [APR-" + code + "] in the subject.\n\n" +
+        "Requested by " + approval.requestedBy + ". This request expires at " + expires + " (UTC)."
+    html = "<p>" + approval.question + "</p>" +
+        "<p>Reply to this email with <b>" + words.join("</b> or <b>") + "</b> as the first word of your reply, optionally followed by a comment. Keep [APR-" + code + "] in the subject.</p>" +
+        "<p>Requested by " + approval.requestedBy + ". This request expires at " + expires + " (UTC).</p>"
+} else {
+    text = "Approval needed [APR-" + code + "]\n" + approval.question + "\n" +
+        "Requested by " + approval.requestedBy + ". Expires " + expires + " (UTC).\n" +
+        "Reply " + replies.join(" or ") + ", optionally followed by a comment. Only the designated approver can answer."
+}
+var result = {subject: subject, text: text, html: html}
+return result

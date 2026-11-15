@@ -1,0 +1,14 @@
+// An emulated ticket's status as a Jira status with its category: To Do (new), In Progress and Waiting
+// for support (indeterminate), Resolved, Closed and Canceled (done).
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE MockItsm.jiraStatus(
+    status String REQUIRED DESCRIPTION "A MockTicket status."
+): Object
+
+var names = {new: "To Do", inProgress: "In Progress", onHold: "Waiting for support", resolved: "Resolved", closed: "Closed", cancelled: "Canceled"}
+var categories = {new: "new", inProgress: "indeterminate", onHold: "indeterminate", resolved: "done", closed: "done", cancelled: "done"}
+var categoryNames = {new: "To Do", indeterminate: "In Progress", done: "Done"}
+var category = categories[status]
+var shown = {name: names[status], statusCategory: {key: category, name: categoryNames[category]}}
+return shown

@@ -1,0 +1,17 @@
+// Release-suite check (test material, not shipped): counts the Escalate triggers left for the asset's
+// newest incident, because closing a collaboration doesn't remove them on 1.45 (NOTES, A14), and the
+// loop must. Throws when the asset has no incident.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.pendingTimers(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-REJECT."
+): Object
+
+var newest = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset ORDER BY detectedAt DESC
+if (newest.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + ".", [])
+}
+var where = {topic: "/com.vantiq.accel.ops.AlertToAction.IncidentLoop/tasks/AwaitDecision/trigger", "message.collaborationId": newest[0].collaborationId}
+var pending = SELECT name FROM system.scheduledevents WHERE where
+var result = {pending: pending.size()}
+return result

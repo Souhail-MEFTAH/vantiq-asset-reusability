@@ -1,0 +1,91 @@
+// The incident loop's settings from the install configuration, with defaults and limits applied. Demo mode
+// always asks for approvals by email from approver@example.com and supervisor@example.com, whatever is
+// configured, so a simulated reply can never be made in a real person's name; it fills in an example.com
+// technician when none is set and escalates after 120 seconds so a demo can show it. Nothing can reach
+// those addresses: demo mode refuses to run unless Reliable outbound delivery is in testMode. The ticket
+// source names this asset in every ticket key, screenTopics tells the safety screen what this asset's text
+// is about, and openStatuses and closedStatuses are every status an incident can have.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.settings(): Object
+
+var demoMode = ResourceConfig.getOrDefault("demoMode", false) == true
+var approvalChannel = ResourceConfig.getOrDefault("approvalChannel", "email")
+var approver = ResourceConfig.getOrDefault("approver", "")
+var approvalTarget = ResourceConfig.getOrDefault("approvalTarget", "")
+var escalationApprover = ResourceConfig.getOrDefault("escalationApprover", "")
+var escalateAfterSeconds = ResourceConfig.getOrDefault("escalateAfterSeconds", 900)
+var technicianChannel = ResourceConfig.getOrDefault("technicianChannel", "email")
+var technicians = ResourceConfig.getOrDefault("technicians", [])
+var assignmentGroup = ResourceConfig.getOrDefault("assignmentGroup", "")
+var auditRecords = ResourceConfig.getOrDefault("auditRecords", "tagged")
+var acceptUnknownAssets = ResourceConfig.getOrDefault("acceptUnknownAssets", false) == true
+
+// A text setting mapped to nothing reads as null.
+if (approver == null) {
+    approver = ""
+}
+if (approvalTarget == null) {
+    approvalTarget = ""
+}
+if (escalationApprover == null) {
+    escalationApprover = ""
+}
+if (assignmentGroup == null) {
+    assignmentGroup = ""
+}
+var channel = "email"
+if (approvalChannel != null && ["email", "teams", "slack"].includes(approvalChannel.trim().toLowerCase())) {
+    channel = approvalChannel.trim().toLowerCase()
+}
+var techChannel = "email"
+if (technicianChannel != null && ["email", "teams", "slack", "sms", "chatbot", "push"].includes(technicianChannel.trim().toLowerCase())) {
+    techChannel = technicianChannel.trim().toLowerCase()
+}
+var techs = []
+if (technicians != null) {
+    for (tech in technicians) {
+        if (tech != null && ("" + tech).trim() != "") {
+            techs.push(("" + tech).trim())
+        }
+    }
+}
+var audits = "tagged"
+if (auditRecords != null && ["tagged", "all", "off"].includes(auditRecords.trim().toLowerCase())) {
+    audits = auditRecords.trim().toLowerCase()
+}
+var delay = 900
+if (escalateAfterSeconds != null) {
+    delay = Math.min(Math.max(escalateAfterSeconds, 60), 86400)
+}
+var result = {
+    demoMode: demoMode,
+    approvalChannel: channel,
+    approver: approver.trim(),
+    approvalTarget: approvalTarget.trim(),
+    escalationApprover: escalationApprover.trim(),
+    escalateAfterSeconds: delay,
+    technicianChannel: techChannel,
+    technicians: techs,
+    assignmentGroup: assignmentGroup.trim(),
+    auditRecords: audits,
+    acceptUnknownAssets: acceptUnknownAssets,
+    assetVersion: "0.2.0",
+    screenTopics: "Industrial equipment maintenance: equipment alarms, sensor readings, fault diagnoses, repair steps and maintenance tickets",
+    ticketSource: "alert-to-action",
+    openStatuses: ["open", "awaitingApproval", "escalated", "approved", "ticketRaised", "ticketFailed"],
+    closedStatuses: ["closed", "rejected", "expired", "failed", "withdrawn"],
+    demoAssetId: "P-101",
+    demoGenerator: "com.vantiq.accel.ops.PumpSimulation",
+    demoManual: "com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md"
+}
+if (demoMode) {
+    result.approvalChannel = "email"
+    result.approver = "approver@example.com"
+    result.escalationApprover = "supervisor@example.com"
+    if (techs.size() == 0) {
+        result.technicians = ["technician@example.com"]
+    }
+    result.escalateAfterSeconds = 120
+}
+return result

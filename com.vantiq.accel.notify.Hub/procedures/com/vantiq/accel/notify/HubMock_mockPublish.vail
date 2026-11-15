@@ -1,0 +1,17 @@
+// Mock publish handler for the hub's channel sources. While a channel is in test mode
+// (Hub.setTestMode), every PUBLISH to its source lands here instead of reaching the provider, and the
+// request is recorded in com.vantiq.accel.notify.MockOutbox. A message containing [mock:fail-transient]
+// always fails with a simulated timeout, [mock:fail-once] fails only the first time, and
+// [mock:fail-permanent] fails with a simulated rejection, so retry handling can be tested.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE HubMock.mockPublish(
+    pubDesc Object REQUIRED DESCRIPTION "The publish request the platform passes to a mock publish procedure: message plus the USING fields."
+)
+
+var outcome = HubMock.capture("publish", pubDesc)
+if (outcome == "transient") {
+    exception("com.vantiq.accel.notify.mock.timeout", "Simulated connection timeout (mock): the provider did not answer in time.", [])
+} else if (outcome == "permanent") {
+    exception("com.vantiq.accel.notify.mock.rejected", "Simulated permanent rejection (mock): the provider refused the message.", [])
+}

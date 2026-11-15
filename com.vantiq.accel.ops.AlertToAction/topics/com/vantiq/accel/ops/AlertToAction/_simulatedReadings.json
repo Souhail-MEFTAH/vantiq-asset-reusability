@@ -1,0 +1,7 @@
+{
+  "name": "/com.vantiq.accel.ops.AlertToAction/simulatedReadings",
+  "messageType": "com.vantiq.accel.ops.Reading",
+  "description": "Simulated pump readings from the demo Event Generator com.vantiq.accel.ops.PumpSimulation. The SimulatedReading rule forwards them to the Telemetry event.",
+  "autoUnwind": false,
+  "ars_relationships": []
+}

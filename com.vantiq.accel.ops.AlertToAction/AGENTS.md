@@ -1,0 +1,100 @@
+# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.2.0, not yet released
+
+Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.2.0 files on 2026-11-15.
+
+0.2.0 is a release candidate: the last release is 0.1.0, and 0.2.0's AI evaluation waits on a platform fix (B24). Lines marked "(may change in 0.2.0)" can still change before it ships.
+
+## What it does
+
+An equipment alert becomes an approved ITSM ticket. Native Dwell and Threshold detection on `Telemetry` readings, or an `Alert` from another system, opens one collaboration per asset. The agent `TriageAgent` proposes a diagnosis from the equipment manuals, the text that leaves is screened, a named approver decides in Teams, Slack or email with native Escalate on timeout, and the approved ticket is raised. When the ticket is resolved or closed, the incident closes. It composes four assets: AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions.
+
+It doesn't:
+- detect anything but high temperature, a fast temperature rise and high vibration. Detect other conditions yourself and publish an `Alert`.
+- act on the model's output. The model only proposes; every ticket needs an approval that the loop always asks for and the ITSM asset verifies again.
+- verify camera alerts with video. That's an extension point, and it needs the organization's `documentExpansion` quota.
+
+## Interface
+
+Call only what's listed here. Everything else installs hidden and can change in any release.
+
+Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.accel.ops.<code>`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff`, `demoNotOffline`):
+- `healthCheck(): Object`: `{healthy, issues, warnings, ...}`; healthy when `issues` is empty. Checks the dependencies, the approver and, in demo mode, that nothing can send for real. It also reports an issue when the last three triages within 24 hours all fell back on a model or connector error, read from stored incidents with no model call (`recentTriage`). One five-token model call.
+- `getIncident(incident: String): Object`: one incident in full. Takes an incident id (`INC-...`) or an asset id for its newest open incident.
+- `listIncidents(status?: String, assetId?: String, limit?: Integer): Object[]`: short views, newest first. `status: "open"` means not closed.
+- `closeIncident(incident: String, reason: String): Object`: withdraws an open incident: cancels its approval, removes its escalation timer, closes its collaboration. A raised ticket stays open in the ITSM system. Throws `conflict` while the incident is being opened or its ticket raised.
+- `retryTicket(incident: String): Object`: raises the ticket again for an incident in `ticketFailed`, reusing its approval.
+- `addManual(documentName: String, assetClass: String): Object`: adds a document to the manual index for one equipment class. Triage searches only the asset's class.
+- `addStopCriteria(assetClass: String, limits?: Object, rises?: Object, observations?: Object[], source?: String): Object`: what the class's manual says means stop at once (stop limits, a temperature rise, observation patterns), so code decides those cases. Throws `invalidRequest` for a pattern that doesn't compile. New in 0.2.0.
+- `demoStopCriteria(): Object`: the demo pump's stop criteria in the form `addStopCriteria` takes. No side effects.
+- `compose(incident: Object, triage: Object, includeModelText: Boolean): String`: writes the summary before screening. No side effects.
+- `startDemo(): Object`, `demoDecide(incident: String, decision: String, comment?: String): Object`, `demoCloseTicket(incident: String): Object`: demo mode only; they throw `demoModeOff` otherwise and `demoNotOffline` when a dependency could send for real.
+
+Service `com.vantiq.accel.ops.TriageAgent` (native agent, dispatch on `com.vantiq.accel.ai.Generative`):
+- `triageAlert(alert: Object, contextId?: String, taskId?: String): Object`: the skill, callable directly or over A2A. Returns `{diagnosis, recommendedAction, severity, stopCriterionMet, stopCrossed, stopReasons, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionNote, fallback, error, ...}`. It proposes only, and it falls back to "needs a manual diagnosis" when the model fails. The result's fields may change in 0.2.0.
+- `checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`: the deterministic triage rules, public only so they can be tested without a model. Don't build on them; `checkResult` and `finishTriage` changed parameters during 0.2.0 (may change in 0.2.0).
+
+Events:
+- `Telemetry` (inbound): `{assetId, temperature, vibration, pressure, flowRate, statusText, timestamp}`. Publish with `PUBLISH reading TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/Telemetry"`. Assets without a `MonitoredAsset` row never trip a detector.
+- `Alert` (inbound): `{assetId, condition, detectedBy, readings, limits, statusText, observedAt}`. `assetId` and `condition` are required; `readings` and `limits` hold at most 20 numbers under identifier keys. The asset model's limits override an alert's, and an alert's stop limit can only be lower than its class's. Invalid alerts are dropped with a warning in the log.
+- `IncidentChanged` (outbound, not reliable): on every step, `{incidentId, assetId, status, step, severity, approval, ticket, error, ...}`. Subscribe to `/services/com.vantiq.accel.ops.AlertToAction/IncidentChanged`; after downtime, read state with `listIncidents`.
+- `ApprovalOutcome` and `TicketUpdate` are private inbound events. Don't publish to them.
+
+Types: `com.vantiq.accel.ops.MonitoredAsset` (you write one row per asset: limits, `dwellSeconds`, `assetClass`, optional `temperatureStop`, `vibrationStop`, `temperatureRiseStop`, `approver`, `technicians`, `assignmentGroup`), `com.vantiq.accel.ops.StopCriteria` (one row per class, written by `addStopCriteria`), `com.vantiq.accel.ops.Incident` (read only; expires after 90 days), and the event schemas `com.vantiq.accel.ops.Reading` and `com.vantiq.accel.ops.Alert`.
+
+## Configuration
+
+Set these in the `configuration` object at install. To change them later, update the namespace's `system.assemblyconfigs` record by `name` (the assembly name), with the `assembly` property included; updating by `_id` creates a second record (B23).
+
+| Setting | Type | Default | Effect |
+|---|---|---|---|
+| `demoMode` | Boolean | false | Offline demo with `example.com` approvers and 120-second escalation |
+| `approvalChannel` | String | email | `email`, `teams` or `slack` |
+| `approver` | String | "" | Email address, or a Teams or Slack user id (never a display name). Required outside demo mode |
+| `approvalTarget` | String | "" | Channel or conversation for `teams` and `slack` |
+| `escalationApprover` | String | "" | Asked after `escalateAfterSeconds`; empty closes the incident as `expired` |
+| `escalateAfterSeconds` | Integer | 900 | 60 to 86400 |
+| `technicianChannel` | String | email | `email`, `teams`, `slack`, `sms`, `chatbot` or `push` |
+| `technicians` | String[] | [] | Told when a ticket is raised |
+| `assignmentGroup` | String | "" | The ticket's assignment group |
+| `auditRecords` | String | tagged | `tagged`, `all` or `off`; demo actions are always audited |
+| `acceptUnknownAssets` | Boolean | false | Whether an `Alert` for an asset with no `MonitoredAsset` row opens an incident |
+| `minSimilarity` | Real | 0.3 | Lowest similarity for a manual passage to reach the model, 0 to 0.95 |
+
+`MonitoredAsset.approver`, `.technicians` and `.assignmentGroup` override the settings per asset.
+Secrets the person creates before installing: None of its own.
+Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Guardrails`, `com.vantiq.accel.notify.Hub` and `com.vantiq.accel.itsm.TicketActions`, declared in `dependentAssemblies`. Install and configure them first: channels and their Secrets belong to the hub, the ticket target and its Secret to ITSM ticket actions.
+
+## Adapting it safely
+
+- Installed resources are read-only (`io.vantiq.installed.resource.update`), and a reinstall replaces them. Change behaviour through the settings, `MonitoredAsset` rows, `addStopCriteria` and `addManual`, or call the interface from a service of your own.
+- Feed real readings to `Telemetry` from your own VEH (EventStream on your source, PublishToService). Publish already-detected alarms as `Alert`.
+- For each equipment class, set stop criteria from its manual and test every pattern on real notes from the site. Without a row, stop-at-once decisions rest on the model.
+- Going live means reinstalling without `demoMode` and with `approver`, the hub without `testMode` and with a channel active, and ITSM ticket actions with the real target. `healthCheck` lists what's missing.
+- Don't copy `IncidentLoop` to add a detector: its tasks call private procedures such as `toAlert`, which a handler outside the service can't call. Detect in your own VEH and publish an `Alert`. If you build a whole loop of your own on the same patterns, keep what it relies on: Escalate's `escalationTime` reads `event.event.<field>` (A1); CachedEnrich goes after SplitByGroup (A2) with a whole-minute `refreshInterval` (A3); and the Escalate trigger must be deleted when a decision ends the wait, because closing the collaboration doesn't remove it (A14).
+
+## Known pitfalls
+
+- From early November until build `3aff8d0` (built 13 November), test.vantiq.com's GenAI Flow Service couldn't run flows compiled with the `vantiq.template_helpers` import, `triageFlow` among them (B24, A19). If a connector falls behind the flow compiler again, every triage falls back to "needs a manual diagnosis", severity 3, `fallback: true`, and `healthCheck` reports it once three incidents in a row have fallen back.
+- A plain reinstall keeps `triageFlow`'s old compiled output schema when `TriageResult` changes (A15, I22). A version that changes the type renames the flow's task; after upgrading, check `triageFlow`'s `script` for the new fields. After upgrading from 0.1.0, call `addStopCriteria` for your classes.
+- The compiled schema doesn't keep the type's property order, so field order can't make the model reason first (A16). Rules belong in code.
+- One open incident per asset. A different condition on the same asset is recorded in `repeatAlerts`, not opened as a new incident. Limits are cached for a minute.
+- `retryTicket` fails once the approval has expired (by default 20 minutes after a level 1 request, 15 after level 2) or is older than the ITSM asset's `approvalMaxAgeSeconds`. Then withdraw the incident and let the next alert ask again.
+- A raise that another raise is still creating returns status `creating` with no number; this version doesn't read `TicketRaised`.
+- ITSM ticket actions' `TicketChanged` isn't reliable. A missed one leaves the incident in `ticketRaised` until the asset's next alert, which reads the ticket's status, closes the incident and opens a new one; `healthCheck` counts the incidents still waiting.
+- A resolved ticket keeps its key until it closes, so a condition that comes back in between gets a new incident whose raise returns the resolved ticket (`created: false`).
+- Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation hasn't passed its thresholds yet (may change in 0.2.0).
+
+## Don't
+
+- Don't write credential values anywhere, Secrets included. The person sets Secret values in the IDE; code and configuration name the Secret only.
+- Don't run `Subscriber.uninstallAssembly` in a shared namespace. It also removes the dependencies nothing else uses, with their rows and configuration (A17). Uninstalling this asset once removed the hub, the screen and ITSM ticket actions with all their rows.
+- Don't raise tickets around the loop, and don't let model output decide whether an approval is asked. The approval check in ITSM ticket actions must stay on.
+- Don't send text to approvers, tickets or technicians that hasn't passed the output screen.
+- Don't use `demoDecide` or `demoCloseTicket` to stand in for a real person, and don't weaken the demo's offline check. Real sends need the person's consent.
+- Don't publish to the private events, and don't turn on `acceptUnknownAssets` without a reason: it lets any publisher in the namespace open incidents and spend model calls.
+- Anyone who can execute procedures in the namespace can call `closeIncident`, `retryTicket`, `addManual` and `addStopCriteria` (security findings S1, S2). Call them from a procedure with the right profile. Restrict who adds manuals, because a planted manual can carry instructions, and who sets stop criteria, because a weakened row stops fewer cases in code.
+
+## See also
+
+- README and field kit documents above, and `NOTES.md` (findings A1 to A19, security review, evaluation runs) in the asset's source folder. FINDINGS ids refer to `docs/FINDINGS-1.45.md` in the accelerator repository.
+- VIA: `vantiq://via/collaborationtypes/manifest.txt`, `vantiq://via/collaborations/manifest.txt`, `vantiq://via/agents/manifest.txt`, `vantiq://via/genaiflows/manifest.txt`.

@@ -1,0 +1,83 @@
+// Records what the target says about a ticket and publishes the event the change implies: TicketRaised
+// when a claim becomes a ticket, TicketChanged when its status moves. A null remote means an adapter
+// reported the ticket gone, which counts as closed. Closing frees the key (openKey becomes
+// key/ticketRef), so the next alert with that key opens a new ticket; a ticket that reopens later keeps
+// the freed key. extra holds further fields to set in the same update. The update carries ars_version,
+// so when two calls see the same change only one records and publishes it. Returns {row, won}: the row
+// as stored (null if it was deleted meanwhile) and whether this call's update was the one applied.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.applyRemote(
+    row Object REQUIRED DESCRIPTION "The ticket row as read, including ars_version.",
+    remote Object DESCRIPTION "The ticket from the target, or null when the target no longer has it.",
+    via String REQUIRED DESCRIPTION "What noticed the change, for the history: raise, getTicket, sync or MockItsm.",
+    extra Object DESCRIPTION "Further fields to set, such as the approval of the raise that created the ticket."
+): Object
+
+var at = now()
+var previous = row.status
+var next = "closed"
+var changes = {updatedAt: at, lastSyncedAt: at, ars_version: row.ars_version}
+if (remote != null) {
+    next = remote.status
+    changes.ticketId = remote.ticketId
+    changes.number = remote.number
+    changes.url = remote.url
+    changes.targetStatus = remote.targetStatus
+} else {
+    changes.targetStatus = "no longer in the target"
+}
+if (row.syncError != null) {
+    changes.syncError = null
+}
+if (next != previous) {
+    var steps = []
+    if (row.history != null) {
+        steps = row.history
+    }
+    steps.push({at: at, from: previous, to: next, via: via})
+    changes.history = steps
+    changes.status = next
+    if (next == "closed") {
+        changes.openKey = row.key + "/" + row.ticketRef
+        changes.closedAt = at
+    }
+}
+if (extra != null) {
+    for (field in extra) {
+        changes[field.key] = field.value
+    }
+}
+var ref = row.ticketRef
+var won = false
+try {
+    UPDATE com.vantiq.accel.itsm.Ticket(changes) WHERE ticketRef == ref
+    won = true
+} catch (updateError) {
+    Tickets.lostRace(updateError, ref, row.ars_version)
+}
+var latest = SELECT ONE FROM com.vantiq.accel.itsm.Ticket WHERE ticketRef == ref
+if (latest == null) {
+    // Deleted meanwhile: an UPDATE that matches no row doesn't fail.
+    won = false
+}
+if (won && next != previous) {
+    if (previous == "creating") {
+        var raisedEvent = {key: latest.key, target: latest.target, ticketId: latest.ticketId, number: latest.number, url: latest.url, context: latest.context}
+        PUBLISH raisedEvent TO SERVICE EVENT "com.vantiq.accel.itsm.Tickets/TicketRaised"
+    } else {
+        var changedEvent = {
+            key: latest.key,
+            target: latest.target,
+            ticketId: latest.ticketId,
+            number: latest.number,
+            status: next,
+            previousStatus: previous,
+            closed: next == "closed",
+            context: latest.context
+        }
+        PUBLISH changedEvent TO SERVICE EVENT "com.vantiq.accel.itsm.Tickets/TicketChanged"
+    }
+}
+var result = {row: latest, won: won}
+return result
