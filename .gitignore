@@ -7,3 +7,6 @@ verification/
 __pycache__/
 *.pyc
 ~$*
+
+# Test-account tokens the user creates locally
+*.token.json
