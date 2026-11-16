@@ -15,19 +15,34 @@ PRIVATE STATELESS PROCEDURE AlertToAction.requestDecision(
 
 var approver = cfg.escalationApprover
 var timeoutSeconds = cfg.escalateAfterSeconds
+var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
+var demoApprover = ""
+if (cfg.demoMode && cfg.approvalChannel == "app" && asset != null) {
+    // In an app demo the presenter, recorded by startDemo on the asset, approves and escalates.
+    if (asset.approver != null) {
+        demoApprover = asset.approver.trim()
+    }
+    approver = demoApprover
+}
 var question = "Escalated after " + cfg.escalateAfterSeconds + " seconds without a decision. Approve a maintenance ticket for incident " + incident.incidentId + "?"
 if (level == 1) {
     approver = cfg.approver
-    var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
-    // Demo mode always uses its example.com approver (AlertToAction.settings).
+    // An email demo always uses its example.com approver (AlertToAction.settings).
     if (!cfg.demoMode && asset != null && asset.approver != null && asset.approver.trim() != "") {
         approver = asset.approver.trim()
+    }
+    if (cfg.demoMode && cfg.approvalChannel == "app") {
+        approver = demoApprover
     }
     timeoutSeconds = cfg.escalateAfterSeconds + 300
     question = "Approve a maintenance ticket for incident " + incident.incidentId + "?"
 }
 if (approver == "") {
-    exception("com.vantiq.accel.ops.notConfigured", "No approver is set for level " + level + ": set the approver setting or MonitoredAsset.approver, and escalationApprover for escalation.", [])
+    var hint = "set the approver setting or MonitoredAsset.approver, and escalationApprover for escalation."
+    if (cfg.demoMode && cfg.approvalChannel == "app") {
+        hint = "press Start demo on the operator screen, which makes you the demo approver."
+    }
+    exception("com.vantiq.accel.ops.notConfigured", "No approver is set for level " + level + ": " + hint, [])
 }
 var context = {
     source: "com.vantiq.accel.ops.AlertToAction",

@@ -1,0 +1,105 @@
+{
+  "name": "com.vantiq.accel.ops.SpindleSimulation",
+  "events": [
+    {
+      "resource": "/topics/com.vantiq.accel.ops.AlertToAction/simulatedReadings",
+      "iterations": 30,
+      "interval": 2000,
+      "ruleList": [
+        {
+          "name": "assetId",
+          "rule": {
+            "value": "S-3"
+          }
+        },
+        {
+          "name": "temperature",
+          "rule": {
+            "step": [
+              52.0,
+              52.6,
+              53.3,
+              54.1,
+              55.0,
+              56.0,
+              56.9,
+              57.8,
+              58.6,
+              59.3,
+              60.1,
+              60.8,
+              61.4,
+              61.9,
+              62.3,
+              62.7,
+              63.0,
+              63.3,
+              63.5,
+              63.7,
+              63.9,
+              64.0,
+              64.1,
+              64.2,
+              64.3,
+              64.4,
+              64.4,
+              64.5,
+              64.5,
+              64.6
+            ]
+          }
+        },
+        {
+          "name": "vibration",
+          "rule": {
+            "step": [
+              1.6,
+              1.7,
+              1.6,
+              1.8,
+              1.7,
+              1.9,
+              1.8,
+              2.0,
+              1.9,
+              2.1,
+              2.0,
+              2.2,
+              2.1,
+              2.3,
+              2.4,
+              2.5,
+              2.6,
+              2.7,
+              2.8,
+              2.9,
+              2.9,
+              3.0,
+              3.0,
+              3.1,
+              3.1,
+              3.1,
+              3.2,
+              3.2,
+              3.2,
+              3.3
+            ]
+          }
+        },
+        {
+          "name": "statusText",
+          "rule": {
+            "value": "Running the aluminium bracket job at high speed. The spindle whines more than usual."
+          }
+        },
+        {
+          "name": "timestamp",
+          "rule": {
+            "NOW": null
+          }
+        }
+      ]
+    }
+  ],
+  "ars_relationships": []
+}

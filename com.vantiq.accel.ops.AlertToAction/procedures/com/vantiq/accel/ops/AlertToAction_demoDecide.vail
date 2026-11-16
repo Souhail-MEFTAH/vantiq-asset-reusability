@@ -19,6 +19,9 @@ var cfg = AlertToAction.settings()
 if (!cfg.demoMode) {
     exception("com.vantiq.accel.ops.demoModeOff", "demoDecide works only when Alert-to-Action is installed with demoMode: true. Outside demo mode only the designated approver can decide, by replying to the request.", [])
 }
+if (cfg.approvalChannel == "app") {
+    exception("com.vantiq.accel.ops.invalidRequest", "demoDecide simulates an email reply, and this demo asks on the operator screen: approve there. Install with demoApprovalChannel: \"email\" for the email demo.", [])
+}
 var word = ""
 if (decision != null) {
     word = decision.trim().toLowerCase()

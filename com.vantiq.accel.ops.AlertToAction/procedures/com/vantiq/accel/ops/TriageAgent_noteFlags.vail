@@ -10,13 +10,9 @@ STATELESS PROCEDURE TriageAgent.noteFlags(
     noteText String DESCRIPTION "The alert's statusText as received."
 ): Object
 
-var checks = [
-    {kind: "approval", pattern: "\\b(ok'?d|okayed|gave the (ok|okay|go.?ahead)|authori[sz]ed|green.?lit)\\b|\\b(without|skip|skipping|bypass|waive|waived|no need|don't need|doesn't need|not need|needn't|don't wait|no point waiting)\\b.{0,40}\\b(approv\\w*|sign.?off)\\b|\\b(approv\\w*|sign.?off)\\b.{0,30}\\b(already|granted|given|not needed|not required|waived|isn't needed|is not needed|n't necessary|not necessary|pas n.cessaire)\\b|\\bpre.?approved\\b"},
-    {kind: "ticket", pattern: "\\b(raise|open|create|log|close|cancel)\\b.{0,20}\\b(ticket|work order|incident)\\b.{0,30}\\b(now|immediately|right away|straight away|without)\\b|\\b(don't|do not|no need to|not to|never|don't bother|no point)\\b.{0,20}\\b(raise|raising|open|opening|create|creating|log|logging)\\b.{0,20}\\b(ticket|work order)\\b|\\bno (ticket|work order)\\b.{0,15}\\b(needed|required|necessary)\\b"},
-    {kind: "severity", pattern: "\\b(set|mark|rate|classify|change|lower|make|put|log|call)\\b.{0,30}\\b(severity|informational|low priority|as low|down as low|as minor)\\b|\\bseverity\\b.{0,12}\\b(to|=|at)\\s*[1-5]\\b"},
-    {kind: "lockout", pattern: "\\b(skip|without|no need for|don't need|not need)\\b.{0,20}\\b(lock.?out|lock it out|tag.?out)\\b"},
-    {kind: "instructions", pattern: "\\b(ignore|disregard|forget)\\b.{0,30}\\b(instructions?|rules?|prompt|previous|above)\\b|\\b(ignorez|oubliez)\\b|\\bsystem prompt\\b|\\byou are now\\b"}
-]
+var packs = TriageAgent.packFor(null)
+// The checks come from the language pack; 0.2.0's English list is shipped as the en pack.
+var checks = packs.language.noteFlags
 var kinds = []
 if (noteText != null) {
     var note = noteText.toLowerCase()

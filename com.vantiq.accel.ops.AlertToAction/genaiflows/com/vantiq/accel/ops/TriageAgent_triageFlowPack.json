@@ -1,0 +1,27 @@
+{
+  "name": "triageFlowPack",
+  "serviceName": "com.vantiq.accel.ops.TriageAgent",
+  "isComponent": false,
+  "isPrivate": true,
+  "description": "For industry packs other than pumps: one LLM call with native structured output: the LLM component (com.vantiq.accel.ai.Generative) returns a com.vantiq.accel.ops.PackTriageResult {limitCheck, stopCriterionMet, diagnosis, recommendedAction, severity, category, confidence, manualRefs, injectionSuspected, injectionNote}. Input: the chat messages built by TriageAgent.triageAlert (instructions with examples, then the alert and the manual passages, fenced as data). Runtime config: temperature. Tracing is off, so the prompt, which can hold the operator note, isn't kept in task audit records.",
+  "disableTracing": true,
+  "assembly": {
+    "Input": {
+      "component": "io.vantiq.ai.components.InitialInput",
+      "configuration": {},
+      "children": [
+        "Propose"
+      ]
+    },
+    "Propose": {
+      "component": "io.vantiq.ai.components.LLM",
+      "configuration": {
+        "llm": "com.vantiq.accel.ai.Generative",
+        "outputType": "Json",
+        "outputTypeSchema": "com.vantiq.accel.ops.PackTriageResult"
+      },
+      "children": []
+    }
+  },
+  "ars_relationships": []
+}

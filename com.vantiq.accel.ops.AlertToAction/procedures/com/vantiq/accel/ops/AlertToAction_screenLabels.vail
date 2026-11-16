@@ -1,0 +1,22 @@
+// The operator screen's labels: the language pack's (the language setting, en by default), with the
+// default industry pack's own on top, such as its title. The screen takes every label it shows from this
+// map, so a language pack can replace them without touching the Client. Returns {name: text}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.screenLabels(): Object
+
+var cfg = AlertToAction.settings()
+var labels = {}
+var language = AlertToAction.getPack(cfg.language)
+if (language.pack.labels != null) {
+    for (entry in language.pack.labels) {
+        labels[entry.key] = entry.value
+    }
+}
+var industry = AlertToAction.getPack(cfg.pack)
+if (industry.pack.labels != null) {
+    for (entry in industry.pack.labels) {
+        labels[entry.key] = entry.value
+    }
+}
+return labels

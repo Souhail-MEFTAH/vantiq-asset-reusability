@@ -110,6 +110,30 @@ if (cfg.demoMode) {
         warnings.push("Reliable outbound delivery can't carry " + cfg.approvalChannel + " approvals yet (that channel isn't active), so approval requests would be undeliverable.")
     }
 }
+if (!cfg.approvalChannelKnown) {
+    issues.push("approvalChannel isn't app, email, teams or slack, so approvals would go by email.")
+}
+if (cfg.approvalChannel == "app") {
+    if (hub != null && hub.approvalChannels != null && !hub.approvalChannels.includes("app")) {
+        issues.push("approvalChannel is app, but the installed Reliable outbound delivery has no app channel: install its 0.3.0 or later.")
+    }
+    if (!cfg.demoMode && (cfg.approver.indexOf("@") >= 0 || cfg.approver.indexOf(" ") >= 0)) {
+        issues.push("With approvalChannel app, approver must be a Vantiq username id, which people read on the operator screen or from Hub.whoAmI(), not an email address or a name.")
+    }
+}
+// The packs that apply here, and any that differ from their shipped version.
+var packList = AlertToAction.listPacks()
+var packs = []
+for (listed in packList) {
+    packs.push({name: listed.name, kind: listed.kind, loaded: listed.loaded, evaluated: listed.evaluated, differsFromShipped: listed.differsFromShipped, weakened: listed.weakened})
+    if (listed.differsFromShipped) {
+        var how = ""
+        if (listed.weakened) {
+            how = ", with looser stop rules"
+        }
+        warnings.push("The pack " + listed.name + " differs from its shipped version" + how + ". AlertToAction.loadPack(\"" + listed.name + "\") restores the shipped one.")
+    }
+}
 if (cfg.assignmentGroup.length() > 100) {
     issues.push("assignmentGroup is longer than the 100 characters the ITSM asset accepts, so every ticket would be refused.")
 }
@@ -211,6 +235,7 @@ var result = {
     dependencies: dependencies,
     monitoredAssets: assets,
     openIncidents: openCount,
+    packs: packs,
     recentTriage: recentTriage,
     issues: issues,
     warnings: warnings

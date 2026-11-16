@@ -1,0 +1,30 @@
+// What the operator screen needs before it draws anything: the version, whether demo mode is on, the
+// approval channel, the labels in the configured language, the packs with a demo scenario, and each
+// asset class's reading labels from its industry pack. Only reads, and takes no identity, so any signed-in
+// member of the namespace can call it. Returns {version, namespace, demoMode, approvalChannel, pack, labels,
+// scenarios, readingLabels}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.screenState(): Object
+
+var cfg = AlertToAction.settings()
+var labels = AlertToAction.screenLabels()
+var scenarios = []
+var readingLabels = {}
+var packs = AlertToAction.listPacks()
+for (pack in packs) {
+    if (pack.hasScenario) {
+        scenarios.push({name: pack.name, title: pack.title, evaluated: pack.evaluated})
+    }
+    if (pack.kind == "industry") {
+        var found = AlertToAction.getPack(pack.name)
+        var content = found.pack
+        if (content.readingLabels != null) {
+            for (assetClass in pack.assetClasses) {
+                readingLabels[assetClass] = content.readingLabels
+            }
+        }
+    }
+}
+var result = {version: cfg.assetVersion, namespace: Context.namespace(), demoMode: cfg.demoMode, approvalChannel: cfg.approvalChannel, pack: cfg.pack, labels: labels, scenarios: scenarios, readingLabels: readingLabels}
+return result

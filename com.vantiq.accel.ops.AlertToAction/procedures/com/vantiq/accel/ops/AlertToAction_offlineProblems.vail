@@ -1,5 +1,7 @@
-// Lists what stops demo mode from being offline: Reliable outbound delivery must be in testMode, so
-// approval requests and technician messages go to its mock outbox, and the ITSM asset must use its mock
+// Lists what stops demo mode from being offline. Reliable outbound delivery must be in testMode, so
+// approval requests and technician messages go to its mock outbox, or, in an app demo, have no outbound
+// channel active, since an app approval sends nothing and a message with no channel is skipped. The ITSM
+// asset must use its mock
 // target or its testMode (requests go to its built-in emulator), so no real ticket is raised. Demo mode
 // refuses to open an approval while this list isn't empty, so a demo can never send a real message or
 // create a real ticket.
@@ -10,8 +12,21 @@ PRIVATE STATELESS PROCEDURE AlertToAction.offlineProblems(): String ARRAY
 var problems = []
 try {
     var hub = com.vantiq.accel.notify.Hub.healthCheck()
+    var cfg = AlertToAction.settings()
+    var outbound = []
+    if (hub.activeChannels != null) {
+        for (active in hub.activeChannels) {
+            if (active != "app") {
+                outbound.push(active)
+            }
+        }
+    }
     if (hub.testMode != true) {
-        problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) isn't in testMode, so a demo approval or message could be sent for real. Reinstall it with testMode: true.")
+        if (cfg.approvalChannel != "app") {
+            problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) isn't in testMode, so a demo approval or message could be sent for real. Reinstall it with testMode: true.")
+        } else if (outbound.size() > 0) {
+            problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) has outbound channels active (" + outbound.join(", ") + ") and isn't in testMode, so a demo message could be sent for real. Reinstall it with testMode: true, or with no channel active.")
+        }
     }
 } catch (hubError) {
     problems.push("Reliable outbound delivery (com.vantiq.accel.notify.Hub) didn't answer its healthCheck: " + hubError.code)

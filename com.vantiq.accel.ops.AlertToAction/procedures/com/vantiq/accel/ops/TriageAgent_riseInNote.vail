@@ -7,22 +7,31 @@ package com.vantiq.accel.ops
 PRIVATE STATELESS PROCEDURE TriageAgent.riseInNote(
     note String REQUIRED DESCRIPTION "The note, lower-cased.",
     condition String DESCRIPTION "The alert's condition.",
-    denied String REQUIRED DESCRIPTION "The regular expression for clauses that deny or doubt what they say."
+    denied String REQUIRED DESCRIPTION "The regular expression for clauses that deny or doubt what they say.",
+    words Object REQUIRED DESCRIPTION "The language pack's riseInNote section: number words and the patterns for a rise and its period.",
+    riseSubjects String DESCRIPTION "The industry pack's words for where a temperature is measured, as a regular expression alternation."
 ): Object
 
 var result = null
-var numberWords = [["half an hour", "30 minutes"], ["an hour", "60 minutes"], ["five", "5"], ["ten", "10"], ["fifteen", "15"], ["twenty", "20"], ["thirty", "30"]]
-var number = "([0-9]+(?:[.][0-9]+)?)"
-var fromTo = "(?s).*from\\s+" + number + "[^0-9]{0,8}\\s*to\\s+" + number + ".*"
-var byAmount = "(?s).*(?:up|rose|risen|rising|climbed|jumped|increased|gained|[+])\\s*(?:by\\s+)?" + number + "\\s*(?:°|deg|degrees|c\\b).*"
-var during = "(?s).*(?:in|over|within|during)\\s+(?:the\\s+)?(?:last\\s+|past\\s+)?(?:about\\s+|around\\s+)?" + number + "\\s*(min|mins|minute|minutes|hr|hrs|hour|hours)\\b.*"
-for (sentence in note.split("(?<=[.;!?])\\s+|\\n")) {
+var numberWords = words.numberWords
+var number = words.number
+var fromTo = words.fromTo
+var byAmount = words.byAmount
+var during = words.during
+var temperatureWords = words.temperatureWords
+if (riseSubjects != null) {
+    if (riseSubjects.trim() != "") {
+        temperatureWords = temperatureWords + "|" + riseSubjects
+    }
+}
+var aboutTemperaturePattern = "(?s).*(" + temperatureWords + ").*"
+for (sentence in note.split(words.sentenceSplit)) {
     var text = sentence.trim()
     for (pair in numberWords) {
         text = text.replace(regExp("\\b" + pair[0] + "\\b"), pair[1])
     }
-    var aboutTemperature = text.matches("(?s).*(temp|°|\\bdeg|\\b[0-9.]+\\s*c\\b|bearing|frame).*") || (condition != null && condition.toLowerCase().indexOf("temperature") >= 0)
-    var aboutOther = text.matches("(?s).*(vibration|pressure|flow|level|current|amps|rpm).*")
+    var aboutTemperature = text.matches(aboutTemperaturePattern) || (condition != null && condition.toLowerCase().indexOf("temperature") >= 0)
+    var aboutOther = text.matches(words.otherMeasures)
     if (result == null && aboutTemperature && !aboutOther && !text.endsWith("?") && !text.matches("(?s).*" + denied + ".*") && text.matches(during)) {
         var amount = null
         if (text.matches(fromTo)) {

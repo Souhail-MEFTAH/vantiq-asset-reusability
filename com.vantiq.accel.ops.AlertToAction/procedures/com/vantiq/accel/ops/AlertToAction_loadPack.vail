@@ -1,0 +1,34 @@
+// Loads a shipped pack by name into com.vantiq.accel.ops.Pack, replacing any edited copy, and applies an
+// industry pack's stop criteria through AlertToAction.savePack. It also adds each asset class's manual to
+// the EquipmentManuals index, unless the manual is already there, so loading pumps never re-adds the
+// evaluated manual. The shipped packs are listed by AlertToAction.listPacks. Returns savePack's result
+// with manualsAdded. Throws com.vantiq.accel.ops.notFound for an unknown name, and whatever savePack
+// throws.
+package com.vantiq.accel.ops
+import type ArsSemanticIndexEntry
+
+STATELESS PROCEDURE AlertToAction.loadPack(
+    name String REQUIRED DESCRIPTION "The shipped pack's name, for example pumps, utility-distribution, discrete-manufacturing or en."
+): Object
+
+var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+var pack = shippedAll[name]
+if (pack == null) {
+    exception("com.vantiq.accel.ops.notFound", "loadPack failed: no shipped pack is named " + name + ". AlertToAction.listPacks lists them; store your own with savePack.", [])
+}
+var result = AlertToAction.savePack(pack, false)
+var added = []
+if (pack.kind == "industry") {
+    for (cls in pack.assetClasses) {
+        if (cls.manualDocument != null) {
+            var entryId = "manual-" + cls.manualDocument.replace(regExp("[^A-Za-z0-9_-]"), "-")
+            var existing = SELECT ONE id FROM ArsSemanticIndexEntry WHERE indexName == "com.vantiq.accel.ops.EquipmentManuals" AND id == entryId
+            if (existing == null) {
+                var manual = AlertToAction.addManual(cls.manualDocument, cls.assetClass)
+                added.push(manual.entryId)
+            }
+        }
+    }
+}
+result.manualsAdded = added
+return result

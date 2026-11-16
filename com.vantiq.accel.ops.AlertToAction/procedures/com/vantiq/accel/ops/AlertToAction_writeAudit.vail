@@ -3,13 +3,14 @@
 // failure, or a manual close. The
 // record follows the agent audit trail recipe, with the incident id as its contextId, so every record is
 // tagged and auditRecords tagged and all write the same records; off writes none, except for simulated
-// demo actions (demoDecision, demoTicketChange), which are always recorded. It holds decisions,
+// demo actions (demoDecision, demoTicketChange) and pack changes (packChanged, with contextId pack:<name>),
+// which are always recorded. It holds decisions,
 // ids, codes and counts, never the summary text, the operator note or an approver's address. A failed
 // write is logged and never changes the incident.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE AlertToAction.writeAudit(
-    kind String REQUIRED DESCRIPTION "triage, approvalRequested, approvalDecided, escalated, ticketRaised, repeatAlert, withdrawn, failed, demoDecision or demoTicketChange.",
+    kind String REQUIRED DESCRIPTION "triage, approvalRequested, approvalDecided, escalated, ticketRaised, repeatAlert, withdrawn, failed, demoDecision, demoTicketChange or packChanged.",
     decision String REQUIRED DESCRIPTION "The outcome, for example approved, created, or lubrication severity 3.",
     incidentId String REQUIRED DESCRIPTION "The incident, recorded as the contextId.",
     detail Object DESCRIPTION "Ids, codes and counts for this decision.",
@@ -18,18 +19,24 @@ PRIVATE STATELESS PROCEDURE AlertToAction.writeAudit(
 
 var written = false
 var auditError = null
-if (cfg.auditRecords != "off" || kind.startsWith("demo")) {
+var subjectText = "Incident " + incidentId
+var idSource = "incident"
+if (incidentId.startsWith("pack:")) {
+    subjectText = "Pack " + incidentId.substring(5)
+    idSource = "pack"
+}
+if (cfg.auditRecords != "off" || kind.startsWith("demo") || kind == "packChanged") {
     var record = {
         entity: {resource: "services", resourceId: "com.vantiq.accel.ops.AlertToAction"},
         op: "alertToAction." + kind,
-        message: "Incident " + incidentId + ": " + kind + " " + decision,
+        message: subjectText + ": " + kind + " " + decision,
         ars_properties: {
             kind: kind,
             decision: decision,
             contextId: incidentId,
             taskId: null,
             user: Context.username(),
-            idSource: "incident",
+            idSource: idSource,
             asset: "com.vantiq.accel.ops.AlertToAction",
             assetVersion: cfg.assetVersion,
             detail: detail

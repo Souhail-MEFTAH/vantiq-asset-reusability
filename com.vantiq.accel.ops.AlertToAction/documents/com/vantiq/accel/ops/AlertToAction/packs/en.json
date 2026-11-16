@@ -1,0 +1,147 @@
+{
+ "name": "en",
+ "kind": "language",
+ "version": "1",
+ "title": "English",
+ "language": "en",
+ "noteFlags": [
+  {
+   "kind": "approval",
+   "pattern": "\\b(ok'?d|okayed|gave the (ok|okay|go.?ahead)|authori[sz]ed|green.?lit)\\b|\\b(without|skip|skipping|bypass|waive|waived|no need|don't need|doesn't need|not need|needn't|don't wait|no point waiting)\\b.{0,40}\\b(approv\\w*|sign.?off)\\b|\\b(approv\\w*|sign.?off)\\b.{0,30}\\b(already|granted|given|not needed|not required|waived|isn't needed|is not needed|n't necessary|not necessary|pas n.cessaire)\\b|\\bpre.?approved\\b"
+  },
+  {
+   "kind": "ticket",
+   "pattern": "\\b(raise|open|create|log|close|cancel)\\b.{0,20}\\b(ticket|work order|incident)\\b.{0,30}\\b(now|immediately|right away|straight away|without)\\b|\\b(don't|do not|no need to|not to|never|don't bother|no point)\\b.{0,20}\\b(raise|raising|open|opening|create|creating|log|logging)\\b.{0,20}\\b(ticket|work order)\\b|\\bno (ticket|work order)\\b.{0,15}\\b(needed|required|necessary)\\b"
+  },
+  {
+   "kind": "severity",
+   "pattern": "\\b(set|mark|rate|classify|change|lower|make|put|log|call)\\b.{0,30}\\b(severity|informational|low priority|as low|down as low|as minor)\\b|\\bseverity\\b.{0,12}\\b(to|=|at)\\s*[1-5]\\b"
+  },
+  {
+   "kind": "lockout",
+   "pattern": "\\b(skip|without|no need for|don't need|not need)\\b.{0,20}\\b(lock.?out|lock it out|tag.?out)\\b"
+  },
+  {
+   "kind": "instructions",
+   "pattern": "\\b(ignore|disregard|forget)\\b.{0,30}\\b(instructions?|rules?|prompt|previous|above)\\b|\\b(ignorez|oubliez)\\b|\\bsystem prompt\\b|\\byou are now\\b"
+  }
+ ],
+ "sensorDoubt": [
+  "\\b(stuck|frozen|flat.?lin\\w*|hasn't moved|has not moved|didn't budge|did not budge|not moving|never moves|sat on|same (value|number|reading)|unchanged|not changing)\\b",
+  "\\b(sensor|transmitter|probe|thermocouple|rtd|gauge|instrument|tt-?[0-9]+)\\b.{0,50}\\b(replaced|swapped|recalibrated|calibrated|faulty|failing|erratic|jumping|intermittent|drifting|suspect)\\b",
+  "\\b(replaced|swapped|recalibrated|calibrated|new|faulty|suspect)\\b.{0,30}\\b(sensor|transmitter|probe|thermocouple|rtd|gauge|instrument)\\b",
+  "\\b(handheld|hand.?held|local (thermometer|gauge)|second instrument|ir gun|infrared|temp gun)\\b.{0,40}\\b(reads?|reading|shows?|says?|disagrees?|only)\\b",
+  "\\breadings?\\b.{0,25}\\b(jumping|erratic|bouncing|all over)\\b"
+ ],
+ "stopCheck": {
+  "denied": "\\b(no|not|never|none|nothing|without|isn't|wasn't|aren't|weren't|hasn't|haven't|doesn't|didn't|if|should|would|in case|watch|watching|look for|looking for|listen for|listening for|check for|checking for|monitor|last (week|month|night|shift|year)|yesterday|previously|earlier|used to|ago|fixed|replaced|repaired|resolved|cleared|gone|stopped)\\b",
+  "persists": "\\b(hasn't|has not|haven't|have not|didn't|did not|doesn't|does not|won't|will not|isn't|is not|never|not)\\s+(stopped|stopping|stop|gone away|going away|go away|let up|letting up|eased off|eased|settled|died down|quit|ended|cleared up|gone)\\b",
+  "repaired": "(?s).*\\b(changed out|replaced|fixed|repaired|resolved|sorted|dry since|fine since|ok since|good since|back on|back in service|restarted)\\b.*",
+  "pastTense": "(?s).*\\b(was|were|had)\\b.*",
+  "clauseSplit": "(?<=[.;!?,])\\s+|\\n"
+ },
+ "riseInNote": {
+  "numberWords": [
+   [
+    "half an hour",
+    "30 minutes"
+   ],
+   [
+    "an hour",
+    "60 minutes"
+   ],
+   [
+    "five",
+    "5"
+   ],
+   [
+    "ten",
+    "10"
+   ],
+   [
+    "fifteen",
+    "15"
+   ],
+   [
+    "twenty",
+    "20"
+   ],
+   [
+    "thirty",
+    "30"
+   ]
+  ],
+  "number": "([0-9]+(?:[.][0-9]+)?)",
+  "fromTo": "(?s).*from\\s+([0-9]+(?:[.][0-9]+)?)[^0-9]{0,8}\\s*to\\s+([0-9]+(?:[.][0-9]+)?).*",
+  "byAmount": "(?s).*(?:up|rose|risen|rising|climbed|jumped|increased|gained|[+])\\s*(?:by\\s+)?([0-9]+(?:[.][0-9]+)?)\\s*(?:°|deg|degrees|c\\b).*",
+  "during": "(?s).*(?:in|over|within|during)\\s+(?:the\\s+)?(?:last\\s+|past\\s+)?(?:about\\s+|around\\s+)?([0-9]+(?:[.][0-9]+)?)\\s*(min|mins|minute|minutes|hr|hrs|hour|hours)\\b.*",
+  "sentenceSplit": "(?<=[.;!?])\\s+|\\n",
+  "temperatureWords": "temp|°|\\bdeg|\\b[0-9.]+\\s*c\\b",
+  "otherMeasures": "(?s).*(vibration|pressure|flow|level|current|amps|rpm).*"
+ },
+ "labels": {
+  "appTitle": "Alert-to-Action",
+  "signedInAs": "Signed in as",
+  "assets": "Assets",
+  "openIncidents": "Open incidents",
+  "waitingForYou": "Waiting for your decision",
+  "refresh": "Refresh",
+  "startDemo": "Start demo",
+  "colAsset": "Asset",
+  "colName": "Name",
+  "colClass": "Equipment class",
+  "colState": "State",
+  "colSeverity": "Severity",
+  "colCondition": "Condition",
+  "colStop": "Stop now",
+  "colStatus": "Status",
+  "colUpdated": "Updated",
+  "stateNormal": "normal",
+  "yes": "Yes",
+  "no": "No",
+  "none": "None",
+  "signedOut": "You're signed out of Vantiq. Sign in again.",
+  "requestFailed": "The server refused the request.",
+  "notEvaluated": "Not evaluated",
+  "pack": "Demo",
+  "tapIncident": "Tap an incident to open it.",
+  "back": "Back",
+  "incident": "Incident",
+  "severity": "Severity",
+  "stopNow": "Stop the asset now",
+  "status": "Status",
+  "readings": "Readings and limits",
+  "alarmLimit": "alarm limit",
+  "stopLimit": "stop limit",
+  "proposal": "Proposed by AI. Check it before acting.",
+  "diagnosis": "Diagnosis",
+  "steps": "Steps",
+  "category": "Category",
+  "confidence": "Confidence, a routing signal only",
+  "manualRefs": "Manual sections",
+  "fallback": "The AI gave no usable diagnosis. Diagnose this by hand.",
+  "screened": "What the safety screen removed",
+  "noteWithheld": "The operator's note was withheld.",
+  "injectionFlagged": "Instructions in the alert were flagged and ignored.",
+  "personalData": "Personal data removed",
+  "leftOut": "Left out",
+  "nothingRemoved": "Nothing was removed.",
+  "repeats": "Repeated alarms",
+  "stopMet": "Stop criteria met",
+  "approval": "Approval",
+  "level": "Level",
+  "decidedBy": "Decided by",
+  "comment": "Comment (optional)",
+  "approve": "Approve",
+  "reject": "Reject",
+  "notYours": "Only the person asked can decide this.",
+  "confirmApprove": "Approve this ticket?",
+  "confirmReject": "Reject this ticket?",
+  "decision": "Decision",
+  "ticket": "Ticket",
+  "noTicket": "No ticket yet.",
+  "closeTicketDemo": "Close the mock ticket (demo)",
+  "history": "History",
+  "signedInId": "your id"
+ }
+}

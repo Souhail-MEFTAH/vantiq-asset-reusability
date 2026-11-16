@@ -1,6 +1,7 @@
 // The triage settings from the install configuration, with defaults and limits applied. minSimilarity is
 // the lowest cosine similarity a manual passage needs to reach the model: relevant passages scored 0.40 to
-// 0.56 with text-embedding-3-small, so the default is 0.3. The other values bound what one triage sends.
+// 0.56 with text-embedding-3-small, so the default is 0.3. pack names the industry pack for an asset class
+// no pack lists, and language the language pack. The other values bound what one triage sends.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE TriageAgent.settings(): Object
@@ -14,7 +15,17 @@ var similarity = minSimilarity * 1.0
 if (similarity > 1) {
     similarity = similarity / 100.0
 }
+var defaultPack = ResourceConfig.getOrDefault("pack", "pumps")
+if (defaultPack == null) {
+    defaultPack = "pumps"
+}
+var language = ResourceConfig.getOrDefault("language", "en")
+if (language == null) {
+    language = "en"
+}
 var result = {
+    defaultPack: ("" + defaultPack).trim(),
+    language: ("" + language).trim(),
     indexName: "com.vantiq.accel.ops.EquipmentManuals",
     llm: "com.vantiq.accel.ai.Generative",
     minSimilarity: Math.min(Math.max(similarity, 0.0), 0.95),

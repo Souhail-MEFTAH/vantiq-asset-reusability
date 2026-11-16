@@ -1,0 +1,88 @@
+// The packs that apply to an alert: the industry pack that lists its asset class, else the industry pack
+// the pack setting names, and the language pack the language setting names. A pack loaded into
+// com.vantiq.accel.ops.Pack wins over the shipped copy of the same name, so a namespace that has loaded
+// none behaves exactly as the shipped packs say. A stored pack that lacks parts triage reads, or a
+// setting that names a pack of the wrong kind, is passed over with a warning in the log. Has no other side
+// effects. Returns {industry, language}, each the pack's content.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE TriageAgent.packFor(
+    assetClass String DESCRIPTION "The alert's asset class, or null for the language pack alone."
+): Object
+
+var cfg = TriageAgent.settings()
+var shipped = TriageAgent.shippedPacks()
+var loaded = {}
+var rows = SELECT name, kind, content FROM com.vantiq.accel.ops.Pack
+// A row written to the type directly, not through AlertToAction.savePack, can lack parts triage reads.
+// Such a row is skipped, with a warning, so the shipped copy of the same name applies instead.
+for (row in rows) {
+    var content = row.content
+    var usable = false
+    if (content != null) {
+        if (content.kind == "industry") {
+            usable = content.assetClasses != null && content.categories != null && content.prompt != null
+            if (usable) {
+                var parts = content.prompt
+                usable = parts.symptomExample != null && parts.steadyFaultExample != null && parts.handsOnExamples != null && parts.examples != null
+            }
+        } else if (content.kind == "language") {
+            usable = content.noteFlags != null && content.sensorDoubt != null && content.stopCheck != null && content.riseInNote != null
+        }
+    }
+    if (usable) {
+        loaded[row.name] = content
+    } else {
+        log.warn("TriageAgent: the stored pack {} lacks parts triage reads, so it is ignored. AlertToAction.loadPack or savePack stores a checked one.", [row.name])
+    }
+}
+var industry = null
+if (assetClass != null) {
+    for (entry in loaded) {
+        var candidate = entry.value
+        if (industry == null && candidate.kind == "industry" && candidate.assetClasses != null) {
+            for (cls in candidate.assetClasses) {
+                if (cls.assetClass == assetClass) {
+                    industry = candidate
+                }
+            }
+        }
+    }
+    if (industry == null) {
+        for (entry in shipped) {
+            var shippedPack = entry.value
+            // A loaded pack of the same name replaces the shipped one, even when it dropped this class.
+            if (industry == null && shippedPack.kind == "industry" && loaded[entry.key] == null) {
+                for (cls in shippedPack.assetClasses) {
+                    if (cls.assetClass == assetClass) {
+                        industry = shippedPack
+                    }
+                }
+            }
+        }
+    }
+}
+if (industry == null) {
+    industry = loaded[cfg.defaultPack]
+}
+if (industry == null) {
+    industry = shipped[cfg.defaultPack]
+}
+if (industry != null && industry.kind != "industry") {
+    industry = null
+}
+if (industry == null) {
+    industry = shipped["pumps"]
+}
+var language = loaded[cfg.language]
+if (language == null) {
+    language = shipped[cfg.language]
+}
+if (language != null && language.kind != "language") {
+    language = null
+}
+if (language == null) {
+    language = shipped["en"]
+}
+var result = {industry: industry, language: language}
+return result

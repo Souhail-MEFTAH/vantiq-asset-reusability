@@ -20,7 +20,7 @@
        "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.ruleChecks",
        "eventObj": {},
        "returnValue": {
-        "checks": 97,
+        "checks": 108,
         "failures": []
        }
       }
@@ -2404,6 +2404,204 @@
    ]
   },
   {
+   "name": "com.vantiq.accel.ops.tests.release_pack_guards",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r67_pack_guards"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r67_pack_guards",
+     "description": "A pack that raises a shipped stop limit is refused, so is one without the sensor category, and an unknown shipped pack isn't found.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.packGuards",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.packGuards",
+       "eventObj": {},
+       "returnValue": {
+        "weakened": "com.vantiq.accel.ops.weakensStopRules",
+        "invalid": "com.vantiq.accel.ops.invalidRequest",
+        "unknown": "com.vantiq.accel.ops.notFound"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.weakensStopRules"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.invalidRequest"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.loadPack",
+        "errorCode": "com.vantiq.accel.ops.notFound"
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_pack_triage",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r68_transformer_trip",
+    "com.vantiq.accel.ops.tests.r69_transformer_withdraw"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r68_transformer_trip",
+     "description": "A transformer past the utility pack's 105 trip limit: severity 5 decided in code, through the pack's own flow.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "90 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-TRANSFORMER",
+        "condition": "temperatureHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "temperature": 107.0,
+         "vibration": 2.0
+        },
+        "limits": {
+         "temperatureMax": 90,
+         "vibrationMax": 3.0
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-TRANSFORMER",
+        "status": "awaitingApproval",
+        "severity": 5
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r69_transformer_withdraw",
+     "description": "Clean-up.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIncident",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.closeIncident",
+       "eventObj": {
+        "incident": "RT-TRANSFORMER",
+        "reason": "release test"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-TRANSFORMER",
+        "status": "withdrawn"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_screen",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r70_screen_state",
+    "com.vantiq.accel.ops.tests.r71_screen_assets",
+    "com.vantiq.accel.ops.tests.r72_list_packs"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r70_screen_state",
+     "description": "The operator screen's start call answers, with labels from the packs.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.screenState",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.screenState",
+       "eventObj": {}
+      }
+     ],
+     "outputs": [],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r71_screen_assets",
+     "description": "The operator screen's asset list answers.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.listAssets",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.listAssets",
+       "eventObj": {
+        "limit": 50
+       }
+      }
+     ],
+     "outputs": []
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r72_list_packs",
+     "description": "The pack list answers.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.listPacks",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.listPacks",
+       "eventObj": {}
+      }
+     ],
+     "outputs": []
+    }
+   ]
+  },
+  {
    "name": "com.vantiq.accel.ops.tests.release_triage_health",
    "resource": "/services/com.vantiq.accel.ops.AlertToAction",
    "tests": [
@@ -2427,6 +2625,205 @@
       }
      ],
      "outputs": []
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_app_approval",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r73_app_alert",
+    "com.vantiq.accel.ops.tests.r74_app_decide",
+    "com.vantiq.accel.ops.tests.r75_app_close"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r73_app_alert",
+     "description": "An app demo asks the asset's approver, here whoever runs the suite, on the operator screen.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "90 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP",
+        "condition": "temperatureHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "temperature": 88.0
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP",
+        "status": "awaitingApproval",
+        "approval": {
+         "level": 1,
+         "status": "pending"
+        }
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r74_app_decide",
+     "description": "The approver finds the approval in listMyApprovals and approves it with decideApproval, as the screen does; the ticket is raised.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.decideMine",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.decideMine",
+       "eventObj": {
+        "asset": "RT-APP",
+        "decision": "approve"
+       },
+       "returnValue": {
+        "listed": true,
+        "accepted": true
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP",
+        "status": "ticketRaised"
+       }
+      }
+     ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r75_app_close",
+     "description": "Clean-up: the ticket closes the incident.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.demoCloseTicket",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.demoCloseTicket",
+       "eventObj": {
+        "incident": "RT-APP"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP",
+        "status": "closed"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_app_offline",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r76_app_offline",
+    "com.vantiq.accel.ops.tests.r77_app_offline_withdraw"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r76_app_offline",
+     "description": "An app demo with the hub out of testMode but no outbound channel active is offline, so it asks.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "90 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP2",
+        "condition": "temperatureHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "temperature": 88.0
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP2",
+        "status": "awaitingApproval"
+       }
+      },
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP2",
+        "status": "failed"
+       },
+       "missing": true
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r77_app_offline_withdraw",
+     "description": "Clean-up.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIncident",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.closeIncident",
+       "eventObj": {
+        "incident": "RT-APP2",
+        "reason": "release test"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP2",
+        "status": "withdrawn"
+       }
+      }
+     ]
     }
    ]
   },

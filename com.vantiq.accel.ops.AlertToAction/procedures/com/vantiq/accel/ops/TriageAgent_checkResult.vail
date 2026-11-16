@@ -90,7 +90,12 @@ if (problem != null) {
     var category = "other"
     if (raw.category != null) {
         var proposed = ("" + raw.category).trim().toLowerCase()
-        if (["lubrication", "bearing", "cavitation", "misalignment", "seal", "electrical", "process", "sensor", "other"].includes(proposed)) {
+        // The industry pack's categories, which TriageAgent.stopCheck passes on; pumps' when absent.
+        var categories = ["lubrication", "bearing", "cavitation", "misalignment", "seal", "electrical", "process", "sensor", "other"]
+        if (stops.categories != null) {
+            categories = stops.categories
+        }
+        if (categories.includes(proposed)) {
             category = proposed
         }
     }

@@ -1,0 +1,105 @@
+{
+  "name": "com.vantiq.accel.ops.TransformerSimulation",
+  "events": [
+    {
+      "resource": "/topics/com.vantiq.accel.ops.AlertToAction/simulatedReadings",
+      "iterations": 30,
+      "interval": 2000,
+      "ruleList": [
+        {
+          "name": "assetId",
+          "rule": {
+            "value": "T-14"
+          }
+        },
+        {
+          "name": "temperature",
+          "rule": {
+            "step": [
+              82.0,
+              82.6,
+              83.3,
+              84.1,
+              85.0,
+              86.0,
+              86.9,
+              87.7,
+              88.4,
+              89.1,
+              89.8,
+              90.6,
+              91.3,
+              91.9,
+              92.4,
+              92.9,
+              93.3,
+              93.7,
+              94.0,
+              94.3,
+              94.6,
+              94.8,
+              95.0,
+              95.2,
+              95.3,
+              95.5,
+              95.6,
+              95.7,
+              95.8,
+              95.9
+            ]
+          }
+        },
+        {
+          "name": "vibration",
+          "rule": {
+            "step": [
+              2.0,
+              2.1,
+              2.0,
+              2.1,
+              2.2,
+              2.1,
+              2.2,
+              2.3,
+              2.2,
+              2.3,
+              2.4,
+              2.3,
+              2.4,
+              2.5,
+              2.4,
+              2.5,
+              2.5,
+              2.6,
+              2.5,
+              2.6,
+              2.6,
+              2.7,
+              2.6,
+              2.7,
+              2.7,
+              2.8,
+              2.7,
+              2.8,
+              2.8,
+              2.8
+            ]
+          }
+        },
+        {
+          "name": "statusText",
+          "rule": {
+            "value": "Afternoon peak load on feeder 7. Cooling fan 2 on the left radiator isn't running."
+          }
+        },
+        {
+          "name": "timestamp",
+          "rule": {
+            "NOW": null
+          }
+        }
+      ]
+    }
+  ],
+  "ars_relationships": []
+}

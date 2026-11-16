@@ -193,6 +193,37 @@
     "type": "Object",
     "multi": false
    }
+  },
+  {
+   "name": "packGuards",
+   "description": "Saves a pack that raises a shipped stop limit, one without the sensor category, and loads an unknown shipped pack, and returns the error code each threw.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "decideMine",
+   "description": "Decides the asset's waiting approval as the operator screen does, as whoever runs the suite, through Hub.listMyApprovals and Hub.decideApproval.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    },
+    {
+     "name": "decision",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
   }
  ]
 }

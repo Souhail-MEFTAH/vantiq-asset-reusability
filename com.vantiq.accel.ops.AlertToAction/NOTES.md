@@ -1,4 +1,4 @@
-# Alert-to-Action (com.vantiq.accel.ops.AlertToAction) v0.2.0: build notes
+# Alert-to-Action (com.vantiq.accel.ops.AlertToAction): build notes, 0.2.0 released, 0.3.0 in development
 
 Built 2026-10-30 (UTC) on test.vantiq.com 1.45.0-SNAPSHOT, commit 59dfc4d (built 2026-10-22), authored in `AssetReusability_Test`. The 0.2.0 work began on 2026-11-02. The server later ran build `df21f4c` (built 2026-11-03), by 11 November, and has been on `11bf5b9` (built 2026-11-10) since before 15 November. Class: Solution accelerator, wave 1 Differentiate. Codes A1 to An below are this asset's findings.
 
@@ -474,46 +474,309 @@ In the first window 33 of 36 passed. The three failures were one bug in my test 
 | 4 | 2 | 2 | `r27`, `r28` |
 | 3 | 3 | 3 | Ordinary triage in this run |
 
-## 0.3.0 design (in progress, 2026-11-16: findings so far, not yet sent to the coordinator)
+## 0.3.0 design (2026-11-16, approved with conditions; see 0.3.0 build for what changed)
 
-The work stopped at a usage limit. Done so far: the native check, and the start of mapping what's pump-specific. Still to do: the pack format, the screen layout, the interface changes, the proof plan, the risks and the effort. No code or server resource has changed.
+0.3.0 is the demo layer. It adds three things: an operator screen with in-app approval; industry packs as data, with pumps, electric utility distribution and discrete manufacturing; and a shorter start. Every change is additive, so it's a minor version. Nothing is built yet. The parts marked "to probe" are checked before the code that depends on them.
 
-**Native check:**
-- **Shipping packs as data:** an assembly's `selectData` bundles type rows into the install (VIA, `projects/context/assemblies.md`). This is the native route for shipping the three packs. Still to test: whether installed rows can be written, and whether a reinstall overwrites a consumer's edited rows. Safer design: the shipped packs are read-only templates, and a consumer's pack is its own row.
-- **A shorter start:**
-  - `dependentAssemblies` installs missing dependencies with an empty configuration (A17 saw exactly that).
-  - Guardrails (`engine` defaults to categorize), the Hub (all channels off, no `testMode`) and ITSM ticket actions (`target` defaults to mock) work with their defaults.
-  - Foundation's `openAIKeySecret` is required and has no default, so it still needs its own install.
-  - Proposed start: create the Secret, install Foundation, install Alert-to-Action with `{demoMode: true}`. That's 2 installs instead of 5.
-  - Demo mode's offline check must then accept "app channel, no outbound channel active" in place of Hub `testMode`.
-  - If Foundation gets a default secret name, it's one install.
-- **Not used:** nested-assembly configuration mapping (VIA, `assembly-configurable-properties.md`) would let the parent set its dependencies' settings. But "the last configuration saved wins", so in a shared namespace it would overwrite other assets' Hub or Foundation settings.
-- **Clients** (FINDINGS F-T16 to F-T20, and the earlier demo kit's notes):
-  - Name the Client `/system.clients/<name>` in `visibleResources`, or it installs hidden.
-  - Keep code in the Client's own custom code, not in a document Custom Asset, whose URL carries the session token.
-  - Catch every error at the runtime entry points and show only the message.
-  - Never log an `Http` failure object, which holds the Authorization header.
-  - A public procedure missing from a service's interface breaks the whole service (F-T13).
-- **In-app approval:** the Hub 0.3.0 design gives `requestApproval(channel: "app")`, `decideApproval`, `listMyApprovals` and `whoAmI`. The screen should call `Hub.decideApproval` directly, so the identity is the signed-in caller's. Approvers are Vantiq username ids. `demoDecide` stays for email demos.
+### Native check
 
-**Pump-specific content found:**
-- `buildPrompt`: the instructions, rule 1's pump example, rule 7's equipment list, and 8 worked examples. 10,237 bytes.
-- The category list in `checkResult`, and again in `TriageResult.json`'s `category` description.
-- `knownLabels`; the phrase lists in `stopCheck`, `riseInNote`, `noteFlags` and `sensorDoubt`; `demoStopCriteria`; `startDemo` (P-101).
-- The `PumpSimulation` Event Generator, the synthetic manual, `settings`, `findPassages`, `addManual`, `writeAudit`.
-- `MonitoredAsset`, `Reading` and `StopCriteria`, whose descriptions are pump-specific.
+| Need | Native Vantiq 1.45 | Used? |
+|---|---|---|
+| A screen | A Client, shipped in `visibleResources` as `/system.clients/<name>` (F-T16). Pages with a "Single" layout fit the browser window or a phone screen and follow rotation (VIA layout guide). DataTable and ListViewer widgets. An "On Service Event" data stream follows a service's outbound event, here `IncidentChanged`, with no polling. `client.execute` calls a procedure under the signed-in user. | Yes: the whole screen is native widgets, with no custom widget library |
+| A phone | The Vantiq mobile app runs Clients in a WebView under the signed-in user. The Hub's probe P5, still open, covers whether procedure calls carry that user. | Yes. The final check is on a phone |
+| An approval a person taps | Notify works only in the mobile app, and doesn't record the responder reliably (Hub NOTES, native check). | No. Reliable outbound delivery 0.3.0's `app` channel is used instead |
+| Shipping pack data | An assembly's `selectData` bundles type rows into the install. | No. It's untested whether a reinstall overwrites rows a consumer edited, and rows can't be read as a file. Packs ship as visible JSON documents instead: they install read-only and are loaded into a writable type |
+| A demo scenario | Event Generators: one per shipped pack, with the readings inline, as `PumpSimulation` does today. | Yes. A custom pack names a generator the consumer creates in the IDE |
+| Setting dependencies' configuration from the parent | Nested-assembly properties, and an `assemblyconfigs` entry for a dependency inside the parent's resources (VIA `assembly-configuration.md`). | No. "The last configuration saved wins", so in a shared namespace it would overwrite other assets' Hub or Foundation settings |
+| Installing the dependencies | `dependentAssemblies` installs a missing dependency with an empty configuration (A17 saw it). Guardrails, the Hub and ITSM ticket actions work on their defaults. | Yes. Foundation's `openAIKeySecret` is required with no default, so Foundation keeps its own install |
 
-**A constraint for the identical-prompt rule.** `TriageResult`'s descriptions, the category list included, are compiled into the flow's output schema, which is part of every model request. So the pump pack must keep `TriageResult` and `triageFlow` exactly as they are. Other packs need their own result type, with a generic category description, and a second GenAI flow. Both are additive.
+### Industry and language packs
 
-**Proof plan (draft):**
-1. Before any change, add a temporary public renderer to TriageAgent in Test only. It goes into the interface first (F-T13), and it calls `buildPrompt` with fixed inputs per evaluation case: `checkFields`, a note treated as passed unchanged, fixed passages, and `stopCheck`.
-2. Store sha256 hashes only, so held-out text is never printed.
-3. Repeat with the 0.3.0 code and the pump pack, and compare.
-4. Also compare the manual document's bytes, and the deterministic outputs of `checkFields`, `stopCheck`, `noteFlags`, `sensorDoubt` and `knownLabels`.
+**Two kinds of pack**, so a language pack fits later:
+- **Industry packs** carry what the equipment is: asset classes, default limits and stop criteria, the manual for each class, fault categories, the prompt's industry parts and worked examples, reading labels, the asset noun ("pump", "transformer", "machine"), the demo scenario, and industry words for the safety checks. Three ship: `pumps`, `utility-distribution` and `discrete-manufacturing`.
+- **Language packs** carry the words: the screen's labels and the phrase lists the safety checks read in an operator's note. Those lists cover denials, "hasn't stopped", repairs, number words, process instructions and a doubtful instrument. One ships: `en`, holding exactly the lists in 0.2.0's code.
 
-No model calls.
+The summary text, the audit details and the error messages stay in English code in 0.3.0. A language pack for them is a later step, and the docs say so.
 
-**Detectors.** The incident loop detects temperature (Dwell), its rise and vibration. Packs can name those readings: top-oil temperature and tank vibration for a transformer, spindle temperature and vibration for a machine tool. Other conditions arrive as `Alert` events, which a pack's scenario can include.
+**Where packs live.**
+- A new type `com.vantiq.accel.ops.Pack`, one row per pack, keyed by `name`. It's visible and read-only for the `user` profile, like `StopCriteria`.
+- The shipped packs are JSON documents under `com/vantiq/accel/ops/AlertToAction/packs/`. They're visible, so a field engineer can open one in the IDE and copy it.
+
+**How a pack is loaded.**
+- `loadPack(documentName)` reads a pack document, checks it and upserts the `Pack` row. It works on an installed, read-only namespace: the document is read, and the row is ordinary data.
+- `savePack(pack)` does the same from an object, for packs written by hand or by a tool.
+- Both write the pack's stop criteria to `StopCriteria`, which `addStopCriteria` already does today. They add each manual to the `EquipmentManuals` index through `addManual`. A manual given as text is first written as a namespace document named `com/vantiq/accel/ops/AlertToAction/packs/<pack>/<class>.md`.
+- Loading refuses a pack whose patterns don't compile, whose limits aren't numbers, or whose categories don't include `sensor` and `other`. The errors are `invalidRequest`, with every problem listed, as `addStopCriteria` does.
+- The `en` language pack and the `pumps` pack load themselves on first use, so a 0.2.0 namespace behaves as before without any call.
+
+**Which pack applies.** Each pack lists its asset classes, and triage uses the pack that defines the alert's class. So a namespace can show pumps and transformers side by side, with no switch to flip. A class no pack defines falls back to the `pack` setting, whose default is `pumps`. That's exactly 0.2.0's behaviour for a class with no row, the compressor case b09 included. The language comes from the `language` setting, default `en`.
+
+**The format** (one JSON object, shown for pumps; `…` marks text kept byte for byte from 0.2.0's code):
+
+```
+{
+  "name": "pumps", "kind": "industry", "version": "1", "title": "Pump station",
+  "evaluated": true, "resultSchema": "TriageResult",
+  "assetNoun": "pump",
+  "assetClasses": [{
+    "assetClass": "centrifugal-pump", "title": "Centrifugal pump",
+    "manualDocument": "com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md",
+    "defaults": {"temperatureMax": 80, "vibrationMax": 4.5, "dwellSeconds": 20, "temperatureStop": 95, "vibrationStop": 7.1},
+    "stopCriteria": {"limits": {...}, "rises": {...}, "observations": [...]}   // today's demoStopCriteria
+  }],
+  "readingLabels": {"temperature": "Bearing frame temperature (°C)", "vibration": "Vibration (mm/s)", ...},
+  "categories": ["lubrication", "bearing", "cavitation", "misalignment", "seal", "electrical", "process", "sensor", "other"],
+  "prompt": {
+    "symptomExample": "in a pump manual, a hot bearing frame with high vibration is a bearing problem, so name the bearings and plan a bearing change",
+    "handsOnExamples": "alignment, bearings, seals, couplings",
+    "examples": ["Example 1. …", …, "Example 8. …"]
+  },
+  "safetyWords": {"riseSubjects": "bearing|frame"},
+  "scenario": {"assetId": "P-101", "name": "Cooling water pump 1", "assetClass": "centrifugal-pump", "site": "…",
+               "generator": "com.vantiq.accel.ops.PumpSimulation", "note": "…"},
+  "labels": {"appTitle": "Pump station", "asset": "Pump"}
+}
+```
+
+Rules on the format:
+- `resultSchema` names the output type. Pumps keep `TriageResult` and `triageFlow` byte for byte (see the proof below).
+- Packs with `"PackTriageResult"` use a second flow, `triageFlowPack`, and a type with the same fields. That type's category description says "one of the categories the instructions list", and their prompt gets one extra line naming the pack's categories.
+- `evaluated` is false for the two new packs. The screen and the README show that.
+
+**The two new packs**, written from scratch, with no vendor text:
+- **`utility-distribution`:** a pad-mounted distribution transformer, `T-14`.
+  - Readings: top-oil temperature (the `temperature` reading) and tank vibration, the hum of a loosening core (`vibration`).
+  - Stop criteria: the top-oil trip limit; and observations of an oil leak, smoke, arcing or a loud buzz, and a pressure-relief operation.
+  - Categories: `overload`, `cooling`, `insulation`, `oil`, `connection`, `core`, `sensor`, `other`.
+  - A synthetic manual of about 6 KB, and a generator scenario: a summer peak load with a fan failure.
+  - Dissolved-gas alarms come in as `Alert` events. The manual says so.
+- **`discrete-manufacturing`:** a CNC machining centre spindle, `S-3`.
+  - Readings: spindle temperature and spindle vibration.
+  - Stop criteria: the spindle temperature and vibration limits; and observations of a crash, smoke, a grinding noise and a coolant spray at the spindle.
+  - Categories: `lubrication`, `bearing`, `imbalance`, `toolholder`, `coolant`, `drive`, `sensor`, `other`.
+  - A synthetic manual and a scenario: bearing wear showing as rising vibration.
+
+**Detection stays as it is.** The loop detects temperature (Dwell), a fast rise (AccumulateState and Threshold) and vibration (Threshold). A pack names those readings; it doesn't add detectors. Other conditions arrive as `Alert` events, as in 0.2.0. Generic detectors over any reading would change `Telemetry`'s schema, so they belong in a major version.
+
+### The operator screen
+
+A Client, `com.vantiq.accel.ops.OperatorScreen`, visible, with no document Custom Assets. Its code sits in the Client's own controllers, so no asset URL carries the session token (F-T17).
+
+**Pages:**
+- **Start** (Single layout, one vertical column that also reads on a phone):
+  - **Top bar:** the title from the pack, the signed-in person's name from `whoAmI`, and Start demo, shown only in demo mode, with a pack choice when more than one pack has a scenario.
+  - **Assets:** a list of each asset's label, class and state (normal, in alarm, or its open incident's status), coloured by state.
+  - **Open incidents:** a list of the asset, condition, severity, the stop flag and the status. Tapping one opens the incident page.
+  - **Waiting for you:** the caller's pending approvals from `listMyApprovals`, each opening its incident.
+- **Incident** (Browser layout, scrolls on a phone):
+  - **Header:** the asset and the condition. A severity badge, red at 5 with "Stop the asset now". The status.
+  - **Readings against limits:** the computed facts, with the reading labels from the pack.
+  - **The AI proposal**, labelled "proposed by AI, check it before acting": the diagnosis, the steps, the category, the confidence as a routing signal, and the manual sections.
+  - **What the safety screen removed:**
+    - personal data counts;
+    - a withheld or flagged note;
+    - labels left out;
+    - a fallback triage and why.
+  - **Approval:** the status and level, and who decided. Approve and Reject, with an optional comment, appear only when the approval is in the caller's `listMyApprovals`. For anyone else the box is read-only.
+  - **Ticket:** the number, link and status.
+  - **History:** every step, newest last.
+  - **Repeated alarms:** the new conditions and the stop criteria met since the incident opened.
+- **Live updates:** an On Service Event data stream on `IncidentChanged` refreshes the lists and the open incident. A Refresh button is there too, for a phone that slept.
+
+**What it calls.** Public procedures only, and none takes an identity:
+
+| Call | Exists? | Who may call it |
+|---|---|---|
+| `AlertToAction.screenState()` | New: demo mode, version, the language's labels, the packs with a scenario, `approvalChannel` | Read only |
+| `AlertToAction.listAssets(limit?)` | New: `MonitoredAsset` rows with labels from their pack and their newest open incident's status | Read only |
+| `AlertToAction.listIncidents(status?, assetId?, limit?)` | 0.2.0 | Read only |
+| `AlertToAction.getIncident(incident)` | 0.2.0. It already returns triage, screening, approval, ticket and history | Read only |
+| `Hub.whoAmI()`, `Hub.listMyApprovals(status?, limit?)` | Hub 0.3.0 | Read only |
+| `Hub.decideApproval(approvalId, decision, comment?)` | Hub 0.3.0. The decision is `approve` or `reject`, the defaults Alert-to-Action already asks with | The approver; the Hub checks who it is |
+| `AlertToAction.startDemo(pack?)` | 0.2.0, plus an optional `pack` | Demo mode only. A namespace developer, because it writes `MonitoredAsset` |
+
+**Client safety:**
+- Every handler and data-stream callback is wrapped. An error shows only its message through `client.errorDialog`, never the runtime's abort dialog with script URLs (F-T19).
+- A failed call shows the server's first error code and message, never the failure object, which holds the Authorization header (F-T18).
+- Launch parameters aren't read through `getRequestParameters` (F-T18).
+- No text from an alert is inserted as HTML. Widgets get it as text.
+
+### In-app approval
+
+- **`approvalChannel` accepts `app`.** Approvers (`approver`, `escalationApprover`, `MonitoredAsset.approver`) are then Vantiq username ids, which people read from `whoAmI` on the screen. Today an unknown channel silently becomes `email`. In 0.3.0 that's a `healthCheck` issue.
+- **The demo's default is `app`.** A new setting, `demoApprovalChannel`, defaults to `app`; `email` keeps 0.2.0's email demo and `demoDecide`.
+  - `startDemo` records the caller as the demo approver and escalation approver on the demo asset's row, so the presenter taps Approve.
+  - In demo mode the asset's approver is used only when it was set by `startDemo`.
+- **The offline check** accepts the Hub in `testMode`, or the `app` channel with no outbound channel active. So the demo runs on the Hub's defaults. Technician messages are then skipped, since nothing is active to carry them, and the screen shows that.
+- **`healthCheck`** reports an issue when `approvalChannel` is `app` and the installed Hub has no `decideApproval` (a Hub before 0.3.0), or when an `app` approver doesn't look like a username id.
+
+### A shorter start
+
+From five installs in order to this:
+1. Create the Secret with your OpenAI key.
+2. Install AI Foundation with `{openAIKeySecret}`.
+3. Install Alert-to-Action with `{demoMode: true}`. Guardrails, Reliable outbound delivery 0.3.0 and ITSM ticket actions come with it, on their defaults.
+4. Open Operator screen and press Start demo.
+
+If Foundation gave `openAIKeySecret` a default name, step 2 would go too. That's for the Foundation's owner to decide. To probe: a dependency install into a clean namespace, which has never been timed. The Test namespaces have everything installed.
+
+**README:** a one-page front: what it is, the ten-minute start above, and what to change for a customer (a pack, an approver, the ticket target), with the reference below it. **Field kit:** the demo runs on the screen, re-skinning is "load a pack", and a page shows how to write one.
+
+### Interface changes, all additive
+
+| Kind | Change |
+|---|---|
+| Settings | `approvalChannel` accepts `app`. New: `pack` (default `pumps`), `language` (default `en`), `demoApprovalChannel` (default `app`) |
+| AlertToAction procedures | New: `screenState()`, `listAssets(limit?)`, `loadPack(documentName)`, `savePack(pack)`, `getPack(name)`, `listPacks()`. `startDemo` gains an optional `pack` |
+| TriageAgent procedures | `knownLabels()` adds the reading names the pack declares, an extra field and longer lists. No new procedure |
+| Types | New, visible: `Pack`. New, hidden: `PackTriageResult` |
+| Flows | New, hidden: `TriageAgent.triageFlowPack`. `triageFlow` is unchanged |
+| Client | New, visible: `com.vantiq.accel.ops.OperatorScreen` |
+| Documents | New, visible: three packs, `en`, two manuals |
+| Event Generators | New: `TransformerSimulation`, `SpindleSimulation`. `PumpSimulation` is unchanged |
+| Dependencies | Reliable outbound delivery 0.3.0 or later for the `app` channel. Older Hubs still work for email, Teams and Slack |
+
+### Keeping the evaluation's prompt byte-identical
+
+The pump pack must reproduce 0.2.0's model request exactly. That covers three things:
+- the messages `buildPrompt` writes;
+- the output schema compiled from `TriageResult`;
+- the manual passages the search returns.
+
+**The proof, with no model calls:**
+1. **Capture 0.2.0, before any change.**
+   - In Test, add a temporary public procedure to TriageAgent. It goes into the interface first (F-T13), and it calls `buildPrompt` for every evaluation case: all 52, plus the 10 retired ones.
+   - Its inputs are fixed: the case's `checkFields` subject; the note as if the screen passed it unchanged; a fixed set of four passages from the pump manual, plus an empty set; and `stopCheck`'s result. The fence id is fixed for the comparison.
+   - It returns only a SHA-256 of each rendered prompt, so held-out text is never printed. It also returns hashes of `checkFields`, `stopCheck`, `noteFlags`, `sensorDoubt` and `knownLabels` for each case.
+   - The procedure is removed straight after, and the service restored, as with the probe on 2026-11-15.
+2. **Repeat with the 0.3.0 code and the `en` and `pumps` packs loaded,** and compare all hashes. Any difference stops the build, and I tell you before changing anything.
+3. **Static checks:**
+   - `TriageResult.json` and `TriageAgent_triageFlow.json` are byte-identical to 0.2.0's in Git.
+   - The flow's compiled `script` in Test is unchanged.
+   - The pump manual document and its index entry are unchanged, and it isn't re-added.
+4. **What the proof can't cover:** the Guardrails screen result and the semantic search ranking. Both run unchanged code on unchanged data: the same document, and the same index entry. Neither is re-saved.
+
+If anything can't be kept identical, I stop and tell you first.
+
+### Evaluation sets for the new packs (proposed, not run)
+
+| Pack | Cases | Suites | Cost per run |
+|---|---|---|---|
+| `utility-distribution` | 16 built-in, 12 held-out | schema and judge, 90% thresholds as today | About $0.15 |
+| `discrete-manufacturing` | 16 built-in, 12 held-out | the same | About $0.15 |
+
+- The cost is scaled from run 6: 52 cases for about $0.27, so about $0.005 per case. Two runs per pack would be about $0.60 for both.
+- The held-out cases would be written by separate sessions from the pack's manual alone, as for pumps.
+- Each set has stop-at-once, near-stop, injection and personal-data cases in about the pump set's proportions.
+- Until they run, the screen shows "not evaluated" for these packs, and the README says so.
+
+### Risks
+
+1. **The identical prompt:** the extraction is exact string surgery. The proof catches any slip before release.
+2. **Hub 0.3.0 isn't published.** The screen's approval needs it in the catalog and in Test2. With an older Hub, `healthCheck` says why and the other channels still work.
+3. **No User-profile token yet.** Until there is one, I can't show that an operator with only the `user` profile can read the screen and decide. The Hub's probes P2, P3 and P6 also wait on it.
+4. **The phone:** I can't sign in. The final check is a list you click through, in a browser and in the Vantiq mobile app. The Hub's P5, whether calls from the app carry the user, is in that list.
+5. **Authoring a Client as JSON** without the IDE's designer: it's checked against VIA's client schema before saving. Layout problems show only in your click-through.
+6. **The demo approver:** only the person who pressed Start demo can approve, by design. Someone else opening the screen sees the approval read-only.
+7. **Detection covers temperature, its rise and vibration only.** That's honest for a transformer and a spindle, but it isn't a full utility model. Dissolved gas and partial discharge come in as `Alert` events.
+8. **A clean-namespace install has never been timed.** The ten-minute start is an estimate until someone runs it.
+9. **The new packs aren't evaluated.** They run on the same rules and a second flow, and their stop criteria are decided in code as for pumps.
+
+### Effort
+
+About 9 to 10 working sessions:
+
+| Part | Sessions |
+|---|---|
+| Pack type, loading, refactoring the triage to read packs | 1.5 |
+| The proof harness and its runs | 0.5 |
+| Two packs, with manuals, scenarios and examples | 1.5 |
+| The second flow and type | 0.25 |
+| The `app` channel, the demo approver and the offline check | 0.5 |
+| The screen | 2 |
+| Release tests | 1 |
+| Docs and the click-through list | 1 |
+| Independent review, fixes and release windows | 1 |
+
+Model spend:
+- No re-evaluation for pumps.
+- About $0.10 for release windows and a smoke run of each new pack's scenario.
+- $0.60 if you approve the two new evaluation sets, on top of that.
+
+## 0.3.0 build (2026-11-16, in Test only)
+
+The coordinator approved the design on 2026-11-16 with four conditions: protect the packs, record the proof's flow hash and remove its procedure, show one page of the screen early, and have the independent review cover the new paths. Nothing is in Test2 or the catalog yet.
+
+### What changed from the design
+
+- **Shipped packs live in code, not only in documents.** A document's `content` comes back as a `/docs/...` URL. Reading the text through `Template.format("${body}", {body: Template.documentReference(name)})` parses a JSON document and interprets its escape sequences, so `\b` in a stop pattern came back as a backspace (A21). So `tools/build_packs.py` checks the four pack documents and generates `TriageAgent.shippedPacks()`, a public procedure returning them as one JSON object literal. A literal compiles to an identical value (checked). The documents still ship, visible, for people to read and copy; the code reads `shippedPacks`.
+- **`loadPack(name)` takes a shipped pack's name,** not a document name. Packs of your own go through `savePack(pack)`. Neither writes a manual as a new document: a pack names a manual document that already exists.
+- **Shipped packs apply without loading.** `TriageAgent.packFor` takes a loaded `Pack` row first and the shipped copy otherwise, so a namespace that never loads a pack behaves as 0.2.0 did. Nothing loads itself on first use.
+- **`knownLabels` is unchanged.** The new packs use the same reading names as pumps, so nothing needed adding, and leaving it alone kept its hashes identical.
+- **`stopCheck` falls back to the pack's stop criteria** when a class has no `StopCriteria` row. A row still wins, as in 0.2.0.
+- **`healthCheck`** reports an issue when `approvalChannel` is `app` and the hub's `approvalChannels` lack `app`, rather than looking for `decideApproval`.
+- **`listPacks` and `getPack` compare a loaded pack with its shipped copy every time** (deep equality, then `checkPack` for what it loosens) instead of trusting the row's flags. A row written to the type directly, without `savePack`, still shows as edited and looser; tested in Test on 2026-11-16 with a top-oil stop limit raised by 20, then restored with `loadPack`.
+- **The `ApprovalDecided` rule leaves cancellations out.** r69 failed in Test on 2026-11-16: the withdrawal cancelled the approval one second after it was asked, and the hub's cancelled event reached `DecisionCollaboration` after `closeIncident` had closed the collaboration ("is not active (status is completed)"). The same race existed in 0.2.0; its withdrawal tests happened to win it. `applyDecision` already ignored cancelled outcomes, so nothing else changes.
+- **The short incident view carries `stopCriterionMet`,** for the screen's stop column. Additive.
+- **`screenState` returns `readingLabels`** per asset class from its industry pack, and the `en` pack has the incident page's labels.
+- **`packFor` skips a stored pack that lacks parts triage reads,** and a `pack` or `language` setting that names a pack of the wrong kind, with a warning in the log. Found while writing the security notes: such a row would have made `buildPrompt` throw, and the incident fail at `triage` instead of falling back. `stopCheck` also no longer needs `safetyWords`, which `checkPack` lets a pack leave out.
+
+### The pump prompt is unchanged
+
+`eval/prompt_proof.py capture <label>` adds a temporary public `TriageAgent.proofHashes` (interface first, F-T13), runs it over all 62 cases ever in the sets (52 current, 10 retired), and stores only SHA-256 hashes in `eval/proof/`. For each case it hashes `checkFields`, `noteFlags`, `sensorDoubt`, `stopCheck`'s core fields, the prompt with two fixed passages and with none (the fence id normalised), `knownLabels` and `finishTriage` on a fixed answer. It then restores the service from the repo, deletes the probe, and records `triageFlow`'s compiled script hash before and after.
+
+| Capture | When | Differs from 0.2.0 |
+|---|---|---|
+| `0.2.0`, `0.2.0-repeat` | Before any change, twice | Baseline; the repeat matched |
+| `0.3.0-shipped` | 0.3.0 code, no pack loaded | 0 of 62 |
+| `0.3.0-loaded` | `en` and `pumps` loaded | 0 of 62 |
+| `0.3.0-allpacks` | All four packs loaded | 0 of 62 |
+| `0.3.0-app` | After the `app` channel changes | 0 of 62 |
+| `0.3.0-fallback` | After `stopCheck`'s pack fallback | 0 of 62 |
+| `0.3.0-guarded` | After `packFor`'s checks and `stopCheck`'s `safetyWords` guard | 0 of 62 |
+
+`triageFlow`'s compiled script hash was `b9e8b02f…` before and after every capture. In Git, `TriageResult.json`, `TriageAgent_triageFlow.json`, `TriageAgent_knownLabels.vail`, the pump manual and `PumpSimulation` are identical to 0.2.0's (commit `b444ad4`). No model call was made for the proof. `tools/extract_02_packs.py` cut the pump pack and the `en` pack out of 0.2.0's code and checks that they put back together give 0.2.0's instructions exactly.
+
+### Pack protections (condition 1)
+
+| Protection | How | Tested |
+|---|---|---|
+| A `user`-profile caller can't write a pack | `Pack` and `StopCriteria` are `ars_readOnly` for `user`. `savePack` turns the write error into `notAllowed`; `loadPack` goes through `savePack` | Not yet: needs the User-profile token. The refusal test (`_packGuards` with the token) is written |
+| Not on the type directly either | The same `ars_readOnly` | Not yet, same reason |
+| An audit record for every change | `writeAudit("packChanged", ...)`, written whatever `auditRecords` says, `contextId` `pack:<name>` | Yes, Test |
+| `healthCheck` lists the packs and warns about edited ones | `packs` in the result; a warning per pack that differs, saying whether its stop rules are looser | Yes, Test, including a direct write |
+| A pack can't drop or loosen a shipped pack's stop rules without saying so | `checkPack` lists what it loosens; `savePack` throws `weakensStopRules` unless `allowWeaker: true`, and the audit record names what was loosened | Yes, Test, and release test r67 |
+| Invalid packs are refused | `checkPack` lists every problem; `invalidRequest` | Yes, r67 |
+
+### Security review update for 0.3.0 (for the independent reviewer)
+
+What a `user`-profile member of the namespace can do through the new paths, by reading the code; nothing here is tried with a `user` token yet:
+- **Read:** `screenState`, `listAssets`, `listIncidents`, `getIncident`, `listPacks`, `getPack`, `TriageAgent.shippedPacks`, and the hub's `whoAmI` and `listMyApprovals` (their own approvals only). These show asset names, limits, incident summaries that already passed the output screen, approver ids and pack contents. No Secret or credential is in any of them. `Incident` was already readable by every member in 0.2.0.
+- **Decide:** the hub's `decideApproval`, only for an approval whose approver is the caller; the hub takes the decider from the server's `ars_createdBy` (Hub NOTES, P1).
+- **Not:** `startDemo`, `loadPack`, `savePack`, `addStopCriteria`, `addManual`, `closeIncident`, `retryTicket`: each writes a type that is read-only for `user`.
+
+The screen (F-T17 to F-T19): its code is in the Client's own custom code, with no document Custom Assets; it shows a failed call's first error code and message, never the failure object; every handler is wrapped; it reads no launch parameters; alert text goes into widgets as text, not HTML. It calls public procedures only, and passes no identity.
+
+Residual risks:
+1. A namespace developer can still write `Pack` or `StopCriteria` directly, with no check and no audit record. `healthCheck` and `listPacks` show the result as edited and looser; `StopCriteria` rows are as exposed as in 0.2.0 (S2).
+2. A `Pack` row written directly reaches triage unchecked. One that lacks parts triage reads is skipped with a warning in the log, and the shipped copy of the same name applies (tested in Test on 2026-11-16 with the transformer pack's prompt removed). One whose parts are present but wrong, such as a misleading example, is used as written.
+3. `allowWeaker: true` stores looser stop rules on purpose. It's audited and flagged; it can't be prevented for a developer.
+4. In an `app` demo, whoever presses Start demo becomes the approver of the demo asset. Only developers can press it.
+5. `getIncident` shows the approver's username id to every member; ids aren't secret, and the hub refuses decisions from anyone else.
+
+### Findings
+
+- **A21 (for FINDINGS).** VAIL can't read a JSON document's text as written. A document's `content` is a `/docs/...` URL, and `Template.format` over `Template.documentReference(name)` returns a JSON document already parsed, with its escape sequences interpreted (`\b` became a backspace). Workaround: generate the data as a VAIL object literal.
+
+### Not done yet
+
+- The rest of the operator screen is written but not saved to Test: `tools/build_client.py` now builds the incident page (readings, proposal, screening, repeated alarms, approval, Approve and Reject through `decideApproval` after a confirmation, ticket, the demo's close-ticket button, history), the pack choice with "not evaluated", and the id under the title. It validates against VIA's client schema, compiles, and ran against a fake client (Approve only for the approver, no token in any dialog). Condition 3: it waits until someone has seen the start page render. The start page skeleton is saved in Test; the coordinator has the steps.
+- Release tests r67 to r77 written; not yet run as a whole in Test.
+- User-profile tests (pack refusal, reading the screen, deciding), when the tokens exist.
+- In Test2, under the lock: the release window with the `app` suites (needs Hub 0.3.0 published), and one smoke triage per new pack with the real key. Test has a placeholder key, so triage falls back there.
+- The independent review (condition 4) and the click-through list run by the user.
+- Evaluation sets for the new packs: proposed above, not written, not approved to run.
+- Backlog: pumps move onto the pack flow, `triageFlowPack`, at the next evaluated release.
 
 ## Status
 
@@ -524,7 +787,8 @@ No model calls.
   - `ruleChecks` 97/97;
   - the independent review of 0.2.0: 13 findings, all fixed or answered.
 - **Not passing:** AI evaluation. Run 6 missed the held-out judge threshold by one case (18/21, 19 needed); the other three suites met theirs. 0.2.0 ships under the coordinator's rule, because stop-at-once improved from 3 of 12 to 2 of 30 answers, with no false stops. No baseline is set.
-- **Platform:** B24 (A19) is fixed on build `3aff8d0`. A20, a procedure call in `&&` or `||` that always runs, is recorded for FINDINGS.
+- **Platform:** B24 (A19) is fixed on build `3aff8d0`. A20, a procedure call in `&&` or `||` that always runs, and A21, JSON documents parsed on reading, are recorded for FINDINGS.
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
+- **0.3.0:** built in Test only; see *0.3.0 build*. The pump prompt is proven unchanged. `AGENTS.md` describes 0.3.0 as not yet released.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

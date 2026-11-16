@@ -1,0 +1,37 @@
+// Release-suite check (test material, not shipped): the pack protections refuse a pack that raises a
+// shipped stop limit, a pack without the sensor category and an unknown shipped pack. Returns the error
+// code each refusal threw; the suite declares those errors, so the report counts them as expected.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.packGuards(): Object
+
+var result = {weakened: null, invalid: null, unknown: null}
+var found = com.vantiq.accel.ops.AlertToAction.getPack("pumps")
+var weaker = parse(stringify(found.pack))
+var weakerClass = weaker.assetClasses[0]
+var weakerLimits = weakerClass.stopCriteria.limits
+weakerLimits.temperature = 120
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(weaker)
+} catch (weakenedError) {
+    result.weakened = weakenedError.code
+}
+var broken = parse(stringify(found.pack))
+var kept = []
+for (category in broken.categories) {
+    if (category != "sensor") {
+        kept.push(category)
+    }
+}
+broken.categories = kept
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(broken)
+} catch (invalidError) {
+    result.invalid = invalidError.code
+}
+try {
+    com.vantiq.accel.ops.AlertToAction.loadPack("no-such-pack")
+} catch (unknownError) {
+    result.unknown = unknownError.code
+}
+return result

@@ -1,6 +1,6 @@
 // The short view of an incident that listIncidents returns and the IncidentChanged event carries: ids,
-// asset, condition, status, severity, the current approval and the ticket, without the summary text or
-// the history.
+// asset, condition, status, severity and whether a stop criterion was met, the current approval and the
+// ticket, without the summary text or the history.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE AlertToAction.view(
@@ -26,6 +26,7 @@ if (incident.triage != null) {
     summary.category = incident.triage.category
     summary.fallback = incident.triage.fallback
     summary.injectionSuspected = incident.triage.injectionSuspected
+    summary.stopCriterionMet = incident.triage.stopCriterionMet == true
 }
 if (incident.repeatAlerts != null) {
     summary.repeatAlerts = {conditions: incident.repeatAlerts.conditions, stopCrossed: incident.repeatAlerts.stopCrossed, lastAt: incident.repeatAlerts.lastAt}

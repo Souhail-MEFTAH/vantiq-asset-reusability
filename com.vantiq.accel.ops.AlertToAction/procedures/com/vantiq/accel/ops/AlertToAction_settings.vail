@@ -1,8 +1,11 @@
 // The incident loop's settings from the install configuration, with defaults and limits applied. Demo mode
-// always asks for approvals by email from approver@example.com and supervisor@example.com, whatever is
-// configured, so a simulated reply can never be made in a real person's name; it fills in an example.com
+// never uses the configured approvers. With demoApprovalChannel app (the default) it asks on the operator
+// screen, where only the person who pressed Start demo can decide: startDemo records them on the demo
+// asset's row. With email it asks approver@example.com and supervisor@example.com by email, as 0.2.0 did,
+// so a simulated reply can never be made in a real person's name. Either way it fills in an example.com
 // technician when none is set and escalates after 120 seconds so a demo can show it. Nothing can reach
-// those addresses: demo mode refuses to run unless Reliable outbound delivery is in testMode. The ticket
+// those addresses: demo mode refuses to run unless Reliable outbound delivery is in testMode or, in an app
+// demo, has no outbound channel active (AlertToAction.offlineProblems). The ticket
 // source names this asset in every ticket key, screenTopics tells the safety screen what this asset's text
 // is about, and openStatuses and closedStatuses are every status an incident can have.
 package com.vantiq.accel.ops
@@ -20,6 +23,9 @@ var technicians = ResourceConfig.getOrDefault("technicians", [])
 var assignmentGroup = ResourceConfig.getOrDefault("assignmentGroup", "")
 var auditRecords = ResourceConfig.getOrDefault("auditRecords", "tagged")
 var acceptUnknownAssets = ResourceConfig.getOrDefault("acceptUnknownAssets", false) == true
+var demoApprovalChannel = ResourceConfig.getOrDefault("demoApprovalChannel", "app")
+var defaultPack = ResourceConfig.getOrDefault("pack", "pumps")
+var language = ResourceConfig.getOrDefault("language", "en")
 
 // A text setting mapped to nothing reads as null.
 if (approver == null) {
@@ -35,8 +41,24 @@ if (assignmentGroup == null) {
     assignmentGroup = ""
 }
 var channel = "email"
-if (approvalChannel != null && ["email", "teams", "slack"].includes(approvalChannel.trim().toLowerCase())) {
+var channelKnown = true
+if (approvalChannel != null && ["app", "email", "teams", "slack"].includes(approvalChannel.trim().toLowerCase())) {
     channel = approvalChannel.trim().toLowerCase()
+} else if (approvalChannel != null) {
+    // healthCheck names an unknown value instead of letting email stand in for it silently.
+    channelKnown = false
+}
+var demoChannel = "app"
+if (demoApprovalChannel != null) {
+    if (("" + demoApprovalChannel).trim().toLowerCase() == "email") {
+        demoChannel = "email"
+    }
+}
+if (defaultPack == null) {
+    defaultPack = "pumps"
+}
+if (language == null) {
+    language = "en"
 }
 var techChannel = "email"
 if (technicianChannel != null && ["email", "teams", "slack", "sms", "chatbot", "push"].includes(technicianChannel.trim().toLowerCase())) {
@@ -61,6 +83,10 @@ if (escalateAfterSeconds != null) {
 var result = {
     demoMode: demoMode,
     approvalChannel: channel,
+    approvalChannelKnown: channelKnown,
+    demoApprovalChannel: demoChannel,
+    pack: ("" + defaultPack).trim(),
+    language: ("" + language).trim(),
     approver: approver.trim(),
     approvalTarget: approvalTarget.trim(),
     escalationApprover: escalationApprover.trim(),
@@ -70,7 +96,7 @@ var result = {
     assignmentGroup: assignmentGroup.trim(),
     auditRecords: audits,
     acceptUnknownAssets: acceptUnknownAssets,
-    assetVersion: "0.2.0",
+    assetVersion: "0.3.0",
     screenTopics: "Industrial equipment maintenance: equipment alarms, sensor readings, fault diagnoses, repair steps and maintenance tickets",
     ticketSource: "alert-to-action",
     openStatuses: ["open", "awaitingApproval", "escalated", "approved", "ticketRaised", "ticketFailed"],
@@ -79,7 +105,16 @@ var result = {
     demoGenerator: "com.vantiq.accel.ops.PumpSimulation",
     demoManual: "com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md"
 }
-if (demoMode) {
+if (demoMode && demoChannel == "app") {
+    // The presenter approves on the operator screen: startDemo records them as the demo asset's approver.
+    result.approvalChannel = "app"
+    result.approver = ""
+    result.escalationApprover = ""
+    if (techs.size() == 0) {
+        result.technicians = ["technician@example.com"]
+    }
+    result.escalateAfterSeconds = 120
+} else if (demoMode) {
     result.approvalChannel = "email"
     result.approver = "approver@example.com"
     result.escalationApprover = "supervisor@example.com"

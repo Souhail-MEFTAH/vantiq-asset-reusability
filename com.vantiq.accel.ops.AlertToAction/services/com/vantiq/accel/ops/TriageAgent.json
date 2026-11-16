@@ -286,6 +286,15 @@
         "type": "Object",
         "multi": false
       }
+    },
+    {
+      "name": "shippedPacks",
+      "description": "The shipped industry and language packs, as {name: pack}: the copies loaded packs are compared with, and what applies when a namespace has loaded none. Only reads.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
     }
   ],
   "agentFrameworkVersion": "1.1",

@@ -1,0 +1,47 @@
+// The operator screen's asset list: each MonitoredAsset row with its name, equipment class and state.
+// The state is "normal", or the status of the asset's newest open incident, with that incident's id,
+// condition and severity. Only reads, and takes no identity. Returns at most limit rows, ordered by asset
+// id.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.listAssets(
+    limit Integer DESCRIPTION "How many assets to return, 1 to 500. Defaults to 100."
+): Object ARRAY
+
+var cfg = AlertToAction.settings()
+var max = 100
+if (limit != null) {
+    if (limit > 0) {
+        max = limit
+    }
+}
+if (max > 500) {
+    max = 500
+}
+var assets = SELECT FROM com.vantiq.accel.ops.MonitoredAsset WITH LIMIT = max ORDER BY assetId
+var openWhere = {status: {"$in": cfg.openStatuses}}
+var open = SELECT incidentId, assetId, status, condition, triage FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1000 WHERE openWhere ORDER BY detectedAt DESC
+var newest = {}
+for (row in open) {
+    if (newest[row.assetId] == null) {
+        newest[row.assetId] = row
+    }
+}
+var result = []
+for (asset in assets) {
+    var view = {assetId: asset.assetId, name: asset.assetId, assetClass: asset.assetClass, site: asset.site, state: "normal", incidentId: null, condition: null, severity: null}
+    if (asset.name != null) {
+        view.name = asset.name
+    }
+    var incident = newest[asset.assetId]
+    if (incident != null) {
+        view.state = incident.status
+        view.incidentId = incident.incidentId
+        view.condition = incident.condition
+        if (incident.triage != null) {
+            view.severity = incident.triage.severity
+        }
+    }
+    result.push(view)
+}
+return result

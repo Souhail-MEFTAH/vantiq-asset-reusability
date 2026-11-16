@@ -231,8 +231,16 @@
     },
     {
       "name": "startDemo",
-      "description": "Starts the offline demo (demo mode only): makes sure the demo pump P-101 is in the asset model and its synthetic manual is in the EquipmentManuals index, then runs the native Event Generator PumpSimulation, which sends one reading every 2 seconds for a minute. The temperature passes its 80 °C limit after about 12 seconds and stays there, so the Dwell detector opens an incident after about 35 seconds; the vibration crosses its limit later, and that second alarm joins the open incident instead of opening another. Throws com.vantiq.accel.ops.demoModeOff outside demo mode and demoNotOffline when a dependency could send for real.",
-      "parameters": [],
+      "description": "Starts the offline demo (demo mode only) for an industry pack's scenario, by default the pack setting's: writes the scenario's asset with its class's default limits, makes sure the pack's stop criteria and manual are loaded, and runs the scenario's Event Generator. In an app demo the caller becomes the asset's approver and approves on the operator screen. Throws com.vantiq.accel.ops.demoModeOff outside demo mode, demoNotOffline when a dependency could send for real, and invalidRequest for a pack with no scenario.",
+      "parameters": [
+        {
+          "name": "pack",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "The industry pack whose scenario to play, for example pumps, utility-distribution or discrete-manufacturing. Defaults to the pack setting."
+        }
+      ],
       "returnType": {
         "type": "Object",
         "multi": false
@@ -315,6 +323,99 @@
       "returnType": {
         "type": "String",
         "multi": false
+      }
+    },
+    {
+      "name": "screenState",
+      "description": "What the operator screen needs before it draws anything: the version, whether demo mode is on, the approval channel, and the labels in the configured language. Only reads, and takes no identity. Returns {version, namespace, demoMode, approvalChannel, labels}.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listAssets",
+      "description": "The operator screen's asset list: each MonitoredAsset row with its name, equipment class and state, which is normal or the status of its newest open incident, with that incident's id, condition and severity. Only reads, and takes no identity.",
+      "parameters": [
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "How many assets to return, 1 to 500. Defaults to 100."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "savePack",
+      "description": "Stores an industry or language pack after checking it, and applies an industry pack's stop criteria. A pack that loosens a shipped pack's stop rules is refused unless allowWeaker is true. Every change writes an audit record. Only a namespace developer or admin can write packs. Throws com.vantiq.accel.ops.invalidRequest, weakensStopRules or notAllowed.",
+      "parameters": [
+        {
+          "name": "pack",
+          "type": "Object",
+          "multi": false,
+          "required": true,
+          "description": "The pack, in the form of the shipped documents under com/vantiq/accel/ops/AlertToAction/packs/."
+        },
+        {
+          "name": "allowWeaker",
+          "type": "Boolean",
+          "multi": false,
+          "required": false,
+          "description": "true stores a pack that loosens the shipped pack's stop rules. Defaults to false."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "loadPack",
+      "description": "Loads a shipped pack by name, replacing any edited copy, applies its stop criteria and adds its manuals to the index unless they are there. Throws com.vantiq.accel.ops.notFound for an unknown name.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The shipped pack's name, for example pumps, utility-distribution, discrete-manufacturing or en."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "getPack",
+      "description": "One pack as it applies in this namespace, the loaded copy or else the shipped one, with where it came from. Only reads. Throws com.vantiq.accel.ops.notFound for an unknown name.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The pack's name, for example pumps or en."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listPacks",
+      "description": "Every pack this namespace can use, shipped or loaded, with whether it is evaluated, loaded, edited or allowed weaker stop rules, its asset classes and whether it has a demo scenario. Only reads.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": true
       }
     }
   ],

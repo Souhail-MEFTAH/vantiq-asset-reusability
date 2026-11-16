@@ -1,0 +1,75 @@
+{
+  "name": "com.vantiq.accel.ops.Pack",
+  "role": "standard",
+  "properties": {
+    "name": {
+      "type": "String",
+      "description": "The pack's name, for example pumps or en.",
+      "required": true
+    },
+    "kind": {
+      "type": "String",
+      "description": "industry or language."
+    },
+    "version": {
+      "type": "String",
+      "description": "The pack's own version."
+    },
+    "title": {
+      "type": "String",
+      "description": "A short title for people."
+    },
+    "evaluated": {
+      "type": "Boolean",
+      "description": "Whether this pack's triage has an evaluation set that passed. Only pumps is evaluated in 0.3.0."
+    },
+    "content": {
+      "type": "Object",
+      "description": "The whole pack after validation. Write packs only through AlertToAction.loadPack and AlertToAction.savePack, which validate them and write an audit record; the user profile can only read them."
+    },
+    "digest": {
+      "type": "String",
+      "description": "SHA-256 of the content, base64."
+    },
+    "shippedDigest": {
+      "type": "String",
+      "description": "SHA-256 of the shipped pack of the same name, when there is one."
+    },
+    "differsFromShipped": {
+      "type": "Boolean",
+      "description": "True when a shipped pack of this name exists and the content isn't the same."
+    },
+    "weakened": {
+      "type": "Boolean",
+      "description": "True when the caller allowed a change that leaves a shipped asset class with fewer or looser stop criteria, or changes the shipped phrase lists."
+    },
+    "source": {
+      "type": "String",
+      "description": "shipped, or custom."
+    },
+    "updatedAt": {
+      "type": "DateTime",
+      "description": "When it was last written."
+    },
+    "updatedBy": {
+      "type": "String",
+      "description": "The Vantiq username id of the person who last wrote it."
+    }
+  },
+  "naturalKey": [
+    "name"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "name"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

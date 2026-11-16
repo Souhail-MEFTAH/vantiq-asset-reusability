@@ -1,0 +1,58 @@
+// Lists every pack this namespace can use, shipped or loaded: its name, kind, title and version, whether it
+// is evaluated, loaded, edited away from its shipped version and with looser stop rules than it, its asset
+// classes and whether it has a demo scenario. A shipped pack that isn't loaded still applies, from its
+// shipped copy. Only reads, and takes no identity. Returns a list, sorted by name.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.listPacks(): Object ARRAY
+
+var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+var rows = SELECT FROM com.vantiq.accel.ops.Pack
+var byName = {}
+for (row in rows) {
+    byName[row.name] = row
+}
+var names = []
+for (entry in shippedAll) {
+    names.push(entry.key)
+}
+for (row in rows) {
+    if (!names.includes(row.name)) {
+        names.push(row.name)
+    }
+}
+names = names.sort()
+var result = []
+for (name in names) {
+    var row = byName[name]
+    var pack = shippedAll[name]
+    var view = {name: name, loaded: row != null, shipped: pack != null, differsFromShipped: false, weakened: false, updatedAt: null}
+    if (row != null) {
+        // Compared again here rather than trusting the row's flags, so a row written to the type directly,
+        // not through savePack, still shows as edited, and its weaker stop rules as weaker.
+        var shippedCopy = pack
+        pack = row.content
+        view.updatedAt = row.updatedAt
+        if (shippedCopy != null) {
+            view.differsFromShipped = !(pack == shippedCopy)
+            if (view.differsFromShipped) {
+                var checked = AlertToAction.checkPack(pack, shippedCopy)
+                view.weakened = checked.weakened.size() > 0
+            }
+        }
+    }
+    view.kind = pack.kind
+    view.title = pack.title
+    view.version = pack.version
+    view.evaluated = pack.evaluated == true
+    view.assetClasses = []
+    view.hasScenario = false
+    if (pack.kind == "industry") {
+        for (cls in pack.assetClasses) {
+            view.assetClasses.push(cls.assetClass)
+        }
+        view.hasScenario = pack.scenario != null
+    }
+    result.push(view)
+}
+return result

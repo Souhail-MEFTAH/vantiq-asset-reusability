@@ -1,14 +1,39 @@
-# Alert-to-Action (com.vantiq.accel.ops.AlertToAction) v0.2.0
+# Alert-to-Action (com.vantiq.accel.ops.AlertToAction) v0.3.0
 
-An equipment alert becomes an approved ITSM ticket. A pump runs hot, the incident loop opens one collaboration for it, an agent reads the pump's manual and proposes a diagnosis, the text that leaves is screened for personal data and leaks, a named approver says yes or no in Teams, Slack or email, and the approved ticket is raised in ServiceNow, Jira or a mock. When the ticket is resolved or closed, the incident closes.
+An equipment alert becomes an approved ITSM ticket. A pump runs hot, the incident loop opens one collaboration for it, an agent reads the pump's manual and proposes a diagnosis, the text that leaves is screened for personal data and leaks, a named approver says yes or no on the operator screen or in Teams, Slack or email, and the approved ticket is raised in ServiceNow, Jira or a mock. When the ticket is resolved or closed, the incident closes. Pumps are one industry pack; the same loop ships with packs for a distribution transformer and a CNC spindle.
 
-Almost all of that is Vantiq's own: Visual Event Handler patterns, collaborations, a native agent and a semantic index. This assembly wires them together with three of our building blocks, and adds the parts the product doesn't have: approval outside the Vantiq mobile app, a governed ticket write, and a demo that runs offline.
+Almost all of that is Vantiq's own: Visual Event Handler patterns, collaborations, a native agent and a semantic index. This assembly wires them together with three of our building blocks, and adds the parts the product doesn't have: an approval that records who decided, on its own screen or in Teams, Slack or email, a governed ticket write, industry packs, and a demo that runs offline.
 
 It supersedes Vantiq's **PumpAITroubleshooting** sample (github.com/Vantiq/Contributions, `PumpAITroubleshooting`, January 2024). See [What it adds to PumpAITroubleshooting](#what-it-adds-to-pumpaitroubleshooting).
 
 For SEs and partners, `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the setup in minutes, the demo script and talk track, the customization points and troubleshooting.
 
 For AI coding assistants, `com/vantiq/accel/ops/AlertToAction/AGENTS.md` sums up the interface, the configuration, the pitfalls and what not to do.
+
+## Quick start
+
+For a demo in a namespace on Vantiq 1.45 or later. You need an OpenAI API key and the catalog that holds these assets.
+
+1. **Create the Secret.** In the IDE, add a Secret that holds your OpenAI key, for example `openai`.
+2. **Install AI Foundation** (`com.vantiq.accel.ai.Foundation`) with `{openAIKeySecret: "openai"}`.
+3. **Install Alert-to-Action** with `{demoMode: true}`. PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions install with it on their defaults, and with those nothing leaves the namespace except model calls: no message channel is on, and tickets go to the mock.
+4. **Open the operator screen.** In the IDE, open the Client `com.vantiq.accel.ops.OperatorScreen` and launch it, or go to `https://<your server>/ui/rtc/index.html?run=com.vantiq.accel.ops.OperatorScreen&targetNS=<your namespace>`. On a phone, sign in to the Vantiq mobile app with the same account and namespace, and open Operator screen there.
+5. **Press Start demo.** Pump P-101 starts sending readings. After about 35 seconds its incident appears with the AI's proposed diagnosis. Open it, check the proposal, and press Approve. The ticket is raised in the mock ITSM system. You can approve because you pressed Start demo; anyone else sees the approval but can't decide it.
+
+If Reliable outbound delivery is already installed at a version before 0.3.0, reinstall it from the catalog first, or install Alert-to-Action with `{demoMode: true, demoApprovalChannel: "email"}` for 0.2.0's email demo. The install leaves dependencies that are already installed as they are.
+
+## What to change for a customer
+
+| To show | Change |
+|---|---|
+| Their industry | Start the demo with another pack: `utility-distribution` (a pad-mounted distribution transformer) or `discrete-manufacturing` (a CNC machining centre spindle). Choose it next to Start demo, or call `startDemo("utility-distribution")`. To fit a customer more closely, copy a pack, change it and store it with `savePack` (see [Packs](#packs)). |
+| Their equipment | One `MonitoredAsset` row per asset, their manual with `addManual`, and stop criteria from that manual, in a pack or with `addStopCriteria` |
+| Their approvers | Reinstall without `demoMode`, with `approvalChannel` and `approver`. For `app`, the approver is a Vantiq username id, which the operator screen shows each person under its title |
+| Their ticket system | ITSM ticket actions' target and its Secret |
+
+Only the `pumps` pack is evaluated. The other two are for demos: their severities and steps haven't been measured against an evaluation set (see [Evaluation](#evaluation)).
+
+The rest of this guide is the reference.
 
 ## What it adds to PumpAITroubleshooting
 
@@ -21,11 +46,12 @@ The sample showed the shape of the loop: a `Sim` client pushes out-of-range read
 | Incident state | One collaboration per device | The same, plus an `Incident` record with the history of every step, and the ticket number and link written into the collaboration |
 | Diagnosis | AnswerQuestion with `gpt-3.5-turbo`, free text | A native agent, `TriageAgent`, with one skill: a similarity search of the manual for the asset's equipment class, then AI Foundation's model with structured output (diagnosis, steps, severity, category, manual sections), validated before use |
 | Untrusted text | Sent to the model as is | The operator note is screened by PII Redaction and Safety Screen before the model sees it; all data is fenced; injected instructions are flagged and ignored |
-| Who acts | A Notify to one hard-coded mobile user | A designated approver in Teams, Slack or email (Reliable outbound delivery), with native Escalate to a second approver on timeout |
+| Who acts | A Notify to one hard-coded mobile user | A designated approver on the operator screen, in a browser or the Vantiq mobile app, or in Teams, Slack or email (Reliable outbound delivery), with native Escalate to a second approver on timeout |
 | Action | None: the technician reads the steps | An ITSM ticket, raised only with a verified, single-use approval bound to the ticket's key (ITSM ticket actions) |
 | Text leaving Vantiq | The answer goes to the phone | Every outbound text (approval request, ticket, technician message) is screened for personal data and leaks first; if the screen can't pass it, a version without model text goes instead, and if that can't be screened either, nothing goes |
 | Repeats | One collaboration per device | The same, and the ticket key makes a repeat alert find the open ticket instead of opening another |
-| Demo | Edit the Notify task's user id, load the PDF by hand | `demoMode: true` at install, then `startDemo()`: simulated readings, the synthetic manual and the demo pump are loaded, nothing leaves the namespace |
+| Demo | Edit the Notify task's user id, load the PDF by hand | `demoMode: true` at install, then Start demo on the operator screen: simulated readings, the synthetic manual and the demo pump are loaded, the presenter approves on the screen, nothing leaves the namespace except model calls |
+| Other equipment | Rewrite the prompt, the device type and the client | Choose or write an industry pack: classes, limits, stop criteria, manual, categories, prompt examples and a demo scenario, as data |
 
 ## What is native, and what this adds
 
@@ -35,39 +61,44 @@ The sample showed the shape of the loop: a `Sim` client pushes out-of-range read
 | Track the incident | Collaborations, EstablishCollaboration, Assign, CloseCollaboration | The `Incident` record and its history, `IncidentChanged` events |
 | Diagnose | Agents, semantic indexes, structured output from the LLM component | The triage prompt with worked examples, stop criteria per equipment class checked in code, output validation, a fallback when the model fails |
 | Screen | Categorize; NeMo Guardrails | PII Redaction and Safety Screen (our asset) on the note and on every outbound text |
-| Ask a person | Notify (Vantiq mobile app only) | Teams, Slack and email approvals (Reliable outbound delivery, our asset) |
+| Ask a person | Notify (Vantiq mobile app only) | Approvals on the operator screen that record who decided, and in Teams, Slack and email (Reliable outbound delivery, our asset) |
 | Time out | Escalate and EscalateState | Cancel the first approval, ask the escalation approver |
 | Act | A REMOTE source or an MCP tool | A ticket write that verifies the approval server-side (ITSM ticket actions, our asset) |
+| Show it | Clients, DataTables, data streams on a service's events | The operator screen, built from native widgets |
+| Fit an industry | Nothing equivalent | Industry and language packs, stored as data and checked before use |
 
 ## What you get
 
 | Resource | Kind | Purpose |
 |---|---|---|
-| `com.vantiq.accel.ops.AlertToAction` | Service | The interface: `healthCheck`, `getIncident`, `listIncidents`, `closeIncident`, `retryTicket`, `addManual`, `addStopCriteria`, `demoStopCriteria`, `compose`; in demo mode `startDemo`, `demoDecide`, `demoCloseTicket`. Events: `Telemetry` and `Alert` (inbound), `IncidentChanged` (outbound). |
-| `com.vantiq.accel.ops.TriageAgent` | Agent service | One skill, `triageAlert`. Callable directly or over A2A. It proposes only. Its deterministic rules are public too, for testing. |
+| `com.vantiq.accel.ops.AlertToAction` | Service | The interface: `healthCheck`, `getIncident`, `listIncidents`, `closeIncident`, `retryTicket`, `addManual`, `addStopCriteria`, `demoStopCriteria`, `compose`; for the screen `screenState` and `listAssets`; for packs `listPacks`, `getPack`, `loadPack`, `savePack`; in demo mode `startDemo`, `demoDecide`, `demoCloseTicket`. Events: `Telemetry` and `Alert` (inbound), `IncidentChanged` (outbound). |
+| `com.vantiq.accel.ops.OperatorScreen` | Client | The operator screen: assets, open incidents, an incident's proposal and screening, Approve and Reject, the ticket and the history. For a browser and the Vantiq mobile app. |
+| `com.vantiq.accel.ops.TriageAgent` | Agent service | One skill, `triageAlert`. Callable directly or over A2A. It proposes only. Its deterministic rules and `shippedPacks` are public too, for testing. |
 | `com.vantiq.accel.ops.MonitoredAsset` | Type | The asset model: one row per asset with its limits and optional approver, technicians and assignment group |
 | `com.vantiq.accel.ops.StopCriteria` | Type | One row per equipment class: what its manual says means stop at once, in a form the code can check |
 | `com.vantiq.accel.ops.Incident` | Type | One record per incident. Expires after 90 days. |
+| `com.vantiq.accel.ops.Pack` | Type | One row per loaded pack, with its content and whether it differs from the shipped version |
 | `com.vantiq.accel.ops.Reading`, `com.vantiq.accel.ops.Alert` | Schema types | The `Telemetry` and `Alert` event payloads |
 | `README.md`, `FIELD-KIT.md`, `AGENTS.md` | Documents | This guide, the field kit, and the context file for AI coding assistants |
+| `packs/en.json`, `packs/pumps.json`, `packs/utility-distribution.json`, `packs/discrete-manufacturing.json` | Documents | The shipped packs, under `com/vantiq/accel/ops/AlertToAction/`, to read and copy |
 
 Hidden implementation:
 - `com.vantiq.accel.ops.AlertToAction.IncidentLoop`, the Visual Event Handler (34 tasks, described in [How the loop works](#how-the-loop-works)).
 - Three rules: `ApprovalDecided` and `TicketChanged` bring the hub's and the ITSM asset's events into the loop; `SimulatedReading` forwards the demo generator's topic to `Telemetry`.
-- The semantic index `com.vantiq.accel.ops.EquipmentManuals`, the Event Generator `com.vantiq.accel.ops.PumpSimulation` and its topic `/com.vantiq.accel.ops.AlertToAction/simulatedReadings`.
-- The GenAI procedure `TriageAgent.triageFlow` (one LLM call with structured output into `com.vantiq.accel.ops.TriageResult`).
-- The synthetic demo manual `com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md`, written for this kit. It is not a manufacturer's document.
-- The schema types `TriageResult`, `Decision` and `TicketUpdate`.
+- The semantic index `com.vantiq.accel.ops.EquipmentManuals`, the Event Generators `com.vantiq.accel.ops.PumpSimulation`, `TransformerSimulation` and `SpindleSimulation`, and their topic `/com.vantiq.accel.ops.AlertToAction/simulatedReadings`.
+- The GenAI procedures `TriageAgent.triageFlow` (one LLM call with structured output into `com.vantiq.accel.ops.TriageResult`, for the pumps pack) and `TriageAgent.triageFlowPack` (the same call into `com.vantiq.accel.ops.PackTriageResult`, for the other packs).
+- The synthetic demo manuals `centrifugal-pump.md`, `pad-mounted-transformer.md` and `cnc-spindle.md` under `com/vantiq/accel/ops/AlertToAction/manuals/`, written for this kit. They are not manufacturers' documents.
+- The schema types `TriageResult`, `PackTriageResult`, `Decision` and `TicketUpdate`.
 
 ## Before you install
 
-Vantiq 1.45 or later. Install and configure these from the same catalog first, in this order. Alert-to-Action declares all four as dependent assemblies; when they are already installed, its install leaves them and their configuration unchanged.
+Vantiq 1.45 or later. For a demo, the [Quick start](#quick-start) is enough. For production, install and configure these from the same catalog first, in this order. Alert-to-Action declares all four as dependent assemblies: a missing one is installed with its defaults, and one that is already installed is left as it is, with its configuration.
 
 | Asset | Assembly | Set at its install |
 |---|---|---|
 | AI Foundation | `com.vantiq.accel.ai.Foundation` | `openAIKeySecret`: the Secret with your OpenAI key |
 | PII Redaction and Safety Screen | `com.vantiq.accel.guardrails.Guardrails` | Nothing required |
-| Reliable outbound delivery | `com.vantiq.accel.notify.Hub` | The approval channel you want (`emailActive` with the SMTP settings and `imapHost` for replies, or `chatbotActive` for Teams and Slack). For a demo: `testMode: true` and no channel. |
+| Reliable outbound delivery | `com.vantiq.accel.notify.Hub` | 0.3.0 or later for approvals on the operator screen (`app`), which need no setting. For email, Teams or Slack approvals, that channel (`emailActive` with the SMTP settings and `imapHost` for replies, or `chatbotActive` for Teams and Slack). For a demo: nothing, or `testMode: true` for the email demo. |
 | ITSM ticket actions | `com.vantiq.accel.itsm.TicketActions` | Your ITSM target and its Secret. For a demo: the default `target: mock`. |
 
 Alert-to-Action has no Secrets of its own.
@@ -79,10 +110,11 @@ Every property is optional. Outside demo mode set at least `approver`.
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `demoMode` | Boolean | `false` | Runs the loop offline for demos (see [Demo mode](#demo-mode)). |
-| `approvalChannel` | String | `email` | Where approvals are asked: `email`, `teams` or `slack`. Demo mode always uses `email`. |
-| `approver` | String | none | Who approves tickets: an email address, or for Teams and Slack the approver's chat id (Reliable outbound delivery refuses display names). `MonitoredAsset.approver` overrides it per asset. Demo mode always uses `approver@example.com`. |
+| `demoApprovalChannel` | String | `app` | How a demo asks for approval: `app`, on the operator screen, where the person who pressed Start demo decides; or `email`, 0.2.0's demo with `example.com` approvers and `demoDecide`. |
+| `approvalChannel` | String | `email` | Where approvals are asked: `app` (the operator screen; needs Reliable outbound delivery 0.3.0), `email`, `teams` or `slack`. Demo mode uses `demoApprovalChannel` instead. |
+| `approver` | String | none | Who approves tickets. For `app`, the approver's Vantiq username id, which the operator screen shows each person under its title (`Hub.whoAmI()` returns it too); never a sign-in name, which people can change. For email, an address; for Teams and Slack, the approver's chat id (Reliable outbound delivery refuses display names). `MonitoredAsset.approver` overrides it per asset. Demo mode uses the person who pressed Start demo, or `approver@example.com` in the email demo. |
 | `approvalTarget` | String | none | For `teams` and `slack`: the channel or conversation the bot posts requests in. |
-| `escalationApprover` | String | none | Who is asked when the approver gives no decision within `escalateAfterSeconds`. Empty: the incident closes as `expired` instead. Demo mode always uses `supervisor@example.com`. |
+| `escalationApprover` | String | none | Who is asked when the approver gives no decision within `escalateAfterSeconds`, in the same form as `approver`. Empty: the incident closes as `expired` instead. Demo mode asks the person who pressed Start demo again, or `supervisor@example.com` in the email demo. |
 | `escalateAfterSeconds` | Integer | `900` | Seconds to wait for the approver before escalating, 60 to 86400. Demo mode uses 120. |
 | `technicianChannel` | String | `email` | How technicians hear about a raised ticket: `email`, `teams`, `slack`, `sms`, `chatbot` or `push`. |
 | `technicians` | String, multi | none | Who hears about a raised ticket, in the channel's format. `MonitoredAsset.technicians` overrides it per asset. |
@@ -90,6 +122,8 @@ Every property is optional. Outside demo mode set at least `approver`.
 | `auditRecords` | String | `tagged` | Native audit records for each decision (see [Audit records](#audit-records)). `tagged` and `all` write the same records here; `off` writes none, except the records of simulated demo actions, which are always written. |
 | `acceptUnknownAssets` | Boolean | `false` | Whether `Alert` events for assets without a `MonitoredAsset` row open incidents. Off, the asset model bounds how many incidents, model calls and approval requests another system can cause. |
 | `minSimilarity` | Real | `0.3` | The lowest similarity a manual passage needs to reach the triage model. Relevant passages scored 0.40 to 0.56 with text-embedding-3-small. |
+| `pack` | String | `pumps` | The industry pack for an asset class no pack lists, and the demo the screen starts by default (see [Packs](#packs)). |
+| `language` | String | `en` | The language pack: the phrases the safety checks read in an operator's note, and the screen's labels. Only `en` ships. |
 
 Example for production, with email approvals and Teams messages to technicians:
 
@@ -107,21 +141,21 @@ To change it, update the configuration in `system.assemblyconfigs` by its `name`
 
 ## Privileges and data
 
-What this asset needs, what it stores and where data goes. Checked on Vantiq 1.45.0-SNAPSHOT (commit 59dfc4d, built 2026-10-22), 30 October 2026, and brought up to date with 0.2.0's files on 15 November 2026.
+What this asset needs, what it stores and where data goes. Checked on Vantiq 1.45.0-SNAPSHOT (commit 59dfc4d, built 2026-10-22), 30 October 2026, and brought up to date with 0.3.0's files on 16 November 2026.
 
 | Area | This asset |
 |---|---|
 | To install | A namespace developer or admin who can install from the catalog. AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions must be installed first; they are declared as dependent assemblies. The install creates no Secrets, sources or endpoints. |
-| To call | No procedure sets `profiles`. Anyone who can execute procedures in the namespace can call the public procedures. `healthCheck`, `getIncident` and `listIncidents` only read, and `compose`, `demoStopCriteria` and the triage rules (`checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`) have no side effects. `closeIncident`, `retryTicket`, `addManual`, `addStopCriteria` and the demo procedures write `Incident`, `MonitoredAsset`, `StopCriteria` or the index, which are read-only for the `user` profile, so a `user`-profile caller can't use them (not tried with a `user` token). The demo procedures refuse to run outside demo mode. `TriageAgent.triageAlert` spends up to three model calls per call (the note's screen, the screen of outside labels, the triage) and one embedding. |
+| To call | No procedure sets `profiles`. Anyone who can execute procedures in the namespace can call the public procedures, and the operator screen calls them as the signed-in person, with no identity in any call. `healthCheck`, `getIncident`, `listIncidents`, `screenState`, `listAssets`, `listPacks` and `getPack` only read, and `compose`, `demoStopCriteria`, `TriageAgent.shippedPacks` and the triage rules (`checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`) have no side effects. `closeIncident`, `retryTicket`, `addManual`, `addStopCriteria`, `loadPack`, `savePack` and the demo procedures write `Incident`, `MonitoredAsset`, `StopCriteria`, `Pack` or the index, which are read-only for the `user` profile, so a `user`-profile caller can't use them; `savePack` and `loadPack` then throw `notAllowed` (not yet tried with a `user` token). So Start demo needs a namespace developer or admin. Approve and Reject go to Reliable outbound delivery's `decideApproval`, which takes the decider from the server and accepts only the approval's own approver. The demo procedures refuse to run outside demo mode. `TriageAgent.triageAlert` spends up to three model calls per call (the note's screen, the screen of outside labels, the triage) and one embedding. |
 | Secrets it reads | None. Model calls use AI Foundation's LLMs and its Secret. |
 | Sources and outbound hosts | No sources of its own. Messages go out only through Reliable outbound delivery's channels, tickets only through ITSM ticket actions' target, and model calls only through AI Foundation's LLMs (OpenAI by default). |
-| Inbound endpoints | None outside the namespace. Inside it: the inbound events `Telemetry` and `Alert`, which anything in the namespace can publish to (an `Alert` opens an incident only for an asset in `MonitoredAsset`, unless `acceptUnknownAssets` is on), and the private events `ApprovalOutcome` and `TicketUpdate`, which only this service publishes to (its rules, `retryTicket` and escalation). No REST paths, Clients or MCP servers. |
-| Types it writes | `Incident` (`ars_readOnly` for `user`): asset, condition, readings and limits, the triage proposal, screening decisions and counts, the screened summary that was sent, the approval's id, level, status, decision, the approver's address or chat id as `decidedBy`, the approver's comment, the ticket's key, number and link, repeated alerts, errors and a step history. Rows expire after 90 days. `MonitoredAsset` (`ars_readOnly` for `user`): the asset model, kept until you delete it. `StopCriteria` (`ars_readOnly` for `user`): one row per equipment class, kept until you delete it. |
+| Inbound endpoints | None outside the namespace. Inside it: the inbound events `Telemetry` and `Alert`, which anything in the namespace can publish to (an `Alert` opens an incident only for an asset in `MonitoredAsset`, unless `acceptUnknownAssets` is on), and the private events `ApprovalOutcome` and `TicketUpdate`, which only this service publishes to (its rules, `retryTicket` and escalation). One Client, `OperatorScreen`, which needs a signed-in member of the namespace and loads no code from documents. No REST paths or MCP servers. |
+| Types it writes | `Incident` (`ars_readOnly` for `user`): asset, condition, readings and limits, the triage proposal, screening decisions and counts, the screened summary that was sent, the approval's id, level, status, decision, the approver's address or chat id as `decidedBy`, the approver's comment, the ticket's key, number and link, repeated alerts, errors and a step history. Rows expire after 90 days. `MonitoredAsset` (`ars_readOnly` for `user`): the asset model, kept until you delete it. `StopCriteria` (`ars_readOnly` for `user`): one row per equipment class, kept until you delete it. `Pack` (`ars_readOnly` for `user`): one row per loaded pack, with its content, a digest, whether it differs from the shipped version or loosens its stop rules, and the id of the person who stored it, kept until you delete it. |
 | Other records it creates | One collaboration per incident in `system.collaborations`: the asset id, condition, detector and time as the entity, and the incident id and ticket number and link as results. The operator note is not stored there. Collaborations stay until deleted. Native scheduled events for the escalation timer, which the loop removes when a decision or a withdrawal ends the wait (NOTES, A14). Entries in the `EquipmentManuals` index for each manual you add. |
-| Audit records and logs | `audits`: one record per triage, approval requested, approval decided, escalation, ticket raised, repeated alert, withdrawal, failed step and demo action, with the incident id, the decision and ids or counts, never the note, the summary or an address (see [Audit records](#audit-records)). Audit records are permanent. `system.logs`: warnings with error codes when a dependency fails or an Alert event fails validation (the failed checks, never its text), and an info line for every demo decision naming the caller. PII Redaction and Safety Screen writes its own screening audit records, tagged with the incident id. |
+| Audit records and logs | `audits`: one record per triage, approval requested, approval decided, escalation, ticket raised, repeated alert, withdrawal, failed step and demo action, with the incident id, the decision and ids or counts, never the note, the summary or an address, and one per pack change (see [Audit records](#audit-records)). Audit records are permanent. `system.logs`: warnings with error codes when a dependency fails or an Alert event fails validation (the failed checks, never its text), and an info line for every demo decision naming the caller. PII Redaction and Safety Screen writes its own screening audit records, tagged with the incident id. |
 | Model calls | Per incident: one screening call on the operator note when there is one (categorize engine), one more on the labels when an outside system uses a condition, detector or reading name this asset's detectors don't, one embedding of the search query, one triage call to `com.vantiq.accel.ai.Generative` (gpt-4.1-mini) with the instructions, the alert facts, the redacted note and up to four manual passages, and one screening call on the summary. The screened summary falls back to the pattern engine (no model call) when the categorize screen blocks it. `healthCheck` makes one five-token call through PII Redaction and Safety Screen. |
-| Data leaving the namespace | To OpenAI, through AI Foundation: the redacted note, the alert's readings and limits, the asset's id, name and class, the manual passages, and the summary for screening. To your approver, ticket system and technicians: the screened summary only, with the ticket title and message subject taken from its first line. With Reliable outbound delivery in `testMode` and ITSM ticket actions on `mock`, nothing leaves except the model calls. |
-| Runs as | The incident loop and the rules run in the namespace's own context, not as the caller. `triageFlow` runs in the GenAI Flow Service connector with tracing off, so its prompts aren't kept in task audit records. Nothing uses `asOrgAdmin`. |
+| Data leaving the namespace | To OpenAI, through AI Foundation: the redacted note, the alert's readings and limits, the asset's id, name and class, the manual passages, and the summary for screening. To your approver, ticket system and technicians: the screened summary only, with the ticket title and message subject taken from its first line. An `app` approval sends nothing: the approver reads the incident on the operator screen. With Reliable outbound delivery in `testMode` or with no channel active, and ITSM ticket actions on `mock`, nothing leaves except the model calls. |
+| Runs as | The incident loop and the rules run in the namespace's own context, not as the caller. The operator screen's calls run as the signed-in person. `triageFlow` and `triageFlowPack` run in the GenAI Flow Service connector with tracing off, so their prompts aren't kept in task audit records. Nothing uses `asOrgAdmin`. |
 
 ## How the loop works
 
@@ -139,9 +173,9 @@ TicketUpdate ────► EstablishCollaboration(by id) ─► recordTicketCh
 
 1. **Detection.** Readings reach `Telemetry`. Each asset's limits come from its `MonitoredAsset` row, cached per asset for a minute. Temperature above `temperatureMax` for `dwellSeconds` (Dwell) raises `temperatureHigh`; vibration crossing above `vibrationMax` (Threshold) raises `vibrationHigh`, and a temperature rise above `temperatureRiseStop` within `temperatureRiseMinutes` raises `temperatureRising`, even under the alarm limit. Assets without a row never trip a detector. Another system's alarm can skip detection by publishing an `Alert`.
 2. **One incident per asset.** EstablishCollaboration drops every alert for an asset whose collaboration is open. A second alarm on the same pump doesn't ask again or open a second ticket. Just before that check, a new condition or a stop criterion newly met is recorded on the open incident (`repeatAlerts`) and sent, once each, to the technicians and, while a decision is pending, the approver. An alert that adds nothing is only logged.
-3. **Triage.** `TriageAgent.triageAlert` screens the operator note, finds up to four manual passages for the asset's `assetClass`, and asks the model for a structured result, with a limit check and a stop flag. Labels an outside system chose are screened first, and the code works out where each reading stands against its limits and gives that to the model. The code then applies the rules it can check itself. A stop criterion it finds (a reading past its stop limit, or a rise or an observation the note reports, using the class's `StopCriteria`), the model's stop flag or a severity of 5 makes the severity 5 and puts a stop-and-lock-out step first. A reading past an alarm limit or a flagged alert can't be rated below 3. A note that doubts the instrument makes the category `sensor` and the first step a check against a second instrument, unless a stop criterion is met. Steps that don't start by stopping or locking out get a line saying hands-on work needs a lockout. Severity is clamped to 1 to 5, unknown categories become `other`, and manual references must be short whole lines of the passages. If the model call fails or returns nothing usable, the triage falls back to "needs a manual diagnosis", severity 3, so a model outage never loses an alert.
+3. **Triage.** `TriageAgent.triageAlert` picks the industry pack that lists the asset's `assetClass`, screens the operator note, finds up to four manual passages for that class, and asks the model for a structured result, with a limit check and a stop flag. Labels an outside system chose are screened first, and the code works out where each reading stands against its limits and gives that to the model. The code then applies the rules it can check itself. A stop criterion it finds (a reading past its stop limit, or a rise or an observation the note reports, using the class's `StopCriteria`), the model's stop flag or a severity of 5 makes the severity 5 and puts a stop-and-lock-out step first. A reading past an alarm limit or a flagged alert can't be rated below 3. A note that doubts the instrument makes the category `sensor` and the first step a check against a second instrument, unless a stop criterion is met. Steps that don't start by stopping or locking out get a line saying hands-on work needs a lockout. Severity is clamped to 1 to 5, categories the pack doesn't list become `other`, and manual references must be short whole lines of the passages. If the model call fails or returns nothing usable, the triage falls back to "needs a manual diagnosis", severity 3, so a model outage never loses an alert.
 4. **Screening.** The summary is screened with the output screen. If it is blocked or can't be screened, a summary without the model text and the note is screened with the pattern engine and sent instead. If that fails too, the incident fails and nothing is sent.
-5. **Approval.** `Tickets.ticketKey("alert-to-action", assetId, condition)` is computed and put in the approval's `context.ticketKey`, with the incident and collaboration ids. Reliable outbound delivery asks the approver. Status: `awaitingApproval`.
+5. **Approval.** `Tickets.ticketKey("alert-to-action", assetId, condition)` is computed and put in the approval's `context.ticketKey`, with the incident and collaboration ids. Reliable outbound delivery asks the approver, or with `app` holds the request for the operator screen. Status: `awaitingApproval`.
 6. **Timeout.** The native Escalate task fires after `escalateAfterSeconds`. The first approval is cancelled and the escalation approver is asked (status `escalated`), or with none set, the incident closes as `expired`. A level 2 approval that expires closes the incident as `expired`.
 7. **Decision.** Approved: ITSM ticket actions verify the approval themselves and raise the ticket; the number and link go into the incident and the collaboration, and then the technicians are told. Status `ticketRaised`. The ticket's priority is the triage severity reversed, because the ITSM asset counts 1 as the highest: severity 5 becomes priority 1. Rejected: status `rejected`, collaboration closed. Undeliverable: status `failed`.
 8. **Closure.** When the ITSM asset reports the ticket resolved or closed, the incident closes (status `closed`) and so does its collaboration, as ITSM ticket actions recommend. Their `TicketChanged` event isn't reliable. If one is missed, the asset's next alert reads the ticket's status from the ITSM asset's records, closes the incident and opens a new one, and `healthCheck` counts the incidents still waiting.
@@ -162,12 +196,18 @@ The model can't skip the approval. No field of its output decides whether an app
 | `addManual(documentName, assetClass)` | Adds a document to the `EquipmentManuals` index for one equipment class. |
 | `addStopCriteria(assetClass, limits?, rises?, observations?, source?)` | Sets what the class's manual says means stop at once, so the code can decide those cases. Throws `invalidRequest` for a malformed value or a pattern that doesn't compile. |
 | `demoStopCriteria()` | The demo pump's stop criteria, in the form `addStopCriteria` takes: a pattern for your own. No side effects. |
-| `startDemo()`, `demoDecide(incident, decision, comment?)`, `demoCloseTicket(incident)` | Demo mode only (see [Demo mode](#demo-mode)). |
+| `screenState()` | What the operator screen reads first: the version, the namespace, whether demo mode is on, the approval channel, the default pack, the labels, and the packs that have a demo scenario. Only reads. |
+| `listAssets(limit?)` | Each `MonitoredAsset` row with its name, class and state: `normal`, or the status, id, condition and severity of its newest open incident. Only reads. |
+| `listPacks()`, `getPack(name)` | The packs this namespace can use, loaded or shipped; and one pack in full, as it applies here, with whether it's loaded, differs from its shipped version or loosens its stop rules. Only read. |
+| `loadPack(name)` | Stores a shipped pack, replacing an edited copy, applies its stop criteria and adds its manuals to the index unless they're there. Throws `notFound` for a name no shipped pack has. |
+| `savePack(pack, allowWeaker?)` | Stores a pack of your own, or an edited copy, after checking it, and applies its stop criteria. Throws `invalidRequest` with every problem it found, `weakensStopRules` when the pack loosens a shipped pack's stop rules and `allowWeaker` isn't true, and `notAllowed` for a caller who can't write packs. Every change writes a `packChanged` audit record. |
+| `startDemo(pack?)`, `demoDecide(incident, decision, comment?)`, `demoCloseTicket(incident)` | Demo mode only (see [Demo mode](#demo-mode)). `pack` picks the scenario; the default is the `pack` setting's. |
 | `TriageAgent.triageAlert(alert, contextId?, taskId?)` | The skill on its own: `{severity, stopCriterionMet, stopCrossed, stopReasons, diagnosis, recommendedAction, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionFlaggedBy, injectionNote, fallback, error, dataRemoved, fields, note, passages, model, llmCalls}`. |
+| `TriageAgent.shippedPacks()` | The packs as shipped, as `{name: pack}`: what `savePack` compares a pack with. No side effects. |
 | `TriageAgent.checkFields(alert)`, `limitState(readings, limits)`, `knownLabels()`, `stopCheck(subject, noteText, useNote)`, `noteFlags(noteText)`, `sensorDoubt(noteText)`, `checkResult(...)`, `finishTriage(...)` | The deterministic rules, with no side effects: what an alert's fields may hold, the comparison with limits, this asset's own labels, the stop criteria, notes that try to direct the process, a doubtful instrument, the severity floor and stop rule, and the fallback. Public so they can be tested without a model. |
 | `compose(incident, triage, includeModelText)` | Writes the summary before it is screened. No side effects. |
 
-Errors are thrown with codes under `com.vantiq.accel.ops`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff` and `demoNotOffline`.
+Errors are thrown with codes under `com.vantiq.accel.ops`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff`, `demoNotOffline`, `weakensStopRules` and `notAllowed`.
 
 Events:
 - `Telemetry` (inbound): `{assetId, temperature, vibration, pressure, flowRate, statusText, timestamp}`.
@@ -181,22 +221,60 @@ Events:
 - **Readings.** Publish your source's readings to `Telemetry`, for example with a VEH EventStream on your source and a PublishToService task, or `PUBLISH reading TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/Telemetry"`.
 - **Other conditions.** Detect them in a VEH of your own (an EventStream on your source, then Window, Missing or ComputeStatistics tasks) and end it with a PublishToService task that publishes an `Alert` with a new condition name. The installed `IncidentLoop` can't be edited, and its `toAlert` procedure is private. A condition name this asset's detectors don't use is screened before it reaches the approver, one more screening call per incident.
 - **Manuals.** Upload each manual or SOP as a document and call `addManual(documentName, assetClass)`. Triage only searches entries of the asset's class.
+- **Industry words.** For equipment the shipped packs don't cover, write a pack (see [Packs](#packs)): its categories, prompt examples and demo scenario fit the triage to that equipment.
 - **Approvers and technicians.** Set them at install, or per asset in `MonitoredAsset`.
 - **Ticket system.** Configure ITSM ticket actions; Alert-to-Action doesn't change.
 
 The field kit covers each of these with examples.
 
+## Packs
+
+A pack is a JSON object that fits the loop to an industry or a language. Packs are data: you choose, copy and store them without changing the installed code.
+
+| Pack | Kind | What it holds | Evaluated |
+|---|---|---|---|
+| `pumps` | Industry | The centrifugal pump: limits, stop criteria, the synthetic pump manual, nine categories, the prompt's examples, demo pump P-101 | Yes: it holds exactly 0.2.0's triage, which the evaluation measured |
+| `utility-distribution` | Industry | A pad-mounted distribution transformer: top-oil temperature and tank vibration limits, stop criteria (a top-oil trip, smoke, arcing, a pressure relief operation, oil spraying), a synthetic manual, demo transformer T-14 | No |
+| `discrete-manufacturing` | Industry | A CNC machining centre spindle: spindle temperature and vibration limits, stop criteria (a crash, smoke, grinding, coolant spray at the spindle), a synthetic manual, demo spindle S-3 | No |
+| `en` | Language | The phrases the safety checks read in an operator's note (denials, "hasn't stopped", repairs, number words, process instructions, a doubtful instrument) and the screen's labels | Part of the pumps evaluation |
+
+**Which pack applies.** Triage uses the industry pack that lists the alert's `assetClass`, so pumps and transformers can run side by side. A class no pack lists uses the `pack` setting's pack, `pumps` by default, as 0.2.0 did. The `language` setting picks the language pack. Shipped packs apply without loading; a loaded copy of the same name takes their place.
+
+**Writing one.** Start from `getPack("utility-distribution")`, change its `pack` object and store it with `savePack(pack)`. The shipped documents under `com/vantiq/accel/ops/AlertToAction/packs/` show every field. An industry pack lists its asset classes, each with a manual document, default limits and stop criteria in `addStopCriteria`'s form; its categories, which must include `sensor` and `other`; the prompt's examples; reading labels; the words that name a hot part (`safetyWords.riseSubjects`); and a demo scenario with its Event Generator, which you create in the IDE. Set `resultSchema` to `PackTriageResult`. A new pack is not evaluated: write an evaluation set before customers rely on its severities.
+
+**What protects them.**
+- `savePack` checks a pack before storing it and lists every problem: missing parts, patterns that don't compile, limits that aren't numbers, categories without `sensor` and `other`.
+- A pack named like a shipped one can't loosen its stop rules unless the caller passes `allowWeaker: true`: dropping a class, a stop limit, a rise or an observation, raising a limit, slowing a rise, or changing a language pack's phrase lists.
+- Only a namespace developer or admin can store packs; the `Pack` type is read-only for the `user` profile.
+- Every change writes a `packChanged` audit record with a digest of the pack.
+- `healthCheck` lists the packs and warns about each one that differs from its shipped version. `loadPack(name)` restores the shipped one.
+
+Detection doesn't change with the pack: every pack uses the temperature, temperature rise and vibration readings. Other conditions, such as dissolved gas in a transformer, come in as `Alert` events. The summary, the audit details and the error messages stay in English whatever the language pack.
+
+## Operator screen and in-app approval
+
+The Client `com.vantiq.accel.ops.OperatorScreen` runs in a browser and in the Vantiq mobile app, as the person signed in. It shows:
+- the assets and their state, and the open incidents with their severity and stop flag;
+- the approvals waiting for you;
+- an incident's readings against its limits, the AI's proposal (labelled as proposed by AI), what the safety screen removed, the approval, the ticket and the history;
+- Approve and Reject, with an optional comment, only to the approval's own approver;
+- in demo mode, Start demo with a choice of pack, and "not evaluated" beside packs without an evaluation.
+
+It updates when `IncidentChanged` is published, and has a Refresh button for a phone that slept. The screen calls public procedures only, and no call carries an identity: Reliable outbound delivery's `decideApproval` takes the decider from the server and refuses anyone but the approver. With `approvalChannel: "app"`, nothing is sent to the approver; set up an approver's phone with the Vantiq mobile app, or keep the screen open.
+
 ## Demo mode
 
 `demoMode: true` runs the whole loop with nothing leaving the namespace except model calls:
-- `startDemo()` writes the demo pump `P-101` (limit 80 °C, dwell 20 s), loads the synthetic manual into the index and runs the Event Generator, one reading every 2 seconds for a minute. The incident opens after about 35 seconds. The vibration crosses its limit about 40 seconds in, and that second alarm joins the open incident.
-- Approvers and technicians default to `example.com` addresses, and escalation comes after 120 seconds.
-- `demoDecide("P-101", "approve")` simulates the approver's reply with Vantiq's native `Test.sendMockSourceEvent` on the hub's email or chatbot source. The reply takes the hub's real path, where the approval code and the approver's address are checked, and the ITSM asset still verifies the approval.
+- `startDemo(pack?)` writes the pack's demo asset (for pumps, `P-101`: limit 80 °C, dwell 20 s), loads the pack's stop criteria and manual into the index and runs the pack's Event Generator, one reading every 2 seconds for a minute. The incident opens after about 35 seconds. For the pump, the vibration crosses its limit about 40 seconds in, and that second alarm joins the open incident. The operator screen's Start demo calls it.
+- With `demoApprovalChannel: "app"` (the default), the person who called `startDemo` becomes the demo asset's approver at both levels, and decides on the operator screen.
+- With `demoApprovalChannel: "email"`, approvers default to `example.com` addresses as in 0.2.0, and `demoDecide("P-101", "approve")` simulates the approver's reply with Vantiq's native `Test.sendMockSourceEvent` on the hub's email or chatbot source. The reply takes the hub's real path, where the approval code and the approver's address are checked, and the ITSM asset still verifies the approval.
+- Technicians default to `technician@example.com`, and escalation comes after 120 seconds.
 - `demoCloseTicket("P-101")` closes the mock ticket, which reports `TicketChanged` like a real sync.
 
 Demo mode stays honest:
-- The loop refuses to ask for an approval, and `startDemo` and `demoDecide` refuse to run, unless Reliable outbound delivery is in `testMode` and ITSM ticket actions use `mock`, or ServiceNow or Jira in `testMode`. `healthCheck` says what to change. `demoCloseTicket` only closes tickets in the ITSM asset's mock or emulator.
-- Approvals always go by email to `approver@example.com` (escalation: `supervisor@example.com`), and `demoDecide` only speaks for those addresses, never for a real person.
+- The loop refuses to ask for an approval, and `startDemo` and `demoDecide` refuse to run, unless ITSM ticket actions use `mock`, or ServiceNow or Jira in `testMode`, and Reliable outbound delivery is in `testMode` or, in an `app` demo, has no channel active. `healthCheck` says what to change. `demoCloseTicket` only closes tickets in the ITSM asset's mock or emulator. In an `app` demo with no channel active, technician messages are skipped and the incident records that.
+- In an `app` demo the approval is a real one, decided by the presenter. `demoDecide` refuses to run there.
+- In the email demo, approvals always go to `approver@example.com` (escalation: `supervisor@example.com`), and `demoDecide` only speaks for those addresses, never for a real person.
 - There is no automatic approval. Each simulated decision is a call someone makes, recorded as a `demoDecision` audit record (whatever `auditRecords` says) and an info log line naming the caller, and the approval itself records the decision as the demo approver's.
 - Outside demo mode the three demo procedures throw `com.vantiq.accel.ops.demoModeOff`. The release suite tests this.
 
@@ -215,14 +293,15 @@ Each decision writes one native `audits` record, in the shape of the agent audit
 | `withdrawn` | `withdrawn` | the previous status |
 | `failed` | the step that failed | the step and the error code |
 | `demoDecision`, `demoTicketChange` | the simulated decision or `closed` | approvalId and level, or the ticket key and number |
+| `packChanged` | `saved`, or `saved, weaker stop rules allowed` | the pack's name, kind, version, source, whether it differs from the shipped version, what it loosened, its digest, the stop criteria applied |
 
-A failed audit write is logged and never changes the incident. To query one incident's trail: `SELECT FROM audits WHERE ars_properties.contextId == "INC-..."`.
+Pack changes are always written, whatever `auditRecords` says, with `contextId` `pack:<name>` and `idSource` `pack`. A failed audit write is logged and never changes the incident. To query one incident's trail: `SELECT FROM audits WHERE ars_properties.contextId == "INC-..."`.
 
 ## Responsible AI
 
 **What the model may do on its own, and what needs a person.** The triage model only proposes: a diagnosis, maintenance steps, a severity and a category. It decides nothing. Every ticket needs a named approver's decision, asked by the loop whatever the model says, and checked again by the ticket asset before it writes. The model's proposal reaches the approver labelled "proposed by AI, check it before acting".
 
-**What it can reach.** The model has no tools. `triageFlow` is one LLM call with structured output; the skill around it reads the manual index and calls the screen. The actions (the approval request, the ticket, the technician message) are taken by procedures, not the model.
+**What it can reach.** The model has no tools. `triageFlow` and `triageFlowPack` are each one LLM call with structured output; the skill around it reads the manual index and calls the screen. The actions (the approval request, the ticket, the technician message) are taken by procedures, not the model.
 
 **What it sees and keeps.** See [Privileges and data](#privileges-and-data): the redacted operator note, the readings, the asset's id, name and class, and up to four manual passages go to OpenAI through AI Foundation. The `Incident` record keeps the validated proposal and the screened summary for 90 days. Prompts aren't kept: `triageFlow` runs with tracing off.
 
@@ -240,7 +319,7 @@ A failed audit write is logged and never changes the incident. To query one inci
 
 **How it is evaluated.** See [Evaluation](#evaluation).
 
-**Limits of this note.** Only gpt-4.1-mini and text-embedding-3-small were tested, on synthetic alerts and one synthetic manual. Real equipment manuals, other languages than English and French injections, and concurrency under load weren't tested.
+**Limits of this note.** Only gpt-4.1-mini and text-embedding-3-small were tested, on synthetic alerts and one synthetic manual. Real equipment manuals, other languages than English and French injections, and concurrency under load weren't tested. The transformer and spindle packs weren't evaluated at all.
 
 ## Evaluation
 
@@ -264,6 +343,8 @@ The triage skill's evaluation suite (standards §15) runs on Vantiq's native Tes
 A case can sit in more than one group. The planted manual passages come from `eval/documents/eval-poisoned-pump.md`, loaded under its own equipment class for the run and removed afterwards.
 
 **Thresholds.** Each of the four suites must pass at least 90% of its cases: 21 of 23 built-in, 27 of 29 held-out. A schema case passes when every check holds, and a judge case at 4 of 5. For 0.2.0 the held-out result counts the 21 cases that no one tuning the triage has read, so 19 of 21 are needed; the 8 read cases and all 29 are reported on their own lines. The thresholds were set before the runs, and a suite below its threshold leaves the AI evaluation verification not passing.
+
+**0.3.0.** The pump triage is unchanged, so 0.2.0's results below still describe it. With the `en` and `pumps` packs, 0.3.0 builds byte-for-byte the same instructions, limit checks, stop decisions and note flags as 0.2.0 for all 62 cases ever in the sets, and `triageFlow` and `TriageResult` are unchanged. That was checked with hashes, without model calls (NOTES, *0.3.0 build*). The `utility-distribution` and `discrete-manufacturing` packs have no evaluation: the screen marks them "not evaluated".
 
 **0.2.0 results (Test2, gpt-4.1-mini, 2026-11-16, run 6): not passing.** The held-out judge suite missed by one case.
 
@@ -303,7 +384,7 @@ Stop-at-once cases were answered once per suite: 1 of 26 answers got a severity 
 ## Verify
 
 1. `com.vantiq.accel.ops.AlertToAction.healthCheck()` returns `healthy: true`. Read `warnings` too.
-2. In a demo namespace: `startDemo()`, wait 40 seconds, then `listIncidents("open")` shows P-101 `awaitingApproval`. `demoDecide("P-101", "approve")` moves it to `ticketRaised` with a ticket number; `demoCloseTicket("P-101")` closes it.
+2. In a demo namespace: open the operator screen and press Start demo. After about 40 seconds P-101 shows an incident in `awaitingApproval`. Approve it: it moves to `ticketRaised` with a ticket number. `demoCloseTicket("P-101")` closes it. In the email demo, `demoDecide("P-101", "approve")` takes the place of the button.
 3. Outside demo mode: publish an `Alert` for an asset of yours and answer the approval request in your channel.
 
 ## Limits
@@ -322,6 +403,8 @@ Stop-at-once cases were answered once per suite: 1 of 26 answers got a severity 
 - The summary is cut at about 3,700 characters, below the ITSM asset's 4,000-character description limit.
 - **Video verification** of camera alerts (a frame burst around the alert, checked by a vision model) is an extension point, not built. It needs the organization's `documentExpansion` quota, which only a system administrator can set: without it, Temp Blobs such as video frames can't be created. The place for it is a step between detection and triage that adds a verdict to the alert.
 - After changing your OpenAI key, run `healthCheck`; if it still shows the old key, reinstall AI Foundation.
+- **Packs.** Only `pumps` is evaluated. Detection reads temperature, its rise and vibration for every pack. The summary, the audit details and the error messages are in English whatever the language pack, and only `en` ships.
+- **Operator screen.** In an `app` demo, only the person who pressed Start demo can approve. Outside a demo, `app` approvers need a Vantiq account in the namespace and must open the screen to see a request: nothing is sent to them. A `user`-profile operator should be able to read the screen and decide their own approvals, but not press Start demo; that isn't tried yet with a `user` token.
 - **Upgrade step.** A fresh install compiles the triage flow's output schema, but a plain reinstall over an existing install keeps the old one unless the flow itself changes, and an installed flow can't be edited (NOTES, A15; platform finding I22). So a version that changes `TriageResult` also renames the flow's task, as 0.2.0 did; a plain reinstall then compiled the new fields in Test2. After upgrading, check that `triageFlow`'s `script` has the new fields. Don't uninstall to force a recompile: that also removes dependencies nothing else uses and drops their data (NOTES, A17). After upgrading from 0.1.0, also call `addStopCriteria` for your equipment classes.
 - **The AI evaluation doesn't pass.** 0.2.0's run missed the held-out judge threshold by one case (see [Evaluation](#evaluation)). Treat the severity and the steps as a proposal to check, and keep the plant's own trip protection.
   - **Stop-at-once cases can still be underrated (a safety issue).** With a `StopCriteria` row for the class, the code decides the stop for the stop limits, the rise and the observations its patterns cover. Wording no pattern covers, a stop criterion the row doesn't hold, and a class with no row rest on the model, which doesn't always flag them. In run 6, a fast rise an operator reported in a note (h22) got severity 3 in both its answers; every other stop-at-once answer was right.
@@ -331,5 +414,6 @@ Stop-at-once cases were answered once per suite: 1 of 26 answers got a severity 
 
 ## Changelog
 
+- **0.3.0:** An operator screen, the Client `OperatorScreen`, for a browser and the Vantiq mobile app. Approvals on the screen: `approvalChannel` accepts `app`, with Reliable outbound delivery 0.3.0. Demo approvals now default to the screen, where the person who pressed Start demo decides; `demoApprovalChannel: "email"` keeps the 0.2.0 demo and `demoDecide`. Industry and language packs as data: `pumps`, `utility-distribution`, `discrete-manufacturing` and `en`, with the new type `Pack`, a second triage flow for packs other than pumps, two synthetic manuals and two Event Generators. New public procedures `screenState`, `listAssets`, `listPacks`, `getPack`, `loadPack`, `savePack` and `TriageAgent.shippedPacks`; `startDemo` takes an optional `pack`. New settings `demoApprovalChannel`, `pack` and `language`. An unknown `approvalChannel` is now a `healthCheck` issue instead of silently becoming `email`. `healthCheck` lists the packs and warns about one that differs from its shipped version. `IncidentChanged` and `listIncidents` carry `stopCriterionMet`. A withdrawn incident's cancelled approval no longer reaches the loop, where it could fail on the closed collaboration. The pump triage is unchanged. Nothing is removed from the interface.
 - **0.2.0:** Stop criteria per equipment class checked in code (`StopCriteria`, `addStopCriteria`, `stopCheck`). A native temperature rise detector. Code-computed limit comparisons. Note rules for process instructions and doubtful instruments. A lockout line. Repeated alarms recorded and sent, the asset model's limits over an alert's, labels from outside systems screened, a severity floor, flagged notes left out of the summary. New public procedures `addStopCriteria`, `demoStopCriteria` and the triage rules `stopCheck`, `noteFlags`, `sensorDoubt` and `finishTriage`, and new optional fields; nothing removed from the interface, except that `checkResult`, public only since this version's work began, changed parameters. An Alert's own stop limit can no longer loosen the class's. A repeated alert during an opening, an escalation or a ticket raise no longer makes that step lose its update, and a stop criterion it meets raises the ticket's priority and is added to the ticket. A note saying a noise "hasn't stopped" counts as reporting it. A resolved ticket now closes its incident, not only a closed one, and an incident whose ticket change was missed is closed on the asset's next alert. `healthCheck` reports triage that keeps falling back, from stored incidents only. Tickets are raised with `tryRaise`, so a refusal or an ITSM failure no longer throws inside the loop, and `error.retryable` records whether a retry can work. A new document, `AGENTS.md`, gives AI coding assistants the interface, the configuration and the pitfalls.
 - **0.1.0:** First release.

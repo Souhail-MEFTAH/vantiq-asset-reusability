@@ -5,7 +5,8 @@
 // [mock:fail-permanent] marker, which reaches the approval request. RT-PII has an email address and a
 // phone number in its name, which reach the outbound headline and must be redacted there. RT-REPEAT and
 // RT-VIBRATION have a vibration stop limit their tests' readings pass. RT-STOPLIMIT has no stop limit of
-// its own, so the class's applies. The demo pump's stop criteria are written for the class each time, so a
+// its own, so the class's applies. RT-TRANSFORMER, RT-APP and RT-APP2 name the caller as their approver,
+// which only an app demo reads. The demo pump's stop criteria are written for the class each time, so a
 // scenario doesn't depend on an earlier startDemo.
 package com.vantiq.accel.ops
 
@@ -29,13 +30,29 @@ var assets = [
     {assetId: "RT-LABEL", name: "Release test pump O"},
     {assetId: "RT-RESOLVED", name: "Release test pump P"},
     {assetId: "RT-STOPLIMIT", name: "Release test pump Q"},
-    {assetId: "RT-RACE", name: "Release test pump R"}
+    {assetId: "RT-RACE", name: "Release test pump R"},
+    {assetId: "RT-TRANSFORMER", name: "Release test transformer S", assetClass: "pad-mounted-transformer", temperatureMax: 90.0, vibrationMax: 3.0, approver: Context.username()},
+    {assetId: "RT-APP", name: "Release test pump T", approver: Context.username()},
+    {assetId: "RT-APP2", name: "Release test pump U", approver: Context.username()}
 ]
 var criteria = com.vantiq.accel.ops.AlertToAction.demoStopCriteria()
 com.vantiq.accel.ops.AlertToAction.addStopCriteria(criteria.assetClass, criteria.limits, criteria.rises, criteria.observations, criteria.source)
 var withdrawn = []
 for (asset in assets) {
-    UPSERT com.vantiq.accel.ops.MonitoredAsset(assetId: asset.assetId, name: asset.name, assetClass: "centrifugal-pump", temperatureMax: 80.0, vibrationMax: 4.5, vibrationStop: asset.vibrationStop, temperatureRiseStop: asset.temperatureRiseStop, dwellSeconds: 5)
+    // RT-APP and RT-APP2 are approved by whoever runs the suite, through the operator screen's path.
+    var assetClass = "centrifugal-pump"
+    if (asset.assetClass != null) {
+        assetClass = asset.assetClass
+    }
+    var temperatureMax = 80.0
+    if (asset.temperatureMax != null) {
+        temperatureMax = asset.temperatureMax
+    }
+    var vibrationMax = 4.5
+    if (asset.vibrationMax != null) {
+        vibrationMax = asset.vibrationMax
+    }
+    UPSERT com.vantiq.accel.ops.MonitoredAsset(assetId: asset.assetId, name: asset.name, assetClass: assetClass, temperatureMax: temperatureMax, vibrationMax: vibrationMax, vibrationStop: asset.vibrationStop, temperatureRiseStop: asset.temperatureRiseStop, dwellSeconds: 5, approver: asset.approver)
     var openOne = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset.assetId AND status != "closed" AND status != "rejected" AND status != "expired" AND status != "failed" AND status != "withdrawn"
     if (openOne.size() > 0) {
         com.vantiq.accel.ops.AlertToAction.closeIncident(openOne[0].incidentId, "release suite reset")

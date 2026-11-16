@@ -1,13 +1,17 @@
-// Starts the offline demo (demo mode only): makes sure the demo pump P-101 is in the asset model and its
-// synthetic manual and stop criteria are loaded, then runs the native Event Generator PumpSimulation,
-// which sends one reading every 2 seconds for a minute. The temperature passes its 80 °C limit after about
-// 12 seconds and stays there, so the Dwell detector opens an incident after about 35 seconds; the vibration
-// crosses its limit later, and that second alarm joins the open incident instead of opening another.
+// Starts the offline demo (demo mode only) for an industry pack's scenario, by default the pack setting's
+// (pumps: P-101). It writes the scenario's asset into the asset model with its class's default limits, makes
+// sure the pack's stop criteria and manual are loaded, then runs the scenario's native Event Generator,
+// which sends one reading every 2 seconds for a minute; an incident opens after about 35 seconds. In an
+// app demo the caller becomes the asset's approver, so the presenter approves on the operator screen.
+// A pack that isn't loaded yet is loaded first; an edited pack is used as it is.
 // Throws com.vantiq.accel.ops.demoModeOff outside demo mode and demoNotOffline when a dependency could
 // send for real.
 package com.vantiq.accel.ops
+import type ArsSemanticIndexEntry
 
-STATELESS PROCEDURE AlertToAction.startDemo(): Object
+STATELESS PROCEDURE AlertToAction.startDemo(
+    pack String DESCRIPTION "The industry pack whose scenario to play, for example pumps, utility-distribution or discrete-manufacturing. Defaults to the pack setting."
+): Object
 
 var cfg = AlertToAction.settings()
 if (!cfg.demoMode) {
@@ -17,22 +21,57 @@ var problems = AlertToAction.offlineProblems()
 if (problems.size() > 0) {
     exception("com.vantiq.accel.ops.demoNotOffline", "Demo mode is on but not offline: " + problems.join(" "), [])
 }
-UPSERT com.vantiq.accel.ops.MonitoredAsset(assetId: cfg.demoAssetId, name: "Cooling water pump 1", assetClass: "centrifugal-pump", site: "Demo plant, building C", manufacturer: "Example Pumps", model: "CP-400", temperatureMax: 80.0, temperatureStop: 95.0, vibrationMax: 4.5, vibrationStop: 7.1, dwellSeconds: 20)
-var demoCriteria = AlertToAction.demoStopCriteria()
-AlertToAction.addStopCriteria(demoCriteria.assetClass, demoCriteria.limits, demoCriteria.rises, demoCriteria.observations, demoCriteria.source)
-var manual = AlertToAction.addManual(cfg.demoManual, "centrifugal-pump")
-var result = {assetId: cfg.demoAssetId, manualEntry: manual.entryId, generator: cfg.demoGenerator, running: false, openIncident: null, next: null}
-var open = AlertToAction.latestOpen(cfg.demoAssetId)
+var packName = cfg.pack
+if (pack != null) {
+    if (pack.trim() != "") {
+        packName = pack.trim()
+    }
+}
+var chosen = AlertToAction.getPack(packName)
+if (!chosen.loaded) {
+    AlertToAction.loadPack(packName)
+}
+var content = chosen.pack
+if (content.kind != "industry" || content.scenario == null) {
+    exception("com.vantiq.accel.ops.invalidRequest", "startDemo failed: the pack " + packName + " has no demo scenario.", [])
+}
+var scenario = content.scenario
+var defaults = {}
+for (cls in content.assetClasses) {
+    if (cls.assetClass == scenario.assetClass) {
+        defaults = cls.defaults
+        AlertToAction.addStopCriteria(cls.assetClass, cls.stopCriteria.limits, cls.stopCriteria.rises, cls.stopCriteria.observations, cls.stopCriteria.source)
+        if (cls.manualDocument != null) {
+            var entryId = "manual-" + cls.manualDocument.replace(regExp("[^A-Za-z0-9_-]"), "-")
+            var existing = SELECT ONE id FROM ArsSemanticIndexEntry WHERE indexName == "com.vantiq.accel.ops.EquipmentManuals" AND id == entryId
+            if (existing == null) {
+                AlertToAction.addManual(cls.manualDocument, cls.assetClass)
+            }
+        }
+    }
+}
+var demoApprover = null
+if (cfg.approvalChannel == "app") {
+    demoApprover = Context.username()
+}
+UPSERT com.vantiq.accel.ops.MonitoredAsset(assetId: scenario.assetId, name: scenario.name, assetClass: scenario.assetClass, site: scenario.site, manufacturer: scenario.manufacturer, model: scenario.model, temperatureMax: defaults.temperatureMax, temperatureStop: defaults.temperatureStop, vibrationMax: defaults.vibrationMax, vibrationStop: defaults.vibrationStop, dwellSeconds: defaults.dwellSeconds, approver: demoApprover)
+var result = {assetId: scenario.assetId, pack: packName, generator: scenario.generator, approver: demoApprover, running: false, openIncident: null, next: null}
+var open = AlertToAction.latestOpen(scenario.assetId)
 if (open != null) {
     result.openIncident = open.incidentId
-    result.next = "P-101 already has open incident " + open.incidentId + ", so new alarms join it instead of opening a new one. Close it first with closeIncident(\"P-101\", \"demo reset\") to start a fresh incident."
+    result.next = scenario.assetId + " already has open incident " + open.incidentId + ", so new alarms join it instead of opening a new one. Close it first with closeIncident(\"" + scenario.assetId + "\", \"demo reset\") to start a fresh incident."
 }
 try {
-    var run = ResourceAPI.executeOp({op: "runGenerator", resourceName: "system.eventgenerators", resourceId: cfg.demoGenerator})
+    var run = ResourceAPI.executeOp({op: "runGenerator", resourceName: "system.eventgenerators", resourceId: scenario.generator})
     result.running = true
     result.runId = run._id
     if (result.next == null) {
-        result.next = "Readings are flowing. An incident opens in about 35 seconds: watch listIncidents(\"open\"), then approve it with demoDecide(\"P-101\", \"approve\")."
+        result.next = "Readings are flowing. An incident opens in about 35 seconds."
+        if (cfg.approvalChannel == "app") {
+            result.next = result.next + " Approve it on the operator screen."
+        } else {
+            result.next = result.next + " Approve it with demoDecide(\"" + scenario.assetId + "\", \"approve\")."
+        }
     }
 } catch (runError) {
     result.error = runError.code

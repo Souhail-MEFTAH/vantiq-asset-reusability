@@ -1,0 +1,447 @@
+{
+ "name": "com.vantiq.accel.ops.OperatorScreen",
+ "controllers": {
+  "client": {
+   "customCode": "var ATA = {labels: {}, demoMode: false, pending: false, lastMessage: \"\", lastShownAt: 0};\n\nfunction ataShowError(client, message) {\n    // Several calls can fail together, for example after the session ends: show each message once.\n    var now = new Date().getTime();\n    if (message === ATA.lastMessage && now - ATA.lastShownAt < 5000) {\n        return;\n    }\n    ATA.lastMessage = message;\n    ATA.lastShownAt = now;\n    client.errorDialog(message);\n}\n\nfunction ataMessage(error) {\n    if (error && error.message) {\n        return String(error.message);\n    }\n    return String(error);\n}\n\nfunction ataLabel(key, fallback) {\n    var value = ATA.labels[key];\n    if (value === undefined || value === null) {\n        return fallback;\n    }\n    return String(value);\n}\n\nfunction ataText(client, name, value) {\n    var w = client.getWidget(name);\n    if (w) {\n        w.text = String(value);\n    }\n}\n\nfunction ataFailure(client, errors) {\n    var message = ataLabel(\"requestFailed\", \"The server refused the request.\");\n    try {\n        var list = errors;\n        if (errors && errors.data) {\n            list = errors.data;\n        }\n        if (errors && errors.status === 401) {\n            message = ataLabel(\"signedOut\", \"You're signed out of Vantiq. Sign in again.\");\n        } else if (Array.isArray(list) && list.length > 0 && list[0] && list[0].message) {\n            message = String(list[0].message);\n        }\n    } catch (ignored) {\n    }\n    ataShowError(client, message);\n}\n\nfunction ataCall(client, procedure, args, done) {\n    try {\n        client.execute(args, procedure, function (response) {\n            try {\n                done(response);\n            } catch (e) {\n                ataShowError(client, ataMessage(e));\n            }\n        }, function (errors) {\n            ataFailure(client, errors);\n        });\n    } catch (e) {\n        client.errorDialog(ataMessage(e));\n    }\n}\n\nfunction ataColumns(client, tableName, pairs) {\n    var w = client.getWidget(tableName);\n    if (!w || !w.columnDescriptors) {\n        return;\n    }\n    var columns = w.columnDescriptors;\n    for (var i = 0; i < columns.length; i++) {\n        for (var j = 0; j < pairs.length; j++) {\n            if (columns[i].propertyName === pairs[j][0]) {\n                columns[i].title = ataLabel(pairs[j][1], columns[i].title);\n            }\n        }\n    }\n    w.columnDescriptors = columns;\n}\n\nfunction ataApplyLabels(client) {\n    ataText(client, \"titleText\", ataLabel(\"appTitle\", \"Alert-to-Action\"));\n    ataText(client, \"assetsHeading\", ataLabel(\"assets\", \"Assets\"));\n    ataText(client, \"incidentsHeading\", ataLabel(\"openIncidents\", \"Open incidents\"));\n    var refresh = client.getWidget(\"refreshButton\");\n    if (refresh) {\n        refresh.buttonLabel = ataLabel(\"refresh\", \"Refresh\");\n    }\n    var demo = client.getWidget(\"demoButton\");\n    if (demo) {\n        demo.buttonLabel = ataLabel(\"startDemo\", \"Start demo\");\n        demo.isVisible = ATA.demoMode;\n    }\n    ataColumns(client, \"assetsTable\", [[\"name\", \"colName\"], [\"assetClass\", \"colClass\"], [\"state\", \"colState\"], [\"severity\", \"colSeverity\"], [\"condition\", \"colCondition\"]]);\n    ataColumns(client, \"incidentsTable\", [[\"assetId\", \"colAsset\"], [\"condition\", \"colCondition\"], [\"severity\", \"colSeverity\"], [\"stop\", \"colStop\"], [\"status\", \"colStatus\"], [\"updated\", \"colUpdated\"]]);\n}\n\nfunction ataRows(client, stream, tableName, rows) {\n    // A Client Event stream replaces the table's rows with each array it carries.\n    try {\n        client.sendClientEvent(stream, rows);\n    } catch (e) {\n        client.getWidget(tableName).dataArray = rows;\n    }\n}\n\nfunction ataSoon(client) {\n    // IncidentChanged arrives once per step, so refreshes within two seconds are coalesced.\n    if (ATA.pending) {\n        return;\n    }\n    ATA.pending = true;\n    client.setTimeout(function () {\n        ATA.pending = false;\n        try {\n            ataRefresh(client);\n        } catch (e) {\n            client.errorDialog(ataMessage(e));\n        }\n    }, 2000);\n}\n\nfunction ataShown(value) {\n    if (value === undefined || value === null) {\n        return \"\";\n    }\n    return String(value);\n}\n\nfunction ataRefresh(client) {\n    ataCall(client, \"com.vantiq.accel.ops.AlertToAction.listAssets\", {limit: 200}, function (assets) {\n        var rows = [];\n        for (var i = 0; i < assets.length; i++) {\n            var a = assets[i];\n            var state = a.state === \"normal\" ? ataLabel(\"stateNormal\", \"normal\") : ataShown(a.state);\n            rows.push({name: ataShown(a.name || a.assetId), assetClass: ataShown(a.assetClass), state: state, severity: ataShown(a.severity), condition: ataShown(a.condition)});\n        }\n        ataRows(client, \"assetsStream\", \"assetsTable\", rows);\n    });\n    ataCall(client, \"com.vantiq.accel.ops.AlertToAction.listIncidents\", {status: \"open\", limit: 100}, function (incidents) {\n        var rows = [];\n        for (var i = 0; i < incidents.length; i++) {\n            var n = incidents[i];\n            var stop = n.severity === 5 ? ataLabel(\"yes\", \"Yes\") : ataLabel(\"no\", \"No\");\n            var updated = n.updatedAt ? new Date(n.updatedAt).toLocaleString() : \"\";\n            rows.push({incidentId: ataShown(n.incidentId), assetId: ataShown(n.assetId), condition: ataShown(n.condition), severity: ataShown(n.severity), stop: stop, status: ataShown(n.status), updated: updated});\n        }\n        ataRows(client, \"incidentsStream\", \"incidentsTable\", rows);\n    });\n    ataCall(client, \"com.vantiq.accel.notify.Hub.listMyApprovals\", {}, function (mine) {\n        var count = mine ? mine.length : 0;\n        ataText(client, \"waitingText\", ataLabel(\"waitingForYou\", \"Waiting for your decision\") + \": \" + count);\n    });\n}\n\nfunction ataStart(client) {\n    ataCall(client, \"com.vantiq.accel.ops.AlertToAction.screenState\", {}, function (state) {\n        ATA.labels = state.labels || {};\n        ATA.demoMode = state.demoMode === true;\n        ataApplyLabels(client);\n        ataRefresh(client);\n    });\n    ataCall(client, \"com.vantiq.accel.notify.Hub.whoAmI\", {}, function (me) {\n        ataText(client, \"whoText\", ataLabel(\"signedInAs\", \"Signed in as\") + \" \" + ataShown(me.preferredUsername || me.username));\n    });\n}\n\nfunction ataStartDemo(client) {\n    ataCall(client, \"com.vantiq.accel.ops.AlertToAction.startDemo\", {}, function (result) {\n        client.infoDialog(ataShown(result.next));\n        ataRefresh(client);\n    });\n}\n"
+  },
+  "dataStream": {
+   "incidentChanges": {
+    "onDataArrived": "try {\n    ataSoon(client);\n} catch (e) {\n    client.errorDialog(ataMessage(e));\n}"
+   }
+  },
+  "page": {
+   "Start": {
+    "onClientStart": "try {\n    ataStart(client);\n} catch (e) {\n    client.errorDialog(ataMessage(e));\n}",
+    "widgets": {
+     "refreshButton": {
+      "onClick": "try {\n    ataRefresh(client);\n} catch (e) {\n    client.errorDialog(ataMessage(e));\n}"
+     },
+     "demoButton": {
+      "onClick": "try {\n    ataStartDemo(client);\n} catch (e) {\n    client.errorDialog(ataMessage(e));\n}"
+     }
+    }
+   }
+  }
+ },
+ "models": {
+  "dataObjects": {
+   "__GLOBAL__": {
+    "properties": {
+     "assetRow": {
+      "type": "TypedObject",
+      "defaultLabel": "Asset row",
+      "isArray": true,
+      "defaultValue": [],
+      "typedObject": {
+       "properties": {
+        "name": {
+         "type": "String",
+         "defaultLabel": "name"
+        },
+        "assetClass": {
+         "type": "String",
+         "defaultLabel": "assetClass"
+        },
+        "state": {
+         "type": "String",
+         "defaultLabel": "state"
+        },
+        "severity": {
+         "type": "String",
+         "defaultLabel": "severity"
+        },
+        "condition": {
+         "type": "String",
+         "defaultLabel": "condition"
+        }
+       }
+      }
+     },
+     "incidentRow": {
+      "type": "TypedObject",
+      "defaultLabel": "Incident row",
+      "isArray": true,
+      "defaultValue": [],
+      "typedObject": {
+       "properties": {
+        "incidentId": {
+         "type": "String",
+         "defaultLabel": "incidentId"
+        },
+        "assetId": {
+         "type": "String",
+         "defaultLabel": "assetId"
+        },
+        "condition": {
+         "type": "String",
+         "defaultLabel": "condition"
+        },
+        "severity": {
+         "type": "String",
+         "defaultLabel": "severity"
+        },
+        "stop": {
+         "type": "String",
+         "defaultLabel": "stop"
+        },
+        "status": {
+         "type": "String",
+         "defaultLabel": "status"
+        },
+        "updated": {
+         "type": "String",
+         "defaultLabel": "updated"
+        }
+       }
+      }
+     }
+    }
+   },
+   "__PARAMETERS__": {
+    "properties": {}
+   }
+  },
+  "dataStreams": [
+   {
+    "v": 1,
+    "uuid": "8ebbb475-5e6a-5898-ab5c-dabbf54c9dd1",
+    "name": "assetsStream",
+    "type": 5,
+    "dataObjectName": "assetRow"
+   },
+   {
+    "v": 1,
+    "uuid": "fd1f43cd-0ea7-5c7e-9dd8-9388f4275ce8",
+    "name": "incidentsStream",
+    "type": 5,
+    "dataObjectName": "incidentRow"
+   },
+   {
+    "v": 1,
+    "uuid": "91f6ad9f-8f39-5f65-9b1b-bcfbc8ac5664",
+    "name": "incidentChanges",
+    "type": 8,
+    "service": "com.vantiq.accel.ops.AlertToAction",
+    "serviceEventName": "IncidentChanged"
+   }
+  ]
+ },
+ "options": {
+  "v": 5,
+  "productV": "7.18",
+  "showGridWhileEditing": false,
+  "description": "Alert-to-Action's operator screen: assets and their state, open incidents, and the approvals waiting for the signed-in person. Calls public procedures only, and no call carries an identity.",
+  "badgeCount": 0,
+  "themeName": "light",
+  "docAssets": [],
+  "componentConfiguration": {
+   "configurationProperties": []
+  }
+ },
+ "resourceBinding": {
+  "requiredResources": []
+ },
+ "targetDevice": "all",
+ "isLaunchable": true,
+ "isComponent": false,
+ "userList": [],
+ "views": {
+  "Start": {
+   "layoutType": "single",
+   "bodyChildren": [
+    {
+     "type": "ScrolledLayout",
+     "name": "pageScroller",
+     "uuid": "81ac1162-08f7-5035-add1-df9915d3d588",
+     "v": 19,
+     "borderColor": "Default",
+     "heightPolicy": "sizeToCell",
+     "widthPolicy": "sizeToCell",
+     "vertGravity": "center",
+     "horzGravity": "left",
+     "row": -1,
+     "column": -1,
+     "allowVerticalScrolling": true,
+     "allowHorizontalScrolling": false,
+     "children": [
+      {
+       "type": "VerticalLayout",
+       "name": "mainColumn",
+       "uuid": "560d94d9-cdee-509a-ba02-8af5321ff389",
+       "v": 19,
+       "borderColor": "Default",
+       "heightPolicy": "naturalSize",
+       "widthPolicy": "sizeToCell",
+       "vertGravity": "center",
+       "horzGravity": "left",
+       "row": -1,
+       "column": -1,
+       "innerMargin": 8,
+       "packTight": true,
+       "children": [
+        {
+         "type": "HorizontalLayout",
+         "name": "headerRow",
+         "uuid": "c9893463-0b34-5247-80dd-a3e6601b313b",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "innerMargin": 8,
+         "packTight": true,
+         "children": [
+          {
+           "type": "StaticText",
+           "name": "titleText",
+           "uuid": "194bd12e-c9a7-5747-82ad-a52db347455b",
+           "v": 19,
+           "borderColor": "Default",
+           "heightPolicy": "naturalSize",
+           "widthPolicy": "sizeToCell",
+           "vertGravity": "center",
+           "horzGravity": "left",
+           "row": -1,
+           "column": -1,
+           "text": "Alert-to-Action",
+           "fontSize": 20,
+           "fontWeight": "bold",
+           "isMultiline": true,
+           "backgroundColor": "transparent"
+          },
+          {
+           "type": "Button",
+           "name": "refreshButton",
+           "uuid": "421e68b6-65c8-5b34-ae76-09c2d5c3bd98",
+           "v": 19,
+           "borderColor": "Default",
+           "heightPolicy": "naturalSize",
+           "widthPolicy": "naturalSize",
+           "vertGravity": "center",
+           "horzGravity": "left",
+           "row": -1,
+           "column": -1,
+           "buttonLabel": "Refresh",
+           "submitValue": 100
+          },
+          {
+           "type": "Button",
+           "name": "demoButton",
+           "uuid": "6d0511c3-cd87-58ae-8395-23b36f38dc44",
+           "v": 19,
+           "borderColor": "Default",
+           "heightPolicy": "naturalSize",
+           "widthPolicy": "naturalSize",
+           "vertGravity": "center",
+           "horzGravity": "left",
+           "row": -1,
+           "column": -1,
+           "buttonLabel": "Start demo",
+           "submitValue": 100
+          }
+         ]
+        },
+        {
+         "type": "StaticText",
+         "name": "whoText",
+         "uuid": "fc16b369-2f97-58f7-a449-f2f1583feb59",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "text": "Signed in as an operator",
+         "fontSize": 12,
+         "fontWeight": "normal",
+         "isMultiline": true,
+         "backgroundColor": "transparent"
+        },
+        {
+         "type": "StaticText",
+         "name": "waitingText",
+         "uuid": "020768f1-852d-5ec1-b35b-99bd115a9cca",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "text": "Waiting for your decision: 0",
+         "fontSize": 14,
+         "fontWeight": "bold",
+         "isMultiline": true,
+         "backgroundColor": "transparent"
+        },
+        {
+         "type": "StaticText",
+         "name": "assetsHeading",
+         "uuid": "8972363a-18ad-5baf-a628-ffba538a255b",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "text": "Assets",
+         "fontSize": 16,
+         "fontWeight": "bold",
+         "isMultiline": true,
+         "backgroundColor": "transparent"
+        },
+        {
+         "type": "DataTable",
+         "name": "assetsTable",
+         "uuid": "066f75f4-397a-5b71-aa52-d8ef21810317",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "dataStreamUUID": "8ebbb475-5e6a-5898-ab5c-dabbf54c9dd1",
+         "dataType": null,
+         "operation": "insert",
+         "dataStreamGroupedByFiltersString": "",
+         "clearOnDataArrive": true,
+         "rowsPerPage": 8,
+         "showPaging": true,
+         "columnSort": true,
+         "columnDescriptors": [
+          {
+           "propertyName": "name",
+           "title": "Name",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "assetClass",
+           "title": "Equipment class",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "state",
+           "title": "State",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "severity",
+           "title": "Severity",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "condition",
+           "title": "Condition",
+           "dataType": "String",
+           "colorRules": null
+          }
+         ]
+        },
+        {
+         "type": "StaticText",
+         "name": "incidentsHeading",
+         "uuid": "4be0aa07-3810-53fe-a937-590569a50633",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "text": "Open incidents",
+         "fontSize": 16,
+         "fontWeight": "bold",
+         "isMultiline": true,
+         "backgroundColor": "transparent"
+        },
+        {
+         "type": "DataTable",
+         "name": "incidentsTable",
+         "uuid": "9a2be849-3d1a-5594-a75b-49d59089e3a5",
+         "v": 19,
+         "borderColor": "Default",
+         "heightPolicy": "naturalSize",
+         "widthPolicy": "sizeToCell",
+         "vertGravity": "center",
+         "horzGravity": "left",
+         "row": -1,
+         "column": -1,
+         "dataStreamUUID": "fd1f43cd-0ea7-5c7e-9dd8-9388f4275ce8",
+         "dataType": null,
+         "operation": "insert",
+         "dataStreamGroupedByFiltersString": "",
+         "clearOnDataArrive": true,
+         "rowsPerPage": 8,
+         "showPaging": true,
+         "columnSort": true,
+         "columnDescriptors": [
+          {
+           "propertyName": "assetId",
+           "title": "Asset",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "condition",
+           "title": "Condition",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "severity",
+           "title": "Severity",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "stop",
+           "title": "Stop now",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "status",
+           "title": "Status",
+           "dataType": "String",
+           "colorRules": null
+          },
+          {
+           "propertyName": "updated",
+           "title": "Updated",
+           "dataType": "String",
+           "colorRules": null
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "footerChildren": [],
+   "hasFooter": false,
+   "data": {
+    "properties": {}
+   }
+  }
+ },
+ "ars_properties": {
+  "viaPrompt": "Alert-to-Action operator screen, milestone 1: the start page with assets, open incidents and the approvals waiting for the signed-in person.",
+  "viaIsModified": false
+ }
+}

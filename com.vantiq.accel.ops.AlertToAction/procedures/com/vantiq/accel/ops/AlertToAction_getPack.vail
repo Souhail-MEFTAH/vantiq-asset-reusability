@@ -1,0 +1,30 @@
+// One pack as it applies in this namespace: the loaded copy when there is one, else the shipped copy, with
+// where it came from. Use it to start a pack of your own: copy it, change it and store it with savePack.
+// Only reads, and takes no identity. Returns {name, loaded, shipped, differsFromShipped, weakened, pack}.
+// Throws com.vantiq.accel.ops.notFound for an unknown name.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.getPack(
+    name String REQUIRED DESCRIPTION "The pack's name, for example pumps or en."
+): Object
+
+var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+var wanted = name
+var row = SELECT ONE FROM com.vantiq.accel.ops.Pack WHERE name == wanted
+var shipped = shippedAll[wanted]
+if (row == null && shipped == null) {
+    exception("com.vantiq.accel.ops.notFound", "No pack is named " + wanted + ". AlertToAction.listPacks lists them.", [])
+}
+var result = {name: wanted, loaded: row != null, shipped: shipped != null, differsFromShipped: false, weakened: false, pack: shipped}
+if (row != null) {
+    // Compared again rather than read from the row, as AlertToAction.listPacks does.
+    result.pack = row.content
+    if (shipped != null) {
+        result.differsFromShipped = !(row.content == shipped)
+        if (result.differsFromShipped) {
+            var checked = AlertToAction.checkPack(row.content, shipped)
+            result.weakened = checked.weakened.size() > 0
+        }
+    }
+}
+return result

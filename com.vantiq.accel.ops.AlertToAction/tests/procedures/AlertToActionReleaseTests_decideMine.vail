@@ -1,0 +1,27 @@
+// Release-suite step (test material, not shipped): decides the asset's waiting approval the way the operator
+// screen does, as whoever runs the suite: it finds the approval in Hub.listMyApprovals and calls
+// Hub.decideApproval, which takes no identity. The Hub's procedures are called by name, so this helper
+// compiles against a Hub without the app channel too. Returns {listed, accepted}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.decideMine(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-APP.",
+    decision String REQUIRED DESCRIPTION "approve or reject."
+): Object
+
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+if (waiting.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
+}
+var approvalId = waiting[0].approvalId
+var mine = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: "com.vantiq.accel.notify.Hub.listMyApprovals", object: {}})
+var listed = false
+for (one in mine) {
+    if (one.approvalId == approvalId) {
+        listed = true
+    }
+}
+var decided = ResourceAPI.executeOp({op: "execute", resourceName: "system.procedures", resourceId: "com.vantiq.accel.notify.Hub.decideApproval", object: {approvalId: approvalId, decision: decision, comment: "release test"}})
+var accepted = ["recorded", "submitted"].includes(decided.outcome)
+var result = {listed: listed, accepted: accepted}
+return result

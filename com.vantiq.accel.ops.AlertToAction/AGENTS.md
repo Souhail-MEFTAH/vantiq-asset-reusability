@@ -1,10 +1,12 @@
-# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.2.0
+# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0, not yet released
 
-Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.2.0 files on 2026-11-15.
+Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.3.0 files on 2026-11-16.
+
+0.3.0 is in development: 0.2.0 is the release. Lines marked "(may change in 0.3.0)" can still change before it ships.
 
 ## What it does
 
-An equipment alert becomes an approved ITSM ticket. Native Dwell and Threshold detection on `Telemetry` readings, or an `Alert` from another system, opens one collaboration per asset. The agent `TriageAgent` proposes a diagnosis from the equipment manuals, the text that leaves is screened, a named approver decides in Teams, Slack or email with native Escalate on timeout, and the approved ticket is raised. When the ticket is resolved or closed, the incident closes. It composes four assets: AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions.
+An equipment alert becomes an approved ITSM ticket. Native Dwell and Threshold detection on `Telemetry` readings, or an `Alert` from another system, opens one collaboration per asset. The agent `TriageAgent` proposes a diagnosis from the equipment manuals and the industry pack for the asset's class, the text that leaves is screened, a named approver decides on the operator screen, in Teams, Slack or email, with native Escalate on timeout, and the approved ticket is raised. When the ticket is resolved or closed, the incident closes. It composes four assets: AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions.
 
 It doesn't:
 - detect anything but high temperature, a fast temperature rise and high vibration. Detect other conditions yourself and publish an `Alert`.
@@ -15,7 +17,7 @@ It doesn't:
 
 Call only what's listed here. Everything else installs hidden and can change in any release.
 
-Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.accel.ops.<code>`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff`, `demoNotOffline`):
+Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.accel.ops.<code>`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff`, `demoNotOffline`, `weakensStopRules`, `notAllowed`):
 - `healthCheck(): Object`: `{healthy, issues, warnings, ...}`; healthy when `issues` is empty. Checks the dependencies, the approver and, in demo mode, that nothing can send for real. It also reports an issue when the last three triages within 24 hours all fell back on a model or connector error, read from stored incidents with no model call (`recentTriage`). One five-token model call.
 - `getIncident(incident: String): Object`: one incident in full. Takes an incident id (`INC-...`) or an asset id for its newest open incident.
 - `listIncidents(status?: String, assetId?: String, limit?: Integer): Object[]`: short views, newest first. `status: "open"` means not closed.
@@ -25,10 +27,14 @@ Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.a
 - `addStopCriteria(assetClass: String, limits?: Object, rises?: Object, observations?: Object[], source?: String): Object`: what the class's manual says means stop at once (stop limits, a temperature rise, observation patterns), so code decides those cases. Throws `invalidRequest` for a pattern that doesn't compile. New in 0.2.0.
 - `demoStopCriteria(): Object`: the demo pump's stop criteria in the form `addStopCriteria` takes. No side effects.
 - `compose(incident: Object, triage: Object, includeModelText: Boolean): String`: writes the summary before screening. No side effects.
-- `startDemo(): Object`, `demoDecide(incident: String, decision: String, comment?: String): Object`, `demoCloseTicket(incident: String): Object`: demo mode only; they throw `demoModeOff` otherwise and `demoNotOffline` when a dependency could send for real.
+- `screenState(): Object` and `listAssets(limit?: Integer): Object[]`: what the operator screen reads: the version, demo mode, the approval channel, the labels and the packs with a demo scenario; and the assets with their state. Only read, and take no identity.
+- `listPacks(): Object[]` and `getPack(name: String): Object`: the industry and language packs this namespace can use, loaded or shipped. Only read.
+- `loadPack(name: String): Object` and `savePack(pack: Object, allowWeaker?: Boolean): Object`: store a shipped pack, or one of your own, after validation, and apply an industry pack's stop criteria. A pack that loosens a shipped pack's stop rules is refused (`weakensStopRules`) unless `allowWeaker` is true. Every change writes an audit record. Only a namespace developer or admin can write packs (`notAllowed` otherwise). (may change in 0.3.0)
+- `startDemo(pack?: String): Object`, `demoDecide(incident: String, decision: String, comment?: String): Object`, `demoCloseTicket(incident: String): Object`: demo mode only; they throw `demoModeOff` otherwise and `demoNotOffline` when a dependency could send for real.
 
 Service `com.vantiq.accel.ops.TriageAgent` (native agent, dispatch on `com.vantiq.accel.ai.Generative`):
 - `triageAlert(alert: Object, contextId?: String, taskId?: String): Object`: the skill, callable directly or over A2A. Returns `{diagnosis, recommendedAction, severity, stopCriterionMet, stopCrossed, stopReasons, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionNote, fallback, error, ...}`. It proposes only, and it falls back to "needs a manual diagnosis" when the model fails.
+- `shippedPacks(): Object`: the shipped packs as `{name: pack}`, the copies loaded packs are compared with. Only reads.
 - `checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`: the deterministic triage rules, public only so they can be tested without a model. Don't build on them: their parameters can change in any release, as `checkResult`'s did in 0.2.0.
 
 Events:
@@ -37,7 +43,7 @@ Events:
 - `IncidentChanged` (outbound, not reliable): on every step, `{incidentId, assetId, status, step, severity, approval, ticket, error, ...}`. Subscribe to `/services/com.vantiq.accel.ops.AlertToAction/IncidentChanged`; after downtime, read state with `listIncidents`.
 - `ApprovalOutcome` and `TicketUpdate` are private inbound events. Don't publish to them.
 
-Types: `com.vantiq.accel.ops.MonitoredAsset` (you write one row per asset: limits, `dwellSeconds`, `assetClass`, optional `temperatureStop`, `vibrationStop`, `temperatureRiseStop`, `approver`, `technicians`, `assignmentGroup`), `com.vantiq.accel.ops.StopCriteria` (one row per class, written by `addStopCriteria`), `com.vantiq.accel.ops.Incident` (read only; expires after 90 days), and the event schemas `com.vantiq.accel.ops.Reading` and `com.vantiq.accel.ops.Alert`.
+Types: `com.vantiq.accel.ops.MonitoredAsset` (you write one row per asset: limits, `dwellSeconds`, `assetClass`, optional `temperatureStop`, `vibrationStop`, `temperatureRiseStop`, `approver`, `technicians`, `assignmentGroup`), `com.vantiq.accel.ops.StopCriteria` (one row per class, written by `addStopCriteria`), `com.vantiq.accel.ops.Incident` (read only; expires after 90 days), `com.vantiq.accel.ops.Pack` (one row per loaded pack, written by `loadPack` and `savePack`; don't write it directly), and the event schemas `com.vantiq.accel.ops.Reading` and `com.vantiq.accel.ops.Alert`.
 
 ## Configuration
 
@@ -45,9 +51,10 @@ Set these in the `configuration` object at install. To change them later, update
 
 | Setting | Type | Default | Effect |
 |---|---|---|---|
-| `demoMode` | Boolean | false | Offline demo with `example.com` approvers and 120-second escalation |
-| `approvalChannel` | String | email | `email`, `teams` or `slack` |
-| `approver` | String | "" | Email address, or a Teams or Slack user id (never a display name). Required outside demo mode |
+| `demoMode` | Boolean | false | Offline demo with 120-second escalation, started from the operator screen |
+| `demoApprovalChannel` | String | app | `app`: the presenter who pressed Start demo approves on the screen. `email`: the 0.2.0 demo with `example.com` approvers and `demoDecide` |
+| `approvalChannel` | String | email | `app` (the operator screen; needs Reliable outbound delivery 0.3.0), `email`, `teams` or `slack` |
+| `approver` | String | "" | For `app` a Vantiq username id, which people read on the screen; else an email address, or a Teams or Slack user id (never a display name). Required outside demo mode |
 | `approvalTarget` | String | "" | Channel or conversation for `teams` and `slack` |
 | `escalationApprover` | String | "" | Asked after `escalateAfterSeconds`; empty closes the incident as `expired` |
 | `escalateAfterSeconds` | Integer | 900 | 60 to 86400 |
@@ -57,6 +64,8 @@ Set these in the `configuration` object at install. To change them later, update
 | `auditRecords` | String | tagged | `tagged`, `all` or `off`; demo actions are always audited |
 | `acceptUnknownAssets` | Boolean | false | Whether an `Alert` for an asset with no `MonitoredAsset` row opens an incident |
 | `minSimilarity` | Real | 0.3 | Lowest similarity for a manual passage to reach the model, 0 to 0.95 |
+| `pack` | String | pumps | The industry pack for an asset class no pack lists, and the default demo scenario |
+| `language` | String | en | The language pack; only `en` ships |
 
 `MonitoredAsset.approver`, `.technicians` and `.assignmentGroup` override the settings per asset.
 Secrets the person creates before installing: None of its own.
@@ -64,7 +73,9 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 
 ## Adapting it safely
 
-- Installed resources are read-only (`io.vantiq.installed.resource.update`), and a reinstall replaces them. Change behaviour through the settings, `MonitoredAsset` rows, `addStopCriteria` and `addManual`, or call the interface from a service of your own.
+- Installed resources are read-only (`io.vantiq.installed.resource.update`), and a reinstall replaces them. Change behaviour through the settings, `MonitoredAsset` rows, packs (`savePack`), `addStopCriteria` and `addManual`, or call the interface from a service of your own.
+- To re-skin for another industry, start from `getPack("utility-distribution")` or `getPack("discrete-manufacturing")`, change the copy and store it with `savePack`. Triage uses the pack that lists the alert's `assetClass`. Keep `sensor` and `other` among the categories. Only `pumps` is evaluated; a pack of your own needs an evaluation set before customers rely on its severities.
+- Pumps run on `triageFlow` and `TriageResult`, exactly as in 0.2.0's evaluation. Other packs set `resultSchema` to `PackTriageResult` and run on `triageFlowPack`. Don't change a pumps-schema pack's prompt parts without a new evaluation.
 - Feed real readings to `Telemetry` from your own VEH (EventStream on your source, PublishToService). Publish already-detected alarms as `Alert`.
 - For each equipment class, set stop criteria from its manual and test every pattern on real notes from the site. Without a row, stop-at-once decisions rest on the model.
 - Going live means reinstalling without `demoMode` and with `approver`, the hub without `testMode` and with a channel active, and ITSM ticket actions with the real target. `healthCheck` lists what's missing.
@@ -89,10 +100,12 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - Don't raise tickets around the loop, and don't let model output decide whether an approval is asked. The approval check in ITSM ticket actions must stay on.
 - Don't send text to approvers, tickets or technicians that hasn't passed the output screen.
 - Don't use `demoDecide` or `demoCloseTicket` to stand in for a real person, and don't weaken the demo's offline check. Real sends need the person's consent.
+- Don't pass `allowWeaker: true` to `savePack` to get a pack stored. It's for a looser stop rule someone has decided on; the refusal names what the pack loosens.
+- Don't give the operator screen's identity to a call: the screen passes none, and Reliable outbound delivery's `decideApproval` takes the decider from the server. Don't give `decideApproval` to an agent as a tool.
 - Don't publish to the private events, and don't turn on `acceptUnknownAssets` without a reason: it lets any publisher in the namespace open incidents and spend model calls.
 - Anyone who can execute procedures in the namespace can call `closeIncident`, `retryTicket`, `addManual` and `addStopCriteria` (security findings S1, S2). Call them from a procedure with the right profile. Restrict who adds manuals, because a planted manual can carry instructions, and who sets stop criteria, because a weakened row stops fewer cases in code.
 
 ## See also
 
-- README and field kit documents above, and `NOTES.md` (findings A1 to A20, security review, evaluation runs) in the asset's source folder. FINDINGS ids refer to `docs/FINDINGS-1.45.md` in the accelerator repository.
+- README and field kit documents above, and `NOTES.md` (findings A1 to A21, security review, evaluation runs, the 0.3.0 build) in the asset's source folder. FINDINGS ids refer to `docs/FINDINGS-1.45.md` in the accelerator repository.
 - VIA: `vantiq://via/collaborationtypes/manifest.txt`, `vantiq://via/collaborations/manifest.txt`, `vantiq://via/agents/manifest.txt`, `vantiq://via/genaiflows/manifest.txt`.

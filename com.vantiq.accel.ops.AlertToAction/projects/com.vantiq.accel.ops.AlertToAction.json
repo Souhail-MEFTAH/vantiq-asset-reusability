@@ -3,12 +3,12 @@
  "type": "dev",
  "isAssembly": true,
  "options": {
-  "description": "**Alert-to-Action**: an equipment alert becomes an approved ITSM ticket, on Vantiq's own patterns. It supersedes the PumpAITroubleshooting sample: native Dwell and Threshold detection on `Telemetry` (or an `Alert` from another system) opens one collaboration per asset; the native agent `TriageAgent` proposes a diagnosis from the equipment manuals with AI Foundation's model; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM ticket actions raise the ticket, whose closure closes the incident. Set `approver` (and optionally `escalationApprover`, `technicians`) at install, or `demoMode: true` for an offline demo with `startDemo()`. Depends on AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions. `healthCheck()` reports what is missing. See `com/vantiq/accel/ops/AlertToAction/README.md`. Version 0.2.0.",
+  "description": "**Alert-to-Action**: an equipment alert becomes an approved ITSM ticket, on Vantiq's own patterns. It supersedes the PumpAITroubleshooting sample: native Dwell and Threshold detection on `Telemetry` (or an `Alert` from another system) opens one collaboration per asset; the native agent `TriageAgent` proposes a diagnosis from the equipment manuals with AI Foundation's model; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver on the operator screen (`OperatorScreen`), in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM ticket actions raise the ticket, and its resolution closes the incident. Industry packs (pumps, utility distribution, discrete manufacturing) carry what is specific to the equipment, as data. Set `approver` (and optionally `escalationApprover`, `technicians`) at install, or `demoMode: true` for an offline demo started from the operator screen. Depends on AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions. `healthCheck()` reports what is missing. See `com/vantiq/accel/ops/AlertToAction/README.md`. Version 0.3.0.",
   "layoutStyle": "flex"
  },
  "ars_properties": {
   "importedProject": true,
-  "accelVersion": "0.2.0",
+  "accelVersion": "0.3.0",
   "tags": "#accelerator\n#solution-accelerator\n#alert-to-action\n#field-kit\n#agents\n#approvals\n#itsm\n#collaboration"
  },
  "resources": [
@@ -26,6 +26,9 @@
   },
   {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.applyDecision"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.checkPack"
   },
   {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIfTicketDone"
@@ -55,6 +58,9 @@
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.getIncident"
   },
   {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.getPack"
+  },
+  {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.headline"
   },
   {
@@ -67,7 +73,16 @@
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.latestOpen"
   },
   {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.listAssets"
+  },
+  {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.listIncidents"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.listPacks"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.loadPack"
   },
   {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.noteRepeatAlert"
@@ -98,6 +113,15 @@
   },
   {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.retryTicket"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.savePack"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.screenLabels"
+  },
+  {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.screenState"
   },
   {
    "resourceReference": "/procedures/com.vantiq.accel.ops.AlertToAction.screenSummary"
@@ -163,6 +187,9 @@
    "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.noteFlags"
   },
   {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.packFor"
+  },
+  {
    "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.riseInNote"
   },
   {
@@ -178,6 +205,9 @@
    "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.settings"
   },
   {
+   "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.shippedPacks"
+  },
+  {
    "resourceReference": "/procedures/com.vantiq.accel.ops.TriageAgent.stopCheck"
   },
   {
@@ -188,6 +218,9 @@
   },
   {
    "resourceReference": "/system.genaiflows/com.vantiq.accel.ops.TriageAgent:triageFlow"
+  },
+  {
+   "resourceReference": "/system.genaiflows/com.vantiq.accel.ops.TriageAgent:triageFlowPack"
   },
   {
    "resourceReference": "/types/com.vantiq.accel.ops.Reading"
@@ -202,10 +235,16 @@
    "resourceReference": "/types/com.vantiq.accel.ops.StopCriteria"
   },
   {
+   "resourceReference": "/types/com.vantiq.accel.ops.Pack"
+  },
+  {
    "resourceReference": "/types/com.vantiq.accel.ops.Incident"
   },
   {
    "resourceReference": "/types/com.vantiq.accel.ops.TriageResult"
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.PackTriageResult"
   },
   {
    "resourceReference": "/types/com.vantiq.accel.ops.Decision"
@@ -232,6 +271,15 @@
    "resourceReference": "/eventgenerators/com.vantiq.accel.ops.PumpSimulation"
   },
   {
+   "resourceReference": "/eventgenerators/com.vantiq.accel.ops.TransformerSimulation"
+  },
+  {
+   "resourceReference": "/eventgenerators/com.vantiq.accel.ops.SpindleSimulation"
+  },
+  {
+   "resourceReference": "/system.clients/com.vantiq.accel.ops.OperatorScreen"
+  },
+  {
    "resourceReference": "/semanticindexes/com.vantiq.accel.ops.EquipmentManuals"
   },
   {
@@ -245,16 +293,34 @@
   },
   {
    "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/manuals/centrifugal-pump.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/manuals/pad-mounted-transformer.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/manuals/cnc-spindle.md"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/en.json"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/pumps.json"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/utility-distribution.json"
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/discrete-manufacturing.json"
   }
  ],
  "visibleResources": [
   {
    "resourceReference": "/services/com.vantiq.accel.ops.AlertToAction",
-   "description": "Interface: healthCheck, getIncident, listIncidents, closeIncident, retryTicket, addManual, addStopCriteria, demoStopCriteria, compose, and in demo mode startDemo, demoDecide and demoCloseTicket. Events: Telemetry and Alert (inbound), IncidentChanged (outbound)."
+   "description": "Interface: healthCheck, getIncident, listIncidents, closeIncident, retryTicket, addManual, addStopCriteria, demoStopCriteria, compose, the operator screen's screenState and listAssets, the packs' listPacks, getPack, loadPack and savePack, and in demo mode startDemo, demoDecide and demoCloseTicket. Events: Telemetry and Alert (inbound), IncidentChanged (outbound)."
   },
   {
    "resourceReference": "/services/com.vantiq.accel.ops.TriageAgent",
-   "description": "Native agent with one skill, triageAlert: a diagnosis, a recommended action and a severity for an equipment alert, from the equipment manuals. It proposes only."
+   "description": "Native agent with one skill, triageAlert: a diagnosis, a recommended action and a severity for an equipment alert, from the equipment manuals and the industry pack for its class. It proposes only."
   },
   {
    "resourceReference": "/types/com.vantiq.accel.ops.MonitoredAsset",
@@ -263,6 +329,14 @@
   {
    "resourceReference": "/types/com.vantiq.accel.ops.StopCriteria",
    "description": "One row per equipment class: what its manual says means stop at once, in a form the code can check. Set it with addStopCriteria."
+  },
+  {
+   "resourceReference": "/types/com.vantiq.accel.ops.Pack",
+   "description": "One row per loaded industry or language pack. Read-only for the user profile; write packs with AlertToAction.loadPack and savePack, which validate them and write an audit record."
+  },
+  {
+   "resourceReference": "/system.clients/com.vantiq.accel.ops.OperatorScreen",
+   "description": "The operator screen: assets and their state, open incidents, an incident's readings, AI proposal and screening, Approve and Reject for the person asked, the ticket and the history. Works in a browser and in the Vantiq mobile app."
   },
   {
    "resourceReference": "/types/com.vantiq.accel.ops.Incident",
@@ -287,6 +361,22 @@
   {
    "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/AGENTS.md",
    "description": "Context for AI coding assistants: interface, configuration, pitfalls."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/en.json",
+   "description": "The English language pack: the phrases the safety checks read in an operator's note, and the screen's labels."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/pumps.json",
+   "description": "The pumps industry pack: the centrifugal pump class, its stop criteria, categories, prompt examples and demo scenario. Evaluated."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/utility-distribution.json",
+   "description": "The utility distribution pack: a pad-mounted distribution transformer, with its own manual and demo scenario. A demo pack, not evaluated."
+  },
+  {
+   "resourceReference": "/documents/com/vantiq/accel/ops/AlertToAction/packs/discrete-manufacturing.json",
+   "description": "The discrete manufacturing pack: a CNC machining centre spindle, with its own manual and demo scenario. A demo pack, not evaluated."
   }
  ],
  "configurationProperties": {
@@ -294,13 +384,31 @@
    "type": "Boolean",
    "required": false,
    "default": false,
-   "description": "Runs the whole loop offline for demos: startDemo plays simulated pump readings, demoDecide and demoCloseTicket stand in for the example.com approver and the technician, approvals go by email to approver@example.com and escalate to supervisor@example.com after 120 seconds. It refuses to send anything unless Reliable outbound delivery is in testMode and the ITSM asset uses its mock target, or ServiceNow or Jira in testMode."
+   "description": "Runs the whole loop offline for demos: startDemo plays an industry pack's simulated readings and escalation comes after 120 seconds. With demoApprovalChannel app (the default) the presenter who pressed Start demo approves on the operator screen; with email, demoDecide and demoCloseTicket stand in for approver@example.com and the technician. It refuses to send anything unless the ITSM asset uses its mock target, or ServiceNow or Jira in testMode, and Reliable outbound delivery is in testMode or, in an app demo, has no outbound channel active."
   },
   "approvalChannel": {
    "type": "String",
    "required": false,
    "default": "email",
-   "description": "Where approvals are asked: email, teams or slack (Reliable outbound delivery's approval channels)."
+   "description": "Where approvals are asked: app (the operator screen, with approvers as Vantiq username ids), email, teams or slack (Reliable outbound delivery's approval channels). app needs Reliable outbound delivery 0.3.0 or later."
+  },
+  "demoApprovalChannel": {
+   "type": "String",
+   "required": false,
+   "default": "app",
+   "description": "How a demo asks: app (default), where the presenter who pressed Start demo approves on the operator screen, or email, the 0.2.0 demo with example.com approvers and demoDecide."
+  },
+  "pack": {
+   "type": "String",
+   "required": false,
+   "default": "pumps",
+   "description": "The industry pack for an asset class no pack lists, and the default demo scenario: pumps, utility-distribution, discrete-manufacturing, or a pack of your own."
+  },
+  "language": {
+   "type": "String",
+   "required": false,
+   "default": "en",
+   "description": "The language pack: the phrases the safety checks read in operator notes and the screen's labels. Only en ships."
   },
   "approver": {
    "type": "String",
@@ -377,6 +485,37 @@
     "resource": "procedures",
     "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
     "property": "approvalChannel"
+   }
+  ],
+  "demoApprovalChannel": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "demoApprovalChannel"
+   }
+  ],
+  "pack": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "pack"
+   },
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.TriageAgent.settings",
+    "property": "pack"
+   }
+  ],
+  "language": [
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.AlertToAction.settings",
+    "property": "language"
+   },
+   {
+    "resource": "procedures",
+    "resourceId": "com.vantiq.accel.ops.TriageAgent.settings",
+    "property": "language"
    }
   ],
   "approver": [

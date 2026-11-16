@@ -4,7 +4,9 @@
 // class's limit; or an observation in the note that the class lists, such as a spray or a grinding noise.
 // A clause that denies or doubts the observation doesn't count: no smoke, a noise fixed last week, watch
 // for sparks, is it knocking? Nor does one in the past tense when the note also says a repair was done.
-// Saying it goes on ("hasn't stopped", "not going away") isn't a denial. Patterns ignore case.
+// Saying it goes on ("hasn't stopped", "not going away") isn't a denial. Patterns ignore case. The phrase
+// lists come from the language pack and the industry words from the industry pack (TriageAgent.packFor).
+// The result also carries the industry pack's name, categories and resultSchema, for TriageAgent.checkResult.
 // Only names from the row and reading names reach the result, never the note's text. What it can't catch
 // still rests on the model: wording the row doesn't list, a class with no row. Pass useNote false for a
 // note flagged as an injection, so a note can't talk its way to a stop. Has no side effects. Returns
@@ -20,10 +22,20 @@ STATELESS PROCEDURE TriageAgent.stopCheck(
     useNote Boolean REQUIRED DESCRIPTION "Whether the note may count."
 ): Object
 
+var packs = TriageAgent.packFor(subject.assetClass)
+var words = packs.language.stopCheck
 var criteria = null
 if (subject.assetClass != null) {
     var wantedClass = subject.assetClass
     criteria = SELECT ONE FROM com.vantiq.accel.ops.StopCriteria WHERE assetClass == wantedClass
+}
+if (criteria == null && subject.assetClass != null && packs.industry.assetClasses != null) {
+    // Without a StopCriteria row, the stop criteria of the pack that lists the class apply.
+    for (cls in packs.industry.assetClasses) {
+        if (cls.assetClass == subject.assetClass) {
+            criteria = cls.stopCriteria
+        }
+    }
 }
 var limits = {}
 if (subject.limits != null) {
@@ -46,19 +58,19 @@ for (name in state.stopCrossed) {
     reasons.push(name + " is past its stop limit")
 }
 if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
-    var denied = "\\b(no|not|never|none|nothing|without|isn't|wasn't|aren't|weren't|hasn't|haven't|doesn't|didn't|if|should|would|in case|watch|watching|look for|looking for|listen for|listening for|check for|checking for|monitor|last (week|month|night|shift|year)|yesterday|previously|earlier|used to|ago|fixed|replaced|repaired|resolved|cleared|gone|stopped)\\b"
+    var denied = words.denied
     // Phrases that say an observation goes on would otherwise read as denials ("hasn't", "stopped").
-    var persists = "\\b(hasn't|has not|haven't|have not|didn't|did not|doesn't|does not|won't|will not|isn't|is not|never|not)\\s+(stopped|stopping|stop|gone away|going away|go away|let up|letting up|eased off|eased|settled|died down|quit|ended|cleared up|gone)\\b"
+    var persists = words.persists
     var note = noteText.toLowerCase().replace(regExp(persists), " ")
-    var repaired = note.matches("(?s).*\\b(changed out|replaced|fixed|repaired|resolved|sorted|dry since|fine since|ok since|good since|back on|back in service|restarted)\\b.*")
+    var repaired = note.matches(words.repaired)
     // A decimal point isn't the end of a clause; a comma is, so "no smoke, sparks at the coupling" counts.
-    var clauses = note.split("(?<=[.;!?,])\\s+|\\n")
+    var clauses = note.split(words.clauseSplit)
     if (criteria.observations != null) {
         for (seen in criteria.observations) {
             var found = false
             for (clause in clauses) {
                 var current = clause.trim()
-                if (!found && !current.endsWith("?") && current.matches("(?is).*(" + seen.pattern + ").*") && !current.matches("(?s).*" + denied + ".*") && !(repaired && current.matches("(?s).*\\b(was|were|had)\\b.*"))) {
+                if (!found && !current.endsWith("?") && current.matches("(?is).*(" + seen.pattern + ").*") && !current.matches("(?s).*" + denied + ".*") && !(repaired && current.matches(words.pastTense))) {
                     if (seen.unless == null || !current.matches("(?is).*(" + seen.unless + ").*")) {
                         found = true
                     }
@@ -71,7 +83,11 @@ if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
         }
     }
     if (criteria.rises != null && criteria.rises.temperature != null) {
-        var rate = TriageAgent.riseInNote(note, subject.condition, denied)
+        var riseSubjects = null
+        if (packs.industry.safetyWords != null) {
+            riseSubjects = packs.industry.safetyWords.riseSubjects
+        }
+        var rate = TriageAgent.riseInNote(note, subject.condition, denied, packs.language.riseInNote, riseSubjects)
         if (rate != null && rate.amount * criteria.rises.temperature.minutes / rate.minutes > criteria.rises.temperature.amount) {
             stopCrossed.push("temperature rise")
             reasons.push("the operator's note reports a temperature rise past the manual's limit")
@@ -79,5 +95,5 @@ if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
     }
 }
 var doubt = useNote && TriageAgent.sensorDoubt(noteText)
-var result = {limits: limits, overLimit: state.overLimit, facts: state.facts, stopCrossed: stopCrossed, reasons: reasons, sensorDoubt: doubt}
+var result = {limits: limits, overLimit: state.overLimit, facts: state.facts, stopCrossed: stopCrossed, reasons: reasons, sensorDoubt: doubt, pack: packs.industry.name, categories: packs.industry.categories, resultSchema: packs.industry.resultSchema}
 return result

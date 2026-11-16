@@ -31,7 +31,12 @@ OPS = "com.vantiq.accel.ops.AlertToAction"
 DEMO_SUITES = ["release_rules", "release_invalid", "release_happy", "release_reject", "release_repeat", "release_threshold",
                "release_rising", "release_label", "release_injection", "release_pii", "release_hub_down", "release_itsm_down",
                "release_escalation", "release_escalation_approve", "release_escalation_cancel", "release_resolved",
-               "release_stop_limit", "release_opening_race", "release_triage_health"]
+               "release_stop_limit", "release_opening_race", "release_triage_health", "release_pack_guards",
+               "release_pack_triage", "release_screen"]
+# Suites for the app approval path: they need Reliable outbound delivery 0.3.0 (the app channel).
+APP_SUITES = ["release_app_approval"]
+EMAIL_DEMO = {"demoMode": True, "demoApprovalChannel": "email"}
+APP_DEMO = {"demoMode": True}
 FINAL_CONFIG = {"approver": "approver@example.com", "escalationApprover": "supervisor@example.com",
                 "technicians": ["technician@example.com"]}
 
@@ -91,8 +96,15 @@ def main():
             set_config(mcp, HUB, switched)
             assert len(hub_configs(mcp)) == 1, "a second hub configuration appeared"
             note("Hub testMode switched on for the release suites")
-            set_config(mcp, OPS, {"demoMode": True})
+            set_config(mcp, OPS, EMAIL_DEMO)
             suites(["--load"] + (sys.argv[2:] or DEMO_SUITES))
+            hub_now = mcp.call("execute", {"resourceId": HUB + ".healthCheck", "namespace": NS, "parameters": {}})
+            app_ready = "app" in (hub_now.get("approvalChannels") or [])
+            if not sys.argv[2:] and app_ready:
+                set_config(mcp, OPS, APP_DEMO)
+                suites(APP_SUITES)
+            elif not sys.argv[2:]:
+                log("app suites skipped: the installed Reliable outbound delivery has no app channel")
             if not sys.argv[2:]:
                 set_config(mcp, OPS, {"demoMode": False, "approver": "approver@example.com"})
                 suites(["release_demo_off"])
@@ -106,9 +118,12 @@ def main():
         note("Hub Test2 configuration after restore: " + json.dumps(restored, sort_keys=True) + (" (identical, field by field)" if same else " (DIFFERENT)"))
         health = mcp.call("execute", {"resourceId": HUB + ".healthCheck", "namespace": NS, "parameters": {}})
         note("Hub healthCheck after restore: healthy " + str(health.get("healthy")) + ", testMode " + str(health.get("testMode")))
-        set_config(mcp, OPS, {"demoMode": True})
+        set_config(mcp, OPS, EMAIL_DEMO)
         if not sys.argv[2:]:
             suites(["release_demo_offline"])
+            if "app" in (health.get("approvalChannels") or []):
+                set_config(mcp, OPS, APP_DEMO)
+                suites(["release_app_offline"])
     elif phase == "final":
         set_config(mcp, OPS, FINAL_CONFIG)
         log("healthCheck:", json.dumps(mcp.call("execute", {"resourceId": OPS + ".healthCheck", "namespace": NS, "parameters": {}})))

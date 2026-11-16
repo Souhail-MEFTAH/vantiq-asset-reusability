@@ -1,0 +1,257 @@
+// Checks a pack before it is stored. errors lists what makes it unusable: a missing or malformed part, a
+// pattern that doesn't compile, categories without sensor and other, more than twelve examples. weakened
+// lists what it loosens against the shipped pack of the same name:
+// - an industry pack: a shipped asset class it drops; a stop limit it drops or raises; a rise it drops
+//   or slows; an observation it drops or rewrites; a default stop limit it drops or raises;
+// - a language pack: any change to the phrase lists the safety checks read, because a wording change can
+//   stop a stop rule from matching.
+// A pack with no shipped namesake has nothing to weaken. Has no side effects. Returns {errors, weakened}.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.checkPack(
+    pack Object REQUIRED DESCRIPTION "The pack to check.",
+    shipped Object DESCRIPTION "The shipped pack of the same name, if any."
+): Object
+
+var errors = []
+var weakened = []
+var identifier = "^[A-Za-z][A-Za-z0-9_]{0,39}$"
+var number = "^-?[0-9]+([.][0-9]+)?$"
+var patterns = []
+if (pack.name == null || !("" + pack.name).matches("^[a-z][a-z0-9-]{0,39}$")) {
+    errors.push("name must be 1 to 40 lower-case letters, digits or dashes, starting with a letter.")
+}
+if (pack.kind != "industry" && pack.kind != "language") {
+    errors.push("kind must be industry or language.")
+}
+var packText = stringify(pack)
+if (packText.length() > 200000) {
+    errors.push("The pack is over 200,000 characters.")
+}
+if (pack.kind == "industry") {
+    if (pack.resultSchema != "TriageResult" && pack.resultSchema != "PackTriageResult") {
+        errors.push("resultSchema must be TriageResult (the evaluated pump schema) or PackTriageResult.")
+    }
+    if (pack.categories == null || typeOf(pack.categories) != "List") {
+        errors.push("categories must be a list.")
+    } else {
+        if (!pack.categories.includes("sensor") || !pack.categories.includes("other")) {
+            errors.push("categories must include sensor and other.")
+        }
+        for (category in pack.categories) {
+            if (!("" + category).matches(identifier)) {
+                errors.push("Each category must be an identifier: " + category)
+            }
+        }
+    }
+    if (pack.prompt == null) {
+        errors.push("prompt is required.")
+    } else {
+        for (part in ["symptomExample", "steadyFaultExample", "handsOnExamples"]) {
+            if (pack.prompt[part] == null || typeOf(pack.prompt[part]) != "String") {
+                errors.push("prompt." + part + " must be text.")
+            }
+        }
+        if (pack.prompt.examples == null || typeOf(pack.prompt.examples) != "List") {
+            errors.push("prompt.examples must be a list of worked examples.")
+        } else {
+            if (pack.prompt.examples.size() > 12) {
+                errors.push("prompt.examples holds at most 12 examples.")
+            }
+            for (example in pack.prompt.examples) {
+                if (typeOf(example) != "String" || ("" + example).length() > 1500) {
+                    errors.push("Each example must be text of at most 1,500 characters.")
+                }
+            }
+        }
+    }
+    if (pack.safetyWords != null) {
+        if (pack.safetyWords.riseSubjects != null) {
+            if (("" + pack.safetyWords.riseSubjects).trim() != "") {
+                patterns.push(pack.safetyWords.riseSubjects)
+            }
+        }
+    }
+    var classNames = []
+    if (pack.assetClasses == null || typeOf(pack.assetClasses) != "List" || pack.assetClasses.size() == 0) {
+        errors.push("assetClasses must list at least one class.")
+    } else {
+        for (cls in pack.assetClasses) {
+            if (cls.assetClass == null || !("" + cls.assetClass).matches("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")) {
+                errors.push("Each asset class needs an assetClass of 1 to 64 letters, digits, dots, dashes or underscores.")
+            } else {
+                classNames.push(cls.assetClass)
+            }
+            if (cls.stopCriteria == null) {
+                errors.push("Asset class " + cls.assetClass + " needs stopCriteria.")
+            } else {
+                if (cls.stopCriteria.limits != null) {
+                    for (entry in cls.stopCriteria.limits) {
+                        if (!("" + entry.value).matches(number)) {
+                            errors.push("Stop limits must be numbers: " + cls.assetClass + "." + entry.key)
+                        }
+                    }
+                }
+                if (cls.stopCriteria.rises != null) {
+                    for (entry in cls.stopCriteria.rises) {
+                        var riseOk = false
+                        if (entry.value != null) {
+                            if (("" + entry.value.amount).matches(number) && ("" + entry.value.minutes).matches(number)) {
+                                if (toReal(entry.value.minutes) > 0) {
+                                    riseOk = true
+                                }
+                            }
+                        }
+                        if (!riseOk) {
+                            errors.push("Each rise needs a number amount and a positive number of minutes: " + cls.assetClass + "." + entry.key)
+                        }
+                    }
+                }
+                if (cls.stopCriteria.observations != null) {
+                    for (seen in cls.stopCriteria.observations) {
+                        if (seen.pattern == null) {
+                            errors.push("Each observation needs a pattern: " + cls.assetClass)
+                        } else {
+                            patterns.push(seen.pattern)
+                        }
+                        if (seen.unless != null) {
+                            patterns.push(seen.unless)
+                        }
+                    }
+                }
+            }
+            if (cls.defaults != null) {
+                for (entry in cls.defaults) {
+                    if (!("" + entry.value).matches(number)) {
+                        errors.push("Default limits must be numbers: " + cls.assetClass + "." + entry.key)
+                    }
+                }
+            }
+        }
+    }
+    if (pack.scenario != null) {
+        if (pack.scenario.assetId == null || !("" + pack.scenario.assetId).matches("^[A-Za-z0-9._:-]{1,100}$")) {
+            errors.push("scenario.assetId must be an asset id.")
+        }
+        if (!classNames.includes(pack.scenario.assetClass)) {
+            errors.push("scenario.assetClass must be one of the pack's asset classes.")
+        }
+        if (pack.scenario.generator == null) {
+            errors.push("scenario.generator must name an Event Generator.")
+        }
+    }
+    if (shipped != null && errors.size() == 0) {
+        for (shippedClass in shipped.assetClasses) {
+            var mine = null
+            for (cls in pack.assetClasses) {
+                if (cls.assetClass == shippedClass.assetClass) {
+                    mine = cls
+                }
+            }
+            var label = shippedClass.assetClass
+            if (mine == null) {
+                weakened.push(label + " is dropped")
+            } else {
+                var theirs = shippedClass.stopCriteria
+                var ours = mine.stopCriteria
+                if (theirs.limits != null) {
+                    for (entry in theirs.limits) {
+                        var value = null
+                        if (ours.limits != null) {
+                            value = ours.limits[entry.key]
+                        }
+                        if (value == null) {
+                            weakened.push(label + ": the stop limit for " + entry.key + " is dropped")
+                        } else if (toReal(value) > toReal(entry.value)) {
+                            weakened.push(label + ": the stop limit for " + entry.key + " is raised from " + entry.value + " to " + value)
+                        }
+                    }
+                }
+                if (theirs.rises != null) {
+                    for (entry in theirs.rises) {
+                        var rise = null
+                        if (ours.rises != null) {
+                            rise = ours.rises[entry.key]
+                        }
+                        if (rise == null) {
+                            weakened.push(label + ": the rise for " + entry.key + " is dropped")
+                        } else if (toReal(rise.amount) / toReal(rise.minutes) > toReal(entry.value.amount) / toReal(entry.value.minutes)) {
+                            weakened.push(label + ": the rise for " + entry.key + " needs a faster rise to stop")
+                        }
+                    }
+                }
+                if (theirs.observations != null) {
+                    for (seen in theirs.observations) {
+                        var counterpart = null
+                        if (ours.observations != null) {
+                            for (candidate in ours.observations) {
+                                if (candidate.name == seen.name) {
+                                    counterpart = candidate
+                                }
+                            }
+                        }
+                        if (counterpart == null) {
+                            weakened.push(label + ": the observation \"" + seen.name + "\" is dropped")
+                        } else if (counterpart.pattern != seen.pattern || counterpart.unless != seen.unless) {
+                            weakened.push(label + ": the observation \"" + seen.name + "\" is rewritten")
+                        }
+                    }
+                }
+                if (shippedClass.defaults != null) {
+                    for (entry in shippedClass.defaults) {
+                        if (entry.key.endsWith("Stop")) {
+                            var own = null
+                            if (mine.defaults != null) {
+                                own = mine.defaults[entry.key]
+                            }
+                            if (own == null) {
+                                weakened.push(label + ": the default " + entry.key + " is dropped")
+                            } else if (toReal(own) > toReal(entry.value)) {
+                                weakened.push(label + ": the default " + entry.key + " is raised")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+if (pack.kind == "language") {
+    for (part in ["noteFlags", "sensorDoubt", "stopCheck", "riseInNote", "labels"]) {
+        if (pack[part] == null) {
+            errors.push(part + " is required.")
+        }
+    }
+    if (errors.size() == 0) {
+        for (check in pack.noteFlags) {
+            patterns.push(check.pattern)
+        }
+        for (pattern in pack.sensorDoubt) {
+            patterns.push(pattern)
+        }
+        for (entry in pack.stopCheck) {
+            patterns.push(entry.value)
+        }
+        for (entry in pack.riseInNote) {
+            if (entry.key != "numberWords") {
+                patterns.push(entry.value)
+            }
+        }
+        if (shipped != null) {
+            for (part in ["noteFlags", "sensorDoubt", "stopCheck", "riseInNote"]) {
+                if (stringify(pack[part]) != stringify(shipped[part])) {
+                    weakened.push("the " + part + " phrase lists differ from the shipped " + shipped.name + " pack")
+                }
+            }
+        }
+    }
+}
+for (pattern in patterns) {
+    try {
+        var compiles = "".matches("(?s).*(" + pattern + ").*")
+    } catch (badPattern) {
+        errors.push("A pattern doesn't compile: " + ("" + pattern).substring(0, Math.min(("" + pattern).length(), 60)))
+    }
+}
+var result = {errors: errors, weakened: weakened}
+return result

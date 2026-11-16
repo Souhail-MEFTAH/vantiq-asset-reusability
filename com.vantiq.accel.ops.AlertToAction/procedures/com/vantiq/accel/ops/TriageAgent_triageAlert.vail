@@ -56,12 +56,19 @@ var note = TriageAgent.screenNote(alert.statusText, ctx, tid, cfg.maxNoteChars, 
 var stops = TriageAgent.stopCheck(subject, alert.statusText, !note.injection && noteKinds.size() == 0)
 subject.limits = stops.limits
 var search = TriageAgent.findPassages(subject, cfg)
-var prompt = TriageAgent.buildPrompt(subject, note, search.passages, stops)
+var packs = TriageAgent.packFor(subject.assetClass)
+var prompt = TriageAgent.buildPrompt(subject, note, search.passages, stops, packs)
 var raw = null
 var failure = null
 var llmCalls = note.llmCalls + labels.llmCalls + 1
 try {
-    raw = TriageAgent.triageFlow(input: prompt, config: {temperature: 0})
+    // Pumps keep 0.2.0's flow and result type, which the evaluation measured; other packs list their own
+    // categories, so their result type doesn't name pumps'.
+    if (packs.industry.resultSchema == "PackTriageResult") {
+        raw = TriageAgent.triageFlowPack(input: prompt, config: {temperature: 0})
+    } else {
+        raw = TriageAgent.triageFlow(input: prompt, config: {temperature: 0})
+    }
 } catch (modelError) {
     failure = TriageAgent.errorSummary("model", modelError)
     log.warn("TriageAgent: the triage model call failed, so the alert gets a fallback triage: {}", [modelError.code])

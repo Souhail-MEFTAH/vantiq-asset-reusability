@@ -1,0 +1,60 @@
+// Stores an industry or language pack, after AlertToAction.checkPack, and applies an industry pack's stop
+// criteria to StopCriteria. A pack that would loosen a shipped pack's stop rules is refused unless
+// allowWeaker is true, and the audit record then says what it loosened. Every change writes an audit
+// record, whatever auditRecords says. Only a namespace developer or admin can write packs: the Pack and
+// StopCriteria types are read-only for the user profile, so such a caller gets notAllowed. Returns {name,
+// kind, version, source, differsFromShipped, weakened, stopCriteria}. Throws
+// com.vantiq.accel.ops.invalidRequest, weakensStopRules or notAllowed.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToAction.savePack(
+    pack Object REQUIRED DESCRIPTION "The pack, in the form of the shipped documents under com/vantiq/accel/ops/AlertToAction/packs/.",
+    allowWeaker Boolean DESCRIPTION "true stores a pack that loosens the shipped pack's stop rules. Defaults to false."
+): Object
+
+var cfg = AlertToAction.settings()
+var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+var shipped = null
+if (pack.name != null) {
+    shipped = shippedAll[pack.name]
+}
+var checked = AlertToAction.checkPack(pack, shipped)
+if (checked.errors.size() > 0) {
+    exception("com.vantiq.accel.ops.invalidRequest", "savePack failed: " + checked.errors.join(" "), [])
+}
+if (checked.weakened.size() > 0 && allowWeaker != true) {
+    exception("com.vantiq.accel.ops.weakensStopRules", "savePack refused: this pack loosens the shipped " + pack.name + " pack's stop rules (" + checked.weakened.join("; ") + "). Pass allowWeaker true only if that is intended.", [])
+}
+var digest = Encode.base64(Hash.sha256(stringify(pack)))
+var shippedDigest = null
+var differs = false
+var source = "custom"
+if (shipped != null) {
+    shippedDigest = Encode.base64(Hash.sha256(stringify(shipped)))
+    differs = !(pack == shipped)
+    source = "shipped"
+}
+var row = {name: pack.name, kind: pack.kind, version: pack.version, title: pack.title, evaluated: pack.evaluated == true, content: pack,
+           digest: digest, shippedDigest: shippedDigest, differsFromShipped: differs, weakened: checked.weakened.size() > 0,
+           source: source, updatedAt: now(), updatedBy: Context.username()}
+try {
+    UPSERT com.vantiq.accel.ops.Pack(row)
+} catch (writeError) {
+    exception("com.vantiq.accel.ops.notAllowed", "Only a namespace developer or admin can change packs (" + writeError.code + ").", [])
+}
+var applied = 0
+if (pack.kind == "industry") {
+    for (cls in pack.assetClasses) {
+        var criteria = cls.stopCriteria
+        AlertToAction.addStopCriteria(cls.assetClass, criteria.limits, criteria.rises, criteria.observations, criteria.source)
+        applied = applied + 1
+    }
+}
+var decision = "saved"
+if (checked.weakened.size() > 0) {
+    decision = "saved, weaker stop rules allowed"
+}
+var detail = {pack: pack.name, kind: pack.kind, version: pack.version, source: source, differsFromShipped: differs, weakened: checked.weakened, digest: digest, stopCriteria: applied}
+AlertToAction.writeAudit("packChanged", decision, "pack:" + pack.name, detail, cfg)
+var result = {name: pack.name, kind: pack.kind, version: pack.version, source: source, differsFromShipped: differs, weakened: checked.weakened, stopCriteria: applied}
+return result
