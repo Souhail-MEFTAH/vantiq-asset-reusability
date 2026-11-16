@@ -1,11 +1,12 @@
-// Answers every caller blocked in awaitApproval for this approval with its final summary, through the
+// Answers every caller blocked in awaitApproval for this approval with its final summary, or in
+// decideApproval for one in-app decision (key decision:<decisionId>) with its result, through the
 // io.vantiq.Callback invocations they registered, and removes their waiter records. A waiter whose own
 // wait already timed out is just removed.
 package com.vantiq.accel.notify
 
 PRIVATE STATELESS PROCEDURE Hub.respondWaiters(
-    approvalId String REQUIRED DESCRIPTION "The approval that reached a final status.",
-    summary Object REQUIRED DESCRIPTION "The approval summary to send."
+    approvalId String REQUIRED DESCRIPTION "The approval that reached a final status, or decision:<decisionId>.",
+    summary Object REQUIRED DESCRIPTION "The approval summary, or the decision result, to send."
 ): Integer
 
 var wanted = approvalId

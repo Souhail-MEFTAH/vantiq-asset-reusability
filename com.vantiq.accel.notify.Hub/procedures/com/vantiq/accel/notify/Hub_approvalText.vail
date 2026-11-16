@@ -1,5 +1,6 @@
 // Builds the approval request an approver receives: a chat message that asks for "<option> <code>",
-// or an email whose subject carries [APR-<code>] and whose first reply word is the decision.
+// or an email whose subject carries [APR-<code>] and whose first reply word is the decision. Text in the
+// email's HTML is escaped, so a question can't add links or markup (finding 4, fixed in 0.3.0).
 package com.vantiq.accel.notify
 
 PRIVATE STATELESS PROCEDURE Hub.approvalText(
@@ -26,9 +27,9 @@ if (approval.channel == "email") {
     text = approval.question + "\n\n" +
         "Reply to this email with " + words.join(" or ") + " as the first word of your reply, optionally followed by a comment. Keep [APR-" + code + "] in the subject.\n\n" +
         "Requested by " + approval.requestedBy + ". This request expires at " + expires + " (UTC)."
-    html = "<p>" + approval.question + "</p>" +
+    html = "<p>" + Hub.escapeHtml(approval.question) + "</p>" +
         "<p>Reply to this email with <b>" + words.join("</b> or <b>") + "</b> as the first word of your reply, optionally followed by a comment. Keep [APR-" + code + "] in the subject.</p>" +
-        "<p>Requested by " + approval.requestedBy + ". This request expires at " + expires + " (UTC).</p>"
+        "<p>Requested by " + Hub.escapeHtml(approval.requestedBy) + ". This request expires at " + expires + " (UTC).</p>"
 } else {
     text = "Approval needed [APR-" + code + "]\n" + approval.question + "\n" +
         "Requested by " + approval.requestedBy + ". Expires " + expires + " (UTC).\n" +

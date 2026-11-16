@@ -1,17 +1,20 @@
-// Asks a designated approver, who doesn't have to be the requester, for a decision over email, Teams or
-// Slack, and returns at once with the pending approval. The request goes out through the hub's delivery
-// log and retries; the approver answers by replying ("approve K7Q2XM", "reject K7Q2XM too expensive", or
-// APPROVE as the first word of an email reply), and the reply is correlated by its code. Teams and Slack
-// use the chatbot channel; email replies need the IMAP settings. The decision arrives as the outbound
-// ApprovalDecided event, through awaitApproval, or through getApproval. The approval expires after
-// timeoutSeconds. Throws com.vantiq.accel.notify.invalidRequest for bad input.
+// Asks a designated approver, who doesn't have to be the requester, for a decision, and returns at once
+// with the pending approval. On app, the recommended channel since 0.3.0, nothing is sent: the approver
+// is a Vantiq username, the id Context.username() returns for them, and they decide on an operator screen
+// or in the mobile app through decideApproval, under their own login; listMyApprovals is their inbox. On
+// email, teams and slack the request goes out through the hub's delivery log and retries, and the
+// approver answers by replying ("approve K7Q2XM", "reject K7Q2XM too expensive", or APPROVE as the first
+// word of an email reply); the reply is correlated by its code. Teams and Slack use the chatbot channel;
+// email replies need the IMAP settings. The decision arrives as the outbound ApprovalDecided event,
+// through awaitApproval, or through getApproval. The approval expires after timeoutSeconds. Throws
+// com.vantiq.accel.notify.invalidRequest for bad input.
 package com.vantiq.accel.notify
 
 STATELESS PROCEDURE Hub.requestApproval(
-    channel String REQUIRED DESCRIPTION "Where to ask: email, teams or slack.",
-    approver String REQUIRED DESCRIPTION "Who must answer: an email address for email (Jane Doe <jane@example.com> is accepted, and the bare address is stored); for teams, the approver's Teams user id (29:...) or Azure AD object id; for slack, their Slack user id (U... or W..., optionally :T... for the team). Display names are refused.",
+    channel String REQUIRED DESCRIPTION "Where to ask: app (on an operator screen or in the mobile app), email, teams or slack.",
+    approver String REQUIRED DESCRIPTION "Who must answer: for app, the approver's Vantiq username, the id Context.username() returns for them (whoAmI shows it), never a sign-in name; an email address for email (Jane Doe <jane@example.com> is accepted, and the bare address is stored); for teams, the approver's Teams user id (29:...) or Azure AD object id; for slack, their Slack user id (U... or W..., optionally :T... for the team). Display names are refused.",
     question String REQUIRED DESCRIPTION "What the approver is asked, for example 'Refund 250 USD for order 1042?'.",
-    target String DESCRIPTION "For teams and slack: the channel or conversation the bot posts the request in. Ignored for email.",
+    target String DESCRIPTION "For teams and slack: the channel or conversation the bot posts the request in. Ignored for app and email.",
     options String ARRAY DESCRIPTION "The answers the approver can give, single words. Defaults to approve and reject.",
     context Object DESCRIPTION "Your own data for this approval, for example {orderId: 1042}. It comes back in every result and ApprovalDecided event.",
     timeoutSeconds Integer DESCRIPTION "Seconds until the approval expires, 60 to 604800. Defaults to approvalTimeoutSeconds.",
@@ -24,8 +27,8 @@ var chosen = ""
 if (channel != null) {
     chosen = channel.trim().toLowerCase()
 }
-if (!["email", "teams", "slack"].includes(chosen)) {
-    errors.push("channel must be email, teams or slack, not '" + channel + "'. Mobile approvals are native: use the Notify activity pattern.")
+if (!["app", "email", "teams", "slack"].includes(chosen)) {
+    errors.push("channel must be app, email, teams or slack, not '" + channel + "'.")
 }
 var who = ""
 if (approver != null) {
@@ -34,6 +37,11 @@ if (approver != null) {
 var writtenApprover = who
 if (who == "") {
     errors.push("approver is required.")
+} else if (chosen == "app") {
+    // Matched exactly against the decider's server-set id, so it must be a username, never a name.
+    if (who.matches(regExp("^.*[\s<>].*$")) || who.length() > 200 || who == "publicExecutor") {
+        errors.push("For app, approver must be the approver's Vantiq username, the id Context.username() returns for them (Hub.whoAmI shows it), not a display name or sign-in name.")
+    }
 } else if (chosen == "email") {
     // A display name is accepted; the approval stores the bare address that replies are matched against.
     var parsedApprover = Hub.parseAddress(who)
@@ -114,7 +122,7 @@ if (errors.size() > 0) {
             history: [{at: at, event: "requested", by: Context.username()}],
             updatedAt: at
         }
-        if (where != "") {
+        if (where != "" && chosen != "app") {
             record.target = where
         }
         if (context != null) {
@@ -127,33 +135,11 @@ if (errors.size() > 0) {
         var id = record.approvalId
         // The expiry check runs from a scheduled event, so no service state is needed.
         PUBLISH {approvalId: id} TO TOPIC "/com.vantiq.accel.notify.Hub/approvalTimeout" SCHEDULE {interval: seconds * 1000}
-        var message = Hub.approvalText(record)
-        var deliveryChannel = "email"
-        var recipients = [writtenApprover]
-        if (chosen == "teams") {
-            deliveryChannel = "chatbot"
-            recipients = ["msteams:" + where]
-        } else if (chosen == "slack") {
-            deliveryChannel = "chatbot"
-            recipients = ["slack:" + where]
-        }
-        var entry = Hub.findChannel(deliveryChannel)
-        var extras = {approvalId: id, approvalCode: code}
-        if (message.html != null) {
-            extras.html = message.html
-        }
-        var sending = Hub.dispatch(uuid(), entry, recipients, message.subject, message.text, extras)
-        var delivery = sending.deliveries[0]
-        UPDATE com.vantiq.accel.notify.Approval(notificationId: sending.notificationId, deliveryId: delivery.deliveryId, deliveryStatus: delivery.status, updatedAt: now()) WHERE approvalId == id
-        var saved = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == id
-        if (["skipped", "failed"].includes(delivery.status)) {
-            var reason = "The request couldn't be delivered."
-            if (delivery.error != null) {
-                reason = delivery.error.message
-            }
-            result = Hub.finishApproval(saved, "undeliverable", null, null, reason, {deliveryId: delivery.deliveryId})
+        if (chosen == "app") {
+            // Nothing goes out: the approver sees it in listMyApprovals and decides with decideApproval.
+            result = Hub.approvalSummary(record)
         } else {
-            result = Hub.approvalSummary(saved)
+            result = Hub.sendApprovalRequest(record, writtenApprover, where)
         }
     }
 }

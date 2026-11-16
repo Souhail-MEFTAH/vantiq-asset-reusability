@@ -1,0 +1,32 @@
+// The caller's own in-app approvals, for an operator screen's inbox: approvals on channel app whose
+// approver is the signed-in person (Context.username()), newest first. Only reads; a caller with only the
+// user profile can call it.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.listMyApprovals(
+    status String DESCRIPTION "pending (the default), another status such as approved or expired, or all.",
+    limit Integer DEFAULT 50 DESCRIPTION "Most approvals to return, 1 to 200. Defaults to 50."
+): Object Array
+
+var me = Context.username()
+var wantedStatus = "pending"
+if (status != null) {
+    if (status.trim() != "") {
+        wantedStatus = status.trim().toLowerCase()
+    }
+}
+var qual = {channel: "app", approver: me}
+if (wantedStatus != "all") {
+    qual.status = wantedStatus
+}
+var max = 50
+if (limit != null) {
+    max = Math.min(Math.max(limit, 1), 200)
+}
+var rows = SELECT * FROM com.vantiq.accel.notify.Approval WITH LIMIT = max WHERE qual ORDER BY requestedAt DESC
+var approvals = []
+for (row in rows) {
+    var summary = Hub.approvalSummary(row)
+    approvals.push(summary)
+}
+return approvals

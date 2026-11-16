@@ -1,0 +1,20 @@
+// The result decideApproval returns for one AppDecision row: {decisionId, outcome, approval}, with
+// outcome submitted while the AppDecisionIn rule hasn't applied the row, and the approval's current
+// summary when it exists.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.decisionResult(
+    row Object REQUIRED DESCRIPTION "An AppDecision row."
+): Object
+
+var outcome = "submitted"
+if (row.processedAt != null && row.outcome != null) {
+    outcome = row.outcome
+}
+var summary = null
+var approval = Hub.findApproval(row.approvalId)
+if (approval != null) {
+    summary = Hub.approvalSummary(approval)
+}
+var result = {decisionId: row.decisionId, outcome: outcome, approval: summary}
+return result

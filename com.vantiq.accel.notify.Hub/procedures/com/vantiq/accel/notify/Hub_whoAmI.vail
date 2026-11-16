@@ -1,0 +1,10 @@
+// Returns the caller's Vantiq identity: {username, preferredUsername}. username is the id to give as the
+// approver of an in-app approval; it is stable and unique, but not readable, so an operator screen can
+// show it for people to pass to whoever configures approvals. preferredUsername is the sign-in name, a
+// label only: people can change their own, so approvals never match on it.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.whoAmI(): Object
+
+var result = {username: Context.username(), preferredUsername: Context.preferredUsername()}
+return result

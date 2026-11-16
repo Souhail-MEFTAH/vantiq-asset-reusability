@@ -1,0 +1,110 @@
+// Applies one in-app decision, for the AppDecisionIn rule. The decider is the row's ars_createdBy as the
+// insert event carries it. The server sets that on every insert, whatever the inserter wrote (probe P1).
+// The decisionWriter access level lets operators insert rows but never update them, so only a namespace
+// developer or admin could change it. Any other identity on the row is ignored; decidedByName is kept
+// only as a label.
+// The decision is recorded only when the approval's channel is app, the decider is its approver (and not
+// publicExecutor), it is still pending and not past expiresAt, and the decision is exactly one of its
+// options. Then Hub.finishApproval applies it, publishes ApprovalDecided and answers waiting callers.
+// Every other attempt is added to the approval's history with its outcome (wrongChannel, notApprover,
+// duplicate, late or invalidOption) and changes nothing else; a decision on an expired approval also
+// expires it at once. The outcome and processedAt are written back onto the row, and a caller waiting in
+// decideApproval is answered. Returns {decisionId, outcome, approval}.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.applyAppDecision(
+    row Object REQUIRED DESCRIPTION "The AppDecision row from the insert event, with its ars_createdBy."
+): Object
+
+var decider = null
+if (row.ars_createdBy != null) {
+    decider = "" + row.ars_createdBy
+}
+var word = ""
+if (row.decision != null) {
+    word = ("" + row.decision).trim().toLowerCase()
+}
+var said = null
+if (row.comment != null) {
+    said = ("" + row.comment).trim()
+    if (said == "") {
+        said = null
+    } else if (said.length() > 500) {
+        said = said.substring(0, 500)
+    }
+}
+var label = null
+if (row.decidedByName != null) {
+    label = ("" + row.decidedByName).trim()
+    if (label == "") {
+        label = null
+    } else if (label.length() > 200) {
+        label = label.substring(0, 200)
+    }
+}
+var approval = null
+if (row.approvalId != null) {
+    approval = Hub.findApproval("" + row.approvalId)
+}
+var outcome = "unknownApproval"
+var summary = null
+if (approval != null) {
+    var excerpt = word
+    if (said != null) {
+        excerpt = word + " " + said
+    }
+    if (excerpt.length() > 200) {
+        excerpt = excerpt.substring(0, 200)
+    }
+    var step = {channel: "app", from: decider, text: excerpt, decisionId: row.decisionId}
+    if (label != null) {
+        step.fromName = label
+    }
+    var pastExpiry = getTime(now()) > getTime(approval.expiresAt)
+    if (approval.channel != "app") {
+        outcome = "wrongChannel"
+    } else if (decider == null || decider == "publicExecutor" || decider != approval.approver) {
+        outcome = "notApprover"
+    } else if (approval.status != "pending") {
+        outcome = "duplicate"
+        if (["expired", "cancelled", "undeliverable"].includes(approval.status)) {
+            outcome = "late"
+        }
+    } else if (pastExpiry) {
+        // The timeout event may have been lost; the decision comes too late either way.
+        outcome = "late"
+        Hub.expireApproval(approval.approvalId)
+    } else if (!approval.options.includes(word)) {
+        outcome = "invalidOption"
+    } else {
+        var status = "decided"
+        if (word == "approve") {
+            status = "approved"
+        } else if (word == "reject") {
+            status = "rejected"
+        }
+        step.outcome = "recorded"
+        var finished = Hub.finishApproval(approval, status, word, decider, said, step)
+        summary = finished
+        outcome = "recorded"
+        if (!finished.applied) {
+            outcome = "duplicate"
+        }
+    }
+    if (outcome != "recorded") {
+        step.at = now()
+        step.event = "decision"
+        step.outcome = outcome
+        var approvalKey = approval.approvalId
+        var latest = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == approvalKey
+        var added = Hub.appendHistory(latest, step)
+        UPDATE com.vantiq.accel.notify.Approval(history: added.history, historyDropped: added.historyDropped, updatedAt: now()) WHERE approvalId == approvalKey
+        var updated = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == approvalKey
+        summary = Hub.approvalSummary(updated)
+    }
+}
+var wantedDecision = row.decisionId
+UPDATE com.vantiq.accel.notify.AppDecision(outcome: outcome, processedAt: now()) WHERE decisionId == wantedDecision
+var result = {decisionId: row.decisionId, outcome: outcome, approval: summary}
+Hub.respondWaiters("decision:" + row.decisionId, result)
+return result

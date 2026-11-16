@@ -1,0 +1,32 @@
+// Waits for the AppDecisionIn rule to apply one in-app decision and returns {decisionId, outcome,
+// approval}. It waits through io.vantiq.Callback on the hub's accel-notify-approvals callback, as
+// awaitApproval does; the rule answers it through Hub.respondWaiters. If the caller may not use
+// io.vantiq.Callback, or the wait ends first, it returns what the decision row shows: outcome submitted
+// while the rule hasn't applied it yet.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.awaitDecision(
+    decisionId String REQUIRED DESCRIPTION "The AppDecision row's decisionId.",
+    waitSeconds Integer REQUIRED DESCRIPTION "Longest wait in seconds; 0 returns at once."
+): Object
+
+var result = null
+if (waitSeconds > 0) {
+    try {
+        io.vantiq.Callback.register("accel-notify-approvals")
+        result = io.vantiq.Callback.invoke("accel-notify-approvals", {decisionId: decisionId}, waitSeconds * 1000)
+    } catch (waitError) {
+        // The wait ended, or this caller may not wait on callbacks: fall back to reading the row.
+        result = null
+    }
+}
+if (result == null) {
+    var wanted = decisionId
+    var row = SELECT ONE FROM com.vantiq.accel.notify.AppDecision WHERE decisionId == wanted
+    if (row != null) {
+        result = Hub.decisionResult(row)
+    } else {
+        result = {decisionId: decisionId, outcome: "submitted", approval: null}
+    }
+}
+return result

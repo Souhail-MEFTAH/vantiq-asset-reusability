@@ -1,0 +1,36 @@
+// Adds an entry to an approval's history and keeps the history at 50 entries at most: the first entry
+// (the request) and the newest 49, so the final decision is always kept. Entries dropped to make room are
+// counted in historyDropped (security finding 9, fixed in 0.3.0). Returns {history, historyDropped} for
+// the caller to save.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.appendHistory(
+    approval Object REQUIRED DESCRIPTION "The approval record as read.",
+    entry Object REQUIRED DESCRIPTION "The history entry to add."
+): Object
+
+var history = []
+if (approval.history != null) {
+    history = approval.history
+}
+var dropped = 0
+if (approval.historyDropped != null) {
+    dropped = approval.historyDropped
+}
+history.push(entry)
+var limit = 50
+if (history.size() > limit) {
+    var extra = history.size() - limit
+    var kept = []
+    var position = 0
+    for (item in history) {
+        if (position == 0 || position > extra) {
+            kept.push(item)
+        }
+        position = position + 1
+    }
+    history = kept
+    dropped = dropped + extra
+}
+var result = {history: history, historyDropped: dropped}
+return result

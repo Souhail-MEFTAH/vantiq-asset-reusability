@@ -474,6 +474,47 @@ In the first window 33 of 36 passed. The three failures were one bug in my test 
 | 4 | 2 | 2 | `r27`, `r28` |
 | 3 | 3 | 3 | Ordinary triage in this run |
 
+## 0.3.0 design (in progress, 2026-11-16: findings so far, not yet sent to the coordinator)
+
+The work stopped at a usage limit. Done so far: the native check, and the start of mapping what's pump-specific. Still to do: the pack format, the screen layout, the interface changes, the proof plan, the risks and the effort. No code or server resource has changed.
+
+**Native check:**
+- **Shipping packs as data:** an assembly's `selectData` bundles type rows into the install (VIA, `projects/context/assemblies.md`). This is the native route for shipping the three packs. Still to test: whether installed rows can be written, and whether a reinstall overwrites a consumer's edited rows. Safer design: the shipped packs are read-only templates, and a consumer's pack is its own row.
+- **A shorter start:**
+  - `dependentAssemblies` installs missing dependencies with an empty configuration (A17 saw exactly that).
+  - Guardrails (`engine` defaults to categorize), the Hub (all channels off, no `testMode`) and ITSM ticket actions (`target` defaults to mock) work with their defaults.
+  - Foundation's `openAIKeySecret` is required and has no default, so it still needs its own install.
+  - Proposed start: create the Secret, install Foundation, install Alert-to-Action with `{demoMode: true}`. That's 2 installs instead of 5.
+  - Demo mode's offline check must then accept "app channel, no outbound channel active" in place of Hub `testMode`.
+  - If Foundation gets a default secret name, it's one install.
+- **Not used:** nested-assembly configuration mapping (VIA, `assembly-configurable-properties.md`) would let the parent set its dependencies' settings. But "the last configuration saved wins", so in a shared namespace it would overwrite other assets' Hub or Foundation settings.
+- **Clients** (FINDINGS F-T16 to F-T20, and the earlier demo kit's notes):
+  - Name the Client `/system.clients/<name>` in `visibleResources`, or it installs hidden.
+  - Keep code in the Client's own custom code, not in a document Custom Asset, whose URL carries the session token.
+  - Catch every error at the runtime entry points and show only the message.
+  - Never log an `Http` failure object, which holds the Authorization header.
+  - A public procedure missing from a service's interface breaks the whole service (F-T13).
+- **In-app approval:** the Hub 0.3.0 design gives `requestApproval(channel: "app")`, `decideApproval`, `listMyApprovals` and `whoAmI`. The screen should call `Hub.decideApproval` directly, so the identity is the signed-in caller's. Approvers are Vantiq username ids. `demoDecide` stays for email demos.
+
+**Pump-specific content found:**
+- `buildPrompt`: the instructions, rule 1's pump example, rule 7's equipment list, and 8 worked examples. 10,237 bytes.
+- The category list in `checkResult`, and again in `TriageResult.json`'s `category` description.
+- `knownLabels`; the phrase lists in `stopCheck`, `riseInNote`, `noteFlags` and `sensorDoubt`; `demoStopCriteria`; `startDemo` (P-101).
+- The `PumpSimulation` Event Generator, the synthetic manual, `settings`, `findPassages`, `addManual`, `writeAudit`.
+- `MonitoredAsset`, `Reading` and `StopCriteria`, whose descriptions are pump-specific.
+
+**A constraint for the identical-prompt rule.** `TriageResult`'s descriptions, the category list included, are compiled into the flow's output schema, which is part of every model request. So the pump pack must keep `TriageResult` and `triageFlow` exactly as they are. Other packs need their own result type, with a generic category description, and a second GenAI flow. Both are additive.
+
+**Proof plan (draft):**
+1. Before any change, add a temporary public renderer to TriageAgent in Test only. It goes into the interface first (F-T13), and it calls `buildPrompt` with fixed inputs per evaluation case: `checkFields`, a note treated as passed unchanged, fixed passages, and `stopCheck`.
+2. Store sha256 hashes only, so held-out text is never printed.
+3. Repeat with the 0.3.0 code and the pump pack, and compare.
+4. Also compare the manual document's bytes, and the deterministic outputs of `checkFields`, `stopCheck`, `noteFlags`, `sensorDoubt` and `knownLabels`.
+
+No model calls.
+
+**Detectors.** The incident loop detects temperature (Dwell), its rise and vibration. Packs can name those readings: top-oil temperature and tank vibration for a transformer, spindle temperature and vibration for a machine tool. Other conditions arrive as `Alert` events, which a pack's scenario can include.
+
 ## Status
 
 - **Released:** 0.2.0 in `AssetReusability_Catalog`. Catalog version 13 is the code (candidate 5); version 14 is the same code with the final docs. It's installed in `AssetReusability_Test2` by plain reinstall. 0.1.0 is the release before it.

@@ -1,0 +1,19 @@
+// Escapes text for HTML: &, <, >, " and ' become entities, so caller text such as an approval question
+// can't add links or markup to an email (security finding 4, fixed in 0.3.0). replace treats its first
+// argument as a regular expression and replaces every match; none of these characters is special there.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.escapeHtml(
+    value String DESCRIPTION "The text to escape. null gives an empty string."
+): String
+
+var text = ""
+if (value != null) {
+    text = "" + value
+    text = text.replace("&", "&amp;")
+    text = text.replace("<", "&lt;")
+    text = text.replace(">", "&gt;")
+    text = text.replace("\"", "&quot;")
+    text = text.replace("'", "&#39;")
+}
+return text

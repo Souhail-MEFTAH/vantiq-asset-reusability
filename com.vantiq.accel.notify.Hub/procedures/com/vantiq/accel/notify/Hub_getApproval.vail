@@ -1,6 +1,8 @@
-// Returns one approval by approvalId or code, with its full history: the request, every reply received
-// and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable), and the final
-// status. A reply that names an unknown code (unknownCode) matches no approval, so it is in no history.
+// Returns one approval by approvalId or code, with its history: the request, every reply or in-app
+// decision received and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable,
+// invalidOption), and the final status. The history keeps the request and the newest 49 entries;
+// historyDropped counts the rest. A reply that names an unknown code (unknownCode) matches no approval,
+// so it is in no history.
 package com.vantiq.accel.notify
 
 STATELESS PROCEDURE Hub.getApproval(
@@ -14,5 +16,9 @@ if (approval == null) {
 } else {
     result = Hub.approvalSummary(approval)
     result.history = approval.history
+    result.historyDropped = 0
+    if (approval.historyDropped != null) {
+        result.historyDropped = approval.historyDropped
+    }
 }
 return result

@@ -1,0 +1,44 @@
+// Sends a new email, Teams or Slack approval's request through the delivery log and its retries, and
+// returns the approval summary. Email goes to the approver as they were written; Teams and Slack go
+// through the chatbot channel to the target conversation. If the request can't be delivered (the channel
+// is inactive, or the send failed for good), the approval ends undeliverable at once. In-app approvals
+// send nothing and never come here.
+package com.vantiq.accel.notify
+
+PRIVATE STATELESS PROCEDURE Hub.sendApprovalRequest(
+    record Object REQUIRED DESCRIPTION "The approval just inserted.",
+    writtenApprover String REQUIRED DESCRIPTION "The approver as the caller wrote it; an email address may carry a display name.",
+    target String DESCRIPTION "The Teams or Slack conversation, for chat approvals."
+): Object
+
+var id = record.approvalId
+var message = Hub.approvalText(record)
+var deliveryChannel = "email"
+var recipients = [writtenApprover]
+if (record.channel == "teams") {
+    deliveryChannel = "chatbot"
+    recipients = ["msteams:" + target]
+} else if (record.channel == "slack") {
+    deliveryChannel = "chatbot"
+    recipients = ["slack:" + target]
+}
+var entry = Hub.findChannel(deliveryChannel)
+var extras = {approvalId: id, approvalCode: record.code}
+if (message.html != null) {
+    extras.html = message.html
+}
+var sending = Hub.dispatch(uuid(), entry, recipients, message.subject, message.text, extras)
+var delivery = sending.deliveries[0]
+UPDATE com.vantiq.accel.notify.Approval(notificationId: sending.notificationId, deliveryId: delivery.deliveryId, deliveryStatus: delivery.status, updatedAt: now()) WHERE approvalId == id
+var saved = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == id
+var result = null
+if (["skipped", "failed"].includes(delivery.status)) {
+    var reason = "The request couldn't be delivered."
+    if (delivery.error != null) {
+        reason = delivery.error.message
+    }
+    result = Hub.finishApproval(saved, "undeliverable", null, null, reason, {deliveryId: delivery.deliveryId})
+} else {
+    result = Hub.approvalSummary(saved)
+}
+return result

@@ -52,7 +52,8 @@ var summary = null
 if (approval == null) {
     if (code != null) {
         outcome = "unknownCode"
-        log.info("Hub: reply on {} from {} names unknown approval code {}", [channel, who, code])
+        // Neither the sender nor the code is logged: logs hold no argument values (finding 7, fixed in 0.3.0).
+        log.info("Hub: a reply on {} names an unknown approval code", [channel])
     }
 } else {
     var decision = Hub.matchDecision(parsed.word, approval.options)
@@ -99,13 +100,9 @@ if (approval == null) {
         step.event = "reply"
         step.outcome = outcome
         var latest = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == approval.approvalId
-        var history = []
-        if (latest.history != null) {
-            history = latest.history
-        }
-        history.push(step)
+        var added = Hub.appendHistory(latest, step)
         var latestId = latest.approvalId
-        UPDATE com.vantiq.accel.notify.Approval(history: history, updatedAt: now()) WHERE approvalId == latestId
+        UPDATE com.vantiq.accel.notify.Approval(history: added.history, historyDropped: added.historyDropped, updatedAt: now()) WHERE approvalId == latestId
         summary = Hub.approvalSummary(latest)
     }
 }

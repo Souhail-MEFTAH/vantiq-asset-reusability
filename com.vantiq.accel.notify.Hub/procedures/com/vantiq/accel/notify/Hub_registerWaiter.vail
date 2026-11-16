@@ -1,19 +1,29 @@
-// Records a caller blocked in awaitApproval, from the io.vantiq.Callback invocation event, so the
-// decision can answer it later. If the approval reached a final status while the waiter was being
-// recorded, it is answered straight away.
+// Records a caller blocked in awaitApproval or decideApproval, from the io.vantiq.Callback invocation
+// event, so the decision can answer it later. If the approval reached a final status, or the in-app
+// decision was applied, while the waiter was being recorded, it is answered straight away.
 package com.vantiq.accel.notify
 
 PRIVATE STATELESS PROCEDURE Hub.registerWaiter(
     invocationId String REQUIRED DESCRIPTION "The callback invocation to answer.",
-    approvalId String REQUIRED DESCRIPTION "The approval being waited for."
+    approvalId String REQUIRED DESCRIPTION "The approval being waited for, or decision:<decisionId> for an in-app decision."
 )
 
 var wanted = approvalId
 INSERT com.vantiq.accel.notify.ApprovalWaiter(invocationId: invocationId, approvalId: wanted, createdAt: now())
-var approval = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == wanted
-if (approval != null) {
-    if (approval.status != "pending") {
-        var summary = Hub.approvalSummary(approval)
-        Hub.respondWaiters(wanted, summary)
+if (wanted.startsWith("decision:")) {
+    var decisionKey = wanted.substring(9)
+    var decided = SELECT ONE FROM com.vantiq.accel.notify.AppDecision WHERE decisionId == decisionKey
+    if (decided != null) {
+        if (decided.processedAt != null) {
+            Hub.respondWaiters(wanted, Hub.decisionResult(decided))
+        }
+    }
+} else {
+    var approval = SELECT ONE FROM com.vantiq.accel.notify.Approval WHERE approvalId == wanted
+    if (approval != null) {
+        if (approval.status != "pending") {
+            var summary = Hub.approvalSummary(approval)
+            Hub.respondWaiters(wanted, summary)
+        }
     }
 }

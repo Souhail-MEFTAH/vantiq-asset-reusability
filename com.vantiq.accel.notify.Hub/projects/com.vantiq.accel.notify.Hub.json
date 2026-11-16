@@ -3,7 +3,7 @@
   "type": "dev",
   "isAssembly": true,
   "options": {
-    "description": "**Reliable outbound delivery** (formerly Notification Hub): a delivery log, error classification, retries with backoff and a mock-based test harness over Vantiq's EMAIL, SMS, REMOTE (Teams and Slack webhooks), CHATBOT and push sources, behind `com.vantiq.accel.notify.Hub.notify(channel, recipients, subject, message, data)` and `broadcast(...)`. It also adds Teams, Slack and email channels to Vantiq's native human-in-the-loop: `requestApproval`, `awaitApproval` and `askApprover` ask a designated approver and correlate the reply, through the `RequestApproval` (Event.request) and `ApprovalDecided` service events and the agent `a2a_requestUserInput` bridge (`answerUserInput`). Every channel ships inactive: set `<channel>Active` plus that channel's settings and Secret names at install. `healthCheck()` reports what is configured. See `com/vantiq/accel/notify/Hub/README.md`. Version 0.2.4.",
+    "description": "**Reliable outbound delivery** (formerly Notification Hub): a delivery log, error classification, retries with backoff and a mock-based test harness over Vantiq's EMAIL, SMS, REMOTE (Teams and Slack webhooks), CHATBOT and push sources, behind `com.vantiq.accel.notify.Hub.notify(channel, recipients, subject, message, data)` and `broadcast(...)`. It also adds approvals to Vantiq's native human-in-the-loop: `requestApproval`, `awaitApproval` and `askApprover` ask a designated approver, through the `RequestApproval` (Event.request) and `ApprovalDecided` service events and the agent `a2a_requestUserInput` bridge (`answerUserInput`). In-app approvals (channel `app`) are decided on an operator screen or in the mobile app with `decideApproval`, under the approver's own login; Teams, Slack and email approvals are correlated by the reply's code. Every channel ships inactive: set `<channel>Active` plus that channel's settings and Secret names at install. `healthCheck()` reports what is configured. See `com/vantiq/accel/notify/Hub/README.md`. Version 0.3.0.",
     "layoutStyle": "flex"
   },
   "resources": [
@@ -36,6 +36,9 @@
     },
     {
       "resourceReference": "/types/com.vantiq.accel.notify.ApprovalWaiter"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.AppDecision"
     },
     {
       "resourceReference": "/services/com.vantiq.accel.notify.Hub"
@@ -209,6 +212,33 @@
       "resourceReference": "/procedures/com.vantiq.accel.notify.HubMock.mockQuery"
     },
     {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.decideApproval"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.listMyApprovals"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.whoAmI"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.awaitDecision"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.decisionResult"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.applyAppDecision"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.appendHistory"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.escapeHtml"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.notify.Hub.sendApprovalRequest"
+    },
+    {
       "resourceReference": "/rules/com.vantiq.accel.notify.Hub.RetryDue"
     },
     {
@@ -225,6 +255,9 @@
     },
     {
       "resourceReference": "/rules/com.vantiq.accel.notify.Hub.ApprovalWaiting"
+    },
+    {
+      "resourceReference": "/rules/com.vantiq.accel.notify.Hub.AppDecisionIn"
     },
     {
       "resourceReference": "/documents/com/vantiq/accel/notify/Hub/README.md"
@@ -244,7 +277,7 @@
       "type": "String",
       "required": false,
       "default": "",
-      "description": "SMTP server host name, for example smtp.office365.com."
+      "description": "SMTP server host name, for example smtp.gmail.com. The hub signs in with a password, which Microsoft 365 and Outlook.com mailboxes no longer accept."
     },
     "emailPort": {
       "type": "Integer",
@@ -364,7 +397,7 @@
       "type": "String",
       "required": false,
       "default": "",
-      "description": "IMAP server host name for email approval replies, for example outlook.office365.com. Leave empty to send email only. The mailbox uses the SMTP user name and password, port 993 with TLS."
+      "description": "IMAP server host name for email approval replies, for example imap.gmail.com. Leave empty to send email only. The mailbox uses the SMTP user name and password, port 993 with TLS."
     },
     "imapFolder": {
       "type": "String",
@@ -406,13 +439,13 @@
       "type": "String",
       "required": false,
       "default": "",
-      "description": "Approval channel answerUserInput uses when an agent's request doesn't name one: email, teams or slack."
+      "description": "Approval channel answerUserInput uses when an agent's request doesn't name one: app, email, teams or slack. Empty by default, so a request without a channel is refused."
     },
     "defaultApprover": {
       "type": "String",
       "required": false,
       "default": "",
-      "description": "Approver answerUserInput uses when an agent's request doesn't name one: an email address, or for teams and slack the approver's chat id (Teams 29:... or Azure AD object id, Slack U... or W...). Display names are refused."
+      "description": "Approver answerUserInput uses when an agent's request doesn't name one: for app, a Vantiq username (the id Context.username() returns); an email address; or for teams and slack the approver's chat id (Teams 29:... or Azure AD object id, Slack U... or W...). Display names are refused."
     },
     "defaultApprovalTarget": {
       "type": "String",
@@ -549,14 +582,14 @@
   },
   "ars_properties": {
     "importedProject": true,
-    "accelVersion": "0.2.4",
+    "accelVersion": "0.3.0",
     "tags": "#accelerator\n#notifications\n#delivery\n#approvals\n#email\n#teams\n#slack\n#sms\n#push"
   },
   "customGenerationProcedure": "com.vantiq.accel.notify.HubAssembly.generateResourceConfigs",
   "visibleResources": [
     {
       "resourceReference": "/services/com.vantiq.accel.notify.Hub",
-      "description": "Interface: notify, broadcast, listChannels, channelStatus, getDeliveries, retryDelivery, retryPending, setTestMode, healthCheck; approvals: requestApproval, awaitApproval, askApprover, answerUserInput, getApproval, listApprovals, cancelApproval; events RequestApproval (inbound) and ApprovalDecided (outbound)."
+      "description": "Interface: notify, broadcast, listChannels, channelStatus, getDeliveries, retryDelivery, retryPending, setTestMode, healthCheck; approvals: requestApproval, awaitApproval, askApprover, answerUserInput, getApproval, listApprovals, cancelApproval; in-app approvals: decideApproval, listMyApprovals, whoAmI; events RequestApproval (inbound) and ApprovalDecided (outbound)."
     },
     {
       "resourceReference": "/types/com.vantiq.accel.notify.DeliveryLog",
@@ -568,7 +601,11 @@
     },
     {
       "resourceReference": "/types/com.vantiq.accel.notify.Approval",
-      "description": "Approvals: request, designated approver, channel, decision, who decided, every reply and its outcome, timestamps. Records expire after 90 days."
+      "description": "Approvals: request, designated approver, channel (app, email, teams or slack), decision, who decided, every reply or in-app decision and its outcome, timestamps. Records expire after 90 days."
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.notify.AppDecision",
+      "description": "In-app decisions, one record per attempt: the approval, the decision, the decider (ars_createdBy, set by the server) and their sign-in name, the outcome. Operators may insert and read their own records, never change them. Written through Hub.decideApproval; records expire after 90 days."
     },
     {
       "resourceReference": "/documents/com/vantiq/accel/notify/Hub/README.md",

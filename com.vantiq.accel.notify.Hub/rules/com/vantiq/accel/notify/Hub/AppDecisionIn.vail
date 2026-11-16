@@ -1,0 +1,14 @@
+// Applies each in-app decision as it is inserted into com.vantiq.accel.notify.AppDecision, usually by
+// Hub.decideApproval under the approver's own login. The decider is the insert event's ars_createdBy,
+// which the server sets (see Hub.applyAppDecision). A row this rule couldn't apply keeps no outcome, and
+// Hub.healthCheck reports it.
+package com.vantiq.accel.notify.Hub
+
+RULE AppDecisionIn
+WHEN EVENT OCCURS ON "/types/com.vantiq.accel.notify.AppDecision/insert" AS inserted
+
+try {
+    com.vantiq.accel.notify.Hub.applyAppDecision(inserted.value)
+} catch (applyError) {
+    log.error("Hub: an in-app decision couldn't be applied: {}", [applyError.message])
+}

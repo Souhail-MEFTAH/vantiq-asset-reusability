@@ -1,0 +1,78 @@
+{
+  "name": "com.vantiq.accel.notify.AppDecision",
+  "role": "standard",
+  "properties": {
+    "decisionId": {
+      "type": "String",
+      "required": true
+    },
+    "approvalId": {
+      "type": "String",
+      "required": true
+    },
+    "decision": {
+      "type": "String",
+      "required": true
+    },
+    "comment": {
+      "type": "String"
+    },
+    "decidedByName": {
+      "type": "String"
+    },
+    "outcome": {
+      "type": "String"
+    },
+    "processedAt": {
+      "type": "DateTime"
+    }
+  },
+  "naturalKey": [
+    "decisionId"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "decisionId"
+      ],
+      "options": {
+        "unique": true
+      }
+    },
+    {
+      "keys": [
+        "approvalId"
+      ],
+      "options": {
+        "unique": false
+      }
+    },
+    {
+      "keys": [
+        "processedAt"
+      ],
+      "options": {
+        "unique": false
+      }
+    }
+  ],
+  "accessLevels": {
+    "decisionWriter": {
+      "select": {
+        "ars_createdBy": {
+          "ars_substitution": "ars_username"
+        }
+      },
+      "insert": {},
+      "aggregate": {
+        "ars_createdBy": {
+          "ars_substitution": "ars_username"
+        }
+      }
+    }
+  },
+  "expiresAfter": "90 days",
+  "userAccessLevel": "decisionWriter",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

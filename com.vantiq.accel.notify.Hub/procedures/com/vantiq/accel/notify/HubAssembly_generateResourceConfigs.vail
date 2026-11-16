@@ -53,11 +53,14 @@ configValues.derivedSmsConfig = {
     twilioAuthTokenType: "secret",
     twilioFromPhone: HubAssembly.setting(configValues, props, "twilioFromPhone", "NOTCONFIGURED")
 }
-// Approval replies by email: the same mailbox account over IMAP, only when imapHost is set.
+// Approval replies by email: the same mailbox account over IMAP, only when imapHost is set. Port 993 with
+// TLS is written out, rather than left to the source's defaults, because the README promises it.
 var imapHost = HubAssembly.setting(configValues, props, "imapHost", "")
 if (imapHost != "") {
     configValues.derivedEmailConfig.imap = {
         host: imapHost,
+        port: 993,
+        ssl: true,
         username: configValues.derivedEmailConfig.username,
         password: configValues.derivedEmailConfig.password,
         passwordType: "secret",

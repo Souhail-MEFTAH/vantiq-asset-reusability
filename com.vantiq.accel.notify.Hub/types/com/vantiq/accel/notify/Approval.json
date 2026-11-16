@@ -53,7 +53,7 @@
     },
     "decidedByName": {
       "type": "String",
-      "description": "Chat replies only: the sender's from.name, a label beside decidedBy (their from.id). Since 0.2.3."
+      "description": "A label beside decidedBy, never matched: for chat, the sender's from.name (since 0.2.3); for app, the decider's sign-in name (preferredUsername) as their own session reported it (since 0.3.0)."
     },
     "decidedAt": {
       "type": "DateTime"
@@ -73,6 +73,10 @@
     "history": {
       "type": "Object",
       "multi": true
+    },
+    "historyDropped": {
+      "type": "Integer",
+      "description": "Since 0.3.0: how many history entries were dropped to keep history at 50 (the request and the newest 49)."
     },
     "updatedAt": {
       "type": "DateTime"

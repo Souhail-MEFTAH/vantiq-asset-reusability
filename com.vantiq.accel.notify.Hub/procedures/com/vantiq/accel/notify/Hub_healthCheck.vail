@@ -1,8 +1,10 @@
 // Checks the hub and reports which channels are active, configured, ready and in test mode, and which
-// can carry approval replies. healthy is true when no active channel has a problem (missing settings, a
-// missing Secret, or a source that failed to activate) and the delivery log and approval store can be
-// read. Also reports the retry policy, deliveries waiting for a retry, failures in the last 24 hours,
-// pending and overdue approvals, and warnings.
+// can carry approvals: app always (it needs no source), then email, teams and slack when their channels
+// are ready. healthy is true when no active channel has a problem (missing settings, a missing Secret, or
+// a source that failed to activate), the delivery log and approval store can be read, the AppDecisionIn
+// rule is active, and no in-app decision has waited more than a minute to be applied. Also reports the
+// retry policy, deliveries waiting for a retry, failures in the last 24 hours, pending and overdue
+// approvals, in-app decisions, and warnings.
 package com.vantiq.accel.notify
 
 STATELESS PROCEDURE Hub.healthCheck(): Object
@@ -50,7 +52,7 @@ try {
 }
 var pendingApprovals = 0
 var overdueApprovals = 0
-var approvalChannels = []
+var approvalChannels = ["app"]
 try {
     var pendingRows = SELECT n = count() FROM com.vantiq.accel.notify.Approval WHERE status == "pending"
     if (pendingRows.size() > 0) {
@@ -86,6 +88,37 @@ for (state in channels) {
         }
     }
 }
+// In-app approvals: decisions are applied by the AppDecisionIn rule, so it must be active, and no
+// decision should wait long for it.
+var inApp = {ready: true, decisionRule: "com.vantiq.accel.notify.Hub.AppDecisionIn", ruleActive: null, unappliedDecisions: 0}
+try {
+    var ruleName = inApp.decisionRule
+    var decisionRule = SELECT ONE name, active FROM system.rules WHERE name == ruleName
+    if (decisionRule == null) {
+        inApp.ruleActive = false
+        issues.push("The rule " + ruleName + " is missing, so in-app decisions are never applied. Reinstall the hub.")
+    } else {
+        inApp.ruleActive = decisionRule.active == true
+        if (!inApp.ruleActive) {
+            issues.push("The rule " + ruleName + " is inactive, so in-app decisions are never applied. Activate it or reinstall the hub.")
+        }
+    }
+} catch (ruleError) {
+    warnings.push("Couldn't check the in-app decision rule: " + ruleError.message)
+}
+try {
+    var cutoff = now().minusMillis(1 minute)
+    var unappliedRows = SELECT n = count() FROM com.vantiq.accel.notify.AppDecision WHERE processedAt == null AND ars_createdAt < cutoff
+    if (unappliedRows.size() > 0) {
+        inApp.unappliedDecisions = unappliedRows[0].n
+    }
+    if (inApp.unappliedDecisions > 0) {
+        issues.push(inApp.unappliedDecisions + " in-app decisions in com.vantiq.accel.notify.AppDecision have waited more than a minute without being applied. Check the AppDecisionIn rule and the error log.")
+    }
+} catch (decisionError) {
+    issues.push("The in-app decision store com.vantiq.accel.notify.AppDecision can't be read: " + decisionError.message)
+}
+inApp.ready = inApp.ruleActive != false && inApp.unappliedDecisions == 0
 if (overdueApprovals > 0) {
     warnings.push(overdueApprovals + " pending approvals are past their expiry time, so their timeout events didn't fire. Cancel them with Hub.cancelApproval.")
 }
@@ -103,7 +136,7 @@ if (failedLast24Hours > 0) {
 var policy = Hub.retryPolicy()
 var result = {
     healthy: issues.size() == 0,
-    hubVersion: "0.2.4",
+    hubVersion: "0.3.0",
     testMode: current.testMode,
     namespace: Context.namespace(),
     checkedAt: now(),
@@ -112,6 +145,7 @@ var result = {
     readyChannels: readyChannels,
     testModeChannels: testModeChannels,
     approvalChannels: approvalChannels,
+    app: inApp,
     retryPolicy: policy,
     deliveryLog: {retrying: retrying, failedLast24Hours: failedLast24Hours},
     approvals: {pending: pendingApprovals, overdue: overdueApprovals},

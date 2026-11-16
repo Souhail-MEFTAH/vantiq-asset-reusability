@@ -1,6 +1,7 @@
-// Records each caller blocked in awaitApproval. awaitApproval waits through io.vantiq.Callback.invoke on
-// the callback accel-notify-approvals; the platform publishes every invocation on this topic, and the
-// decision answers it later with Callback.sendResponse.
+// Records each caller blocked in awaitApproval or decideApproval. Both wait through
+// io.vantiq.Callback.invoke on the callback accel-notify-approvals; the platform publishes every
+// invocation on this topic, and the decision answers it later with Callback.sendResponse. A
+// decideApproval wait is recorded under the key decision:<decisionId>.
 package com.vantiq.accel.notify.Hub
 
 RULE ApprovalWaiting
@@ -10,5 +11,7 @@ var invocation = waitEvent.value
 if (invocation.data != null) {
     if (invocation.data.approvalId != null) {
         com.vantiq.accel.notify.Hub.registerWaiter(invocation.invocationId, invocation.data.approvalId)
+    } else if (invocation.data.decisionId != null) {
+        com.vantiq.accel.notify.Hub.registerWaiter(invocation.invocationId, "decision:" + invocation.data.decisionId)
     }
 }

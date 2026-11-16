@@ -5,7 +5,7 @@
   "replicationFactor": 1,
   "isAgent": false,
   "agentFrameworkVersion": "1.1",
-  "description": "Reliable outbound delivery for Vantiq sources: one call (notify, broadcast) over email, SMS, Teams and Slack webhooks, the CHATBOT source and mobile push, with a delivery log, error classification, retries with backoff and a mock-based test mode. Also Teams, Slack and email channels for Vantiq's native human-in-the-loop: requestApproval, awaitApproval and askApprover ask a designated approver and correlate the reply, behind the RequestApproval and ApprovalDecided service events and the agent a2a_requestUserInput bridge (answerUserInput).",
+  "description": "Reliable outbound delivery for Vantiq sources: one call (notify, broadcast) over email, SMS, Teams and Slack webhooks, the CHATBOT source and mobile push, with a delivery log, error classification, retries with backoff and a mock-based test mode. Also approvals for Vantiq's native human-in-the-loop: requestApproval, awaitApproval and askApprover ask a designated approver, behind the RequestApproval and ApprovalDecided service events and the agent a2a_requestUserInput bridge (answerUserInput). In-app approvals (channel app, since 0.3.0) are decided on an operator screen or in the mobile app through decideApproval, under the approver's own login; Teams, Slack and email approvals are correlated by the reply's code.",
   "interface": [
     {
       "name": "notify",
@@ -206,7 +206,7 @@
     },
     {
       "name": "healthCheck",
-      "description": "Checks the hub and reports which channels are active, configured, ready and in test mode, and which can carry approval replies. healthy is true when no active channel has a problem (missing settings, a missing Secret, or a source that failed to activate) and the delivery log and approval store can be read. Also reports the retry policy, deliveries waiting for a retry, failures in the last 24 hours, pending and overdue approvals, and warnings.",
+      "description": "Checks the hub and reports which channels are active, configured, ready and in test mode, and which can carry approvals: app always (it needs no source), then email, teams and slack when their channels are ready. healthy is true when no active channel has a problem (missing settings, a missing Secret, or a source that failed to activate), the delivery log and approval store can be read, the AppDecisionIn rule is active, and no in-app decision has waited more than a minute to be applied. Also reports the retry policy, deliveries waiting for a retry, failures in the last 24 hours, pending and overdue approvals, in-app decisions, and warnings.",
       "parameters": [],
       "returnType": {
         "type": "Object",
@@ -215,21 +215,21 @@
     },
     {
       "name": "requestApproval",
-      "description": "Asks a designated approver, who doesn't have to be the requester, for a decision over email, Teams or Slack, and returns at once with the pending approval. The request goes out through the hub's delivery log and retries; the approver answers by replying (\"approve K7Q2XM\", \"reject K7Q2XM too expensive\", or APPROVE as the first word of an email reply), and the reply is correlated by its code. Teams and Slack use the chatbot channel; email replies need the IMAP settings. The decision arrives as the outbound ApprovalDecided event, through awaitApproval, or through getApproval. The approval expires after timeoutSeconds. Throws com.vantiq.accel.notify.invalidRequest for bad input.",
+      "description": "Asks a designated approver, who doesn't have to be the requester, for a decision, and returns at once with the pending approval. On app, the recommended channel since 0.3.0, nothing is sent: the approver is a Vantiq username, the id Context.username() returns for them, and they decide on an operator screen or in the mobile app through decideApproval, under their own login; listMyApprovals is their inbox. On email, teams and slack the request goes out through the hub's delivery log and retries, and the approver answers by replying (\"approve K7Q2XM\", \"reject K7Q2XM too expensive\", or APPROVE as the first word of an email reply); the reply is correlated by its code. Teams and Slack use the chatbot channel; email replies need the IMAP settings. The decision arrives as the outbound ApprovalDecided event, through awaitApproval, or through getApproval. The approval expires after timeoutSeconds. Throws com.vantiq.accel.notify.invalidRequest for bad input.",
       "parameters": [
         {
           "name": "channel",
           "type": "String",
           "multi": false,
           "required": true,
-          "description": "Where to ask: email, teams or slack."
+          "description": "Where to ask: app (on an operator screen or in the mobile app), email, teams or slack."
         },
         {
           "name": "approver",
           "type": "String",
           "multi": false,
           "required": true,
-          "description": "Who must answer: an email address for email (Jane Doe <jane@example.com> is accepted, and the bare address is stored); for teams, the approver's Teams user id (29:...) or Azure AD object id; for slack, their Slack user id (U... or W..., optionally :T... for the team). Display names are refused."
+          "description": "Who must answer: for app, the approver's Vantiq username, the id Context.username() returns for them (whoAmI shows it), never a sign-in name; an email address for email (Jane Doe <jane@example.com> is accepted, and the bare address is stored); for teams, the approver's Teams user id (29:...) or Azure AD object id; for slack, their Slack user id (U... or W..., optionally :T... for the team). Display names are refused."
         },
         {
           "name": "question",
@@ -243,7 +243,7 @@
           "type": "String",
           "multi": false,
           "required": false,
-          "description": "For teams and slack: the channel or conversation the bot posts the request in. Ignored for email."
+          "description": "For teams and slack: the channel or conversation the bot posts the request in. Ignored for app and email."
         },
         {
           "name": "options",
@@ -312,14 +312,14 @@
           "type": "String",
           "multi": false,
           "required": true,
-          "description": "Where to ask: email, teams or slack."
+          "description": "Where to ask: app, email, teams or slack."
         },
         {
           "name": "approver",
           "type": "String",
           "multi": false,
           "required": true,
-          "description": "Who must answer: an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused."
+          "description": "Who must answer: for app, the approver's Vantiq username (the id Context.username() returns for them); an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused."
         },
         {
           "name": "question",
@@ -388,7 +388,7 @@
     },
     {
       "name": "getApproval",
-      "description": "Returns one approval by approvalId or code, with its full history: the request, every reply received and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable), and the final status. A reply that names an unknown code (unknownCode) matches no approval, so it is in no history.",
+      "description": "Returns one approval by approvalId or code, with its history: the request, every reply or in-app decision received and its outcome (recorded, duplicate, late, notApprover, wrongChannel, unparseable, invalidOption), and the final status. The history keeps the request and the newest 49 entries; historyDropped counts the rest. A reply that names an unknown code (unknownCode) matches no approval, so it is in no history.",
       "parameters": [
         {
           "name": "approvalId",
@@ -457,6 +457,70 @@
         "type": "Object",
         "multi": false
       }
+    },
+    {
+      "name": "decideApproval",
+      "description": "Records the signed-in person's decision on an in-app approval (channel app). Call it from a Client button, under that person's own Vantiq login. It takes no identity: it writes one com.vantiq.accel.notify.AppDecision row, and the hub's AppDecisionIn rule takes the decider from the row's ars_createdBy, which the server sets. The rule checks that the decider is the approval's approver, that the approval is still pending and not expired, and that the decision is one of its options, then applies it as a reply would be applied. Waits up to 10 seconds for that outcome and returns {decisionId, outcome, approval}. outcome is recorded, notApprover, duplicate, late, invalidOption, wrongChannel or unknownApproval; it is submitted when the wait ends first, in which case watch ApprovalDecided or call getApproval. Never give this procedure to an agent as a tool, and never publish the Hub service through an MCP server: a call made under a person's login decides for them. Throws com.vantiq.accel.notify.approvalNotFound and com.vantiq.accel.notify.invalidRequest.",
+      "parameters": [
+        {
+          "name": "approvalId",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "The approvalId, or the code such as K7Q2XM."
+        },
+        {
+          "name": "decision",
+          "type": "String",
+          "multi": false,
+          "required": true,
+          "description": "One of the approval's options, for example approve or reject."
+        },
+        {
+          "name": "comment",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "Optional comment, at most 500 characters."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
+    },
+    {
+      "name": "listMyApprovals",
+      "description": "The caller's own in-app approvals, for an operator screen's inbox: approvals on channel app whose approver is the signed-in person (Context.username()), newest first. Only reads; a caller with only the user profile can call it.",
+      "parameters": [
+        {
+          "name": "status",
+          "type": "String",
+          "multi": false,
+          "required": false,
+          "description": "pending (the default), another status such as approved or expired, or all."
+        },
+        {
+          "name": "limit",
+          "type": "Integer",
+          "multi": false,
+          "required": false,
+          "description": "Most approvals to return, 1 to 200. Defaults to 50."
+        }
+      ],
+      "returnType": {
+        "type": "Object",
+        "multi": true
+      }
+    },
+    {
+      "name": "whoAmI",
+      "description": "Returns the caller's Vantiq identity: {username, preferredUsername}. username is the id to give as the approver of an in-app approval; it is stable and unique, but not readable, so an operator screen can show it for people to pass to whoever configures approvals. preferredUsername is the sign-in name, a label only: people can change their own, so approvals never match on it.",
+      "parameters": [],
+      "returnType": {
+        "type": "Object",
+        "multi": false
+      }
     }
   ],
   "internalEventHandlers": [
@@ -464,11 +528,12 @@
     "/rules/com.vantiq.accel.notify.Hub.ChatReply",
     "/rules/com.vantiq.accel.notify.Hub.EmailReply",
     "/rules/com.vantiq.accel.notify.Hub.ApprovalTimeout",
-    "/rules/com.vantiq.accel.notify.Hub.ApprovalWaiting"
+    "/rules/com.vantiq.accel.notify.Hub.ApprovalWaiting",
+    "/rules/com.vantiq.accel.notify.Hub.AppDecisionIn"
   ],
   "eventTypes": {
     "RequestApproval": {
-      "description": "Ask a designated approver for a decision. Payload: {channel: email | teams | slack, approver, question, target?, options?, context?, timeoutSeconds?, requestId?, waitForDecision?}. Send it with PUBLISH (or a VEH PublishToService) and listen to ApprovalDecided for the outcome; inside the hub, Event.request with waitForDecision true replies with the decision (askApprover).",
+      "description": "Ask a designated approver for a decision. Payload: {channel: app | email | teams | slack, approver, question, target?, options?, context?, timeoutSeconds?, requestId?, waitForDecision?}. Send it with PUBLISH (or a VEH PublishToService) and listen to ApprovalDecided for the outcome; inside the hub, Event.request with waitForDecision true replies with the decision (askApprover).",
       "direction": "INBOUND",
       "isReliable": false,
       "implementingResource": "/rules/com.vantiq.accel.notify.Hub.RequestApproval"

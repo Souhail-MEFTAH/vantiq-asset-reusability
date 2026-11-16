@@ -1,0 +1,61 @@
+// Records the signed-in person's decision on an in-app approval (channel app). Call it from a Client
+// button, under that person's own Vantiq login. It takes no identity: it writes one
+// com.vantiq.accel.notify.AppDecision row, and the hub's AppDecisionIn rule takes the decider from the
+// row's ars_createdBy, which the server sets. The rule checks that the decider is the approval's
+// approver, that the approval is still pending and not expired, and that the decision is one of its
+// options, then applies it as a reply would be applied.
+// Waits up to 10 seconds for that outcome and returns {decisionId, outcome, approval}. outcome is
+// recorded, notApprover, duplicate, late, invalidOption, wrongChannel or unknownApproval; it is submitted
+// when the wait ends first, in which case watch ApprovalDecided or call getApproval.
+// Never give this procedure to an agent as a tool, and never publish the Hub service through an MCP
+// server: a call made under a person's login decides for them. Throws
+// com.vantiq.accel.notify.approvalNotFound and com.vantiq.accel.notify.invalidRequest.
+package com.vantiq.accel.notify
+
+STATELESS PROCEDURE Hub.decideApproval(
+    approvalId String REQUIRED DESCRIPTION "The approvalId, or the code such as K7Q2XM.",
+    decision String REQUIRED DESCRIPTION "One of the approval's options, for example approve or reject.",
+    comment String DESCRIPTION "Optional comment, at most 500 characters."
+): Object
+
+var approval = Hub.findApproval(approvalId)
+if (approval == null) {
+    exception("com.vantiq.accel.notify.approvalNotFound", "No approval with id or code " + approvalId + ". Approvals are kept for 90 days.", [approvalId])
+}
+var word = ""
+if (decision != null) {
+    word = decision.trim().toLowerCase()
+}
+var said = null
+if (comment != null) {
+    if (comment.trim() != "") {
+        said = comment.trim()
+    }
+}
+var errors = []
+if (word == "") {
+    errors.push("decision is required: one of the approval's options.")
+} else if (!word.matches(regExp("^[a-z][a-z0-9_-]{0,19}$"))) {
+    errors.push("decision must be a single word, one of the approval's options.")
+}
+if (said != null) {
+    if (said.length() > 500) {
+        errors.push("comment is longer than 500 characters.")
+    }
+}
+if (errors.size() > 0) {
+    exception("com.vantiq.accel.notify.invalidRequest", "decideApproval failed: " + errors.join(" "), [])
+}
+var decisionId = uuid()
+var row = {decisionId: decisionId, approvalId: approval.approvalId, decision: word}
+if (said != null) {
+    row.comment = said
+}
+// A label only: the rule matches the server-set ars_createdBy, never this name.
+var signInName = Context.preferredUsername()
+if (signInName != null) {
+    row.decidedByName = "" + signInName
+}
+INSERT com.vantiq.accel.notify.AppDecision(row)
+var result = Hub.awaitDecision(decisionId, 10)
+return result

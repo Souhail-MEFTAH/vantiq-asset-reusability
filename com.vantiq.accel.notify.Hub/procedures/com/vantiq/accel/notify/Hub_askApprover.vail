@@ -7,8 +7,8 @@
 package com.vantiq.accel.notify
 
 STATELESS PROCEDURE Hub.askApprover(
-    channel String REQUIRED DESCRIPTION "Where to ask: email, teams or slack.",
-    approver String REQUIRED DESCRIPTION "Who must answer: an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused.",
+    channel String REQUIRED DESCRIPTION "Where to ask: app, email, teams or slack.",
+    approver String REQUIRED DESCRIPTION "Who must answer: for app, the approver's Vantiq username (the id Context.username() returns for them); an email address for email, with or without a display name; for teams, the Teams user id (29:...) or Azure AD object id; for slack, the Slack user id (U... or W...). Display names are refused.",
     question String REQUIRED DESCRIPTION "What the approver is asked.",
     target String DESCRIPTION "For teams and slack: the channel or conversation to post in.",
     options String ARRAY DESCRIPTION "The answers the approver can give, single words. Defaults to approve and reject.",

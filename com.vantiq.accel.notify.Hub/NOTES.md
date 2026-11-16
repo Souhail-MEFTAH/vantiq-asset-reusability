@@ -1,6 +1,393 @@
 # Reliable outbound delivery (com.vantiq.accel.notify.Hub): session notes
 
-Formerly Notification Hub. The newest entry comes first: 0.2.4, then 0.2.3, 0.2.2, 0.2.1 and 0.2.0, then the original 0.1.0 notes.
+Formerly Notification Hub. The newest entry comes first: the 0.3.0 build, the in-app approval design it follows, then 0.2.4, 0.2.3, 0.2.2, 0.2.1 and 0.2.0, then the original 0.1.0 notes.
+
+# 0.3.0 notes (built on disk, not yet saved or published, 2026-11-16 UTC)
+
+The in-app approval release, built in the repository on the coordinator's brief of 2026-11-16, while Alert-to-Action holds its 0.2.0 release window. The design is in the next section.
+
+## Status
+
+- **Saved to `AssetReusability_Test` on 2026-11-16, on the coordinator's go.**
+  - What was saved: the README and AGENTS.md documents; the types `AppDecision` and `Approval`; 19 procedures (9 new, 10 changed); the rules `AppDecisionIn` and `ApprovalWaiting`; the Hub service; the project (86 resources).
+  - Compile: 0 errors across the 63 procedures, 3 services and 7 rules. All 7 rules are active.
+  - The suite against the real package with `--replies --itsm` passed **44/44**, including case 13: the ITSM asset raised one ticket on an app approval and refused it for another key. Its approvals, decisions, timers and the mock ticket were cleaned up.
+  - Not published, and not installed in Test2. That waits for P2, P3 and P6 (the User-profile tokens).
+  - The `sync_project.py` hash check hasn't been run yet. A backup of the folder is in the session scratchpad.
+- **Before the save, the repository was ahead of the server.** No `com.vantiq.accel.notify` resource was saved, changed or reinstalled in either namespace, and nothing in Test2 was touched. Don't run `sync_project.py` for the hub until the files below are on the server: it would overwrite them.
+- **Compiled and tested in a scratch copy** in `AssetReusability_Test`: the package `com.vantiq.probe.hub030`, with its own callback name and inactive placeholder sources that hold no Secret references. It covered all 63 procedures, 3 services, 5 types, 7 rules and 6 sources. All of it was deleted afterwards, together with the 59 timeout events its approvals had scheduled. A search for `hub030` and `com.vantiq.probe` in every resource kind, and in scheduled events, finds nothing.
+- **Build:** 1.45.0-SNAPSHOT `3aff8d0`, built 2026-11-13.
+- **Versions:** `asset.json`, the project's `accelVersion`, its description and `healthCheck` say 0.3.0. `check_assets.py --catalog` reports one error for the hub: the catalog's description still ends "Version 0.2.4." until 0.3.0 is published. It also warns that the newest verification is 0.2.4.
+- **Checks:** `check_agents_md.py com.vantiq.accel.notify.Hub` passes: 161 lines, 19 signatures, and a document copy identical to the root file.
+
+## What changed
+
+| Where | Change |
+|---|---|
+| New type `AppDecision` | Fields: decisionId, approvalId, decision, comment, decidedByName, outcome and processedAt. `userAccessLevel` is the custom level `decisionWriter`: insert, plus select and aggregate on rows where `ars_createdBy` equals `ars_username`, and no update or delete. Expires after 90 days. |
+| New rule `Hub.AppDecisionIn` | Fires on `AppDecision` inserts and calls `Hub.applyAppDecision` with the event's row. It's in the Hub service's `internalEventHandlers`. |
+| New public procedures | `decideApproval`, `listMyApprovals`, `whoAmI`, all in the service interface. |
+| New private procedures | `applyAppDecision`: the checks, history and outcome. `awaitDecision`: the wait. `decisionResult`. `appendHistory`: the 50-entry cap, finding 9. `escapeHtml`: finding 4. `sendApprovalRequest`: `requestApproval`'s email and chat send, moved out unchanged. |
+| `requestApproval` | Takes the `app` channel. An `app` approver must be a username: no whitespace, no `<` or `>`, at most 200 characters, and not `publicExecutor`. `target` isn't stored for `app`. An `app` request schedules its timeout and sends nothing. |
+| `finishApproval`, `handleReply`, `applyAppDecision` | Every history write goes through `appendHistory`, which keeps the request and the newest 49 entries and adds the rest to `historyDropped`, a new optional field on `Approval`. |
+| `getApproval` | Returns `historyDropped`. |
+| `handleReply` | The unknown-code log line holds only the channel (finding 7). |
+| `approvalText` | The email HTML escapes the question and `requestedBy` (finding 4). The plain text is unchanged. |
+| `healthCheck` | `approvalChannels` starts with `app`. A new `app` block (`ready`, `decisionRule`, `ruleActive`, `unappliedDecisions`), with an issue when the rule is missing or inactive, or when a decision has waited more than a minute. `hubVersion` 0.3.0. |
+| `ApprovalWaiting`, `registerWaiter`, `respondWaiters` | A `decideApproval` wait is registered under the key `decision:<decisionId>` on the existing `accel-notify-approvals` callback, and answered when the rule applies the decision. A decision applied before its waiter registered is answered at registration. |
+| `HubAssembly.generateResourceConfigs` | The IMAP block carries `port: 993` and `ssl: true`. |
+| `askApprover`, the `RequestApproval` event, settings descriptions | `app` among the channels. A Vantiq username is valid as `defaultApprover`. The email examples use Gmail. `defaultApprovalChannel` keeps its empty default. |
+| Hub service | Interface entries for the three new procedures, plus the changed descriptions of `requestApproval`, `askApprover`, `getApproval` and `healthCheck` (N28). The rule is added to the handlers. The service description is updated. |
+| Project | 86 resources (11 new). `AppDecision` is visible, with a description. Version 0.3.0. |
+| README | In-app approval first. A new "In-app approval" section. The privilege sheet's in-app rows. "Upgrading from 0.2.4 or earlier". Gmail replaces the Microsoft 365 example. The current Teams Workflows template, with the Anyone trigger. Twilio's trial limits. The single-tenant bot warning. New limits and the changelog. |
+| `AGENTS.md` and its document copy | The new interface, type, pitfalls and Don't items, among them no `decideApproval` as an agent tool and no publishing the Hub service through the MCP short-name shim. |
+| `tests/app_approval_tests.py` | New: the release suite for in-app approval (below). |
+
+**Where the build differs from the design, and why:**
+- **`AppDecision` has no `decidedBy` field.** The type refuses an insert with a property it doesn't define (`com.accessg2.ag2rs.property.not.found`), so a caller can't even send one. The decider is `ars_createdBy`, and the approval's `decidedBy`.
+- **No synonyms in the app.** An in-app decision must be exactly one of the options. `yes` or `ok` count only in chat replies, where people type.
+- **No new wait mechanism.** `decideApproval` waits on the hub's existing callback and waiter rule, under a new key, rather than through a second mechanism.
+- **The rule check in `healthCheck` can't be exercised.**
+  - Saving `AppDecisionIn` with `active: false` leaves it active.
+  - Deleting it makes every call to the Hub service fail with "Compilation error found in service", `healthCheck` included.
+  - The check stays as a guard. The real safety net is the count of decisions waiting more than a minute.
+- **The mobile alert isn't built.** It's the stretch item.
+
+## Tests
+
+`tests/app_approval_tests.py --namespace <ns> [--package <pkg>] [--replies] [--itsm] [--generator] [--user-token]`.
+- It marks every approval it creates with `context.suite`.
+- At the end it deletes them, with their decisions, waiters and scheduled timeout events, and its probe rule and type, `com.vantiq.probe.hubtests.*`, which catch `ApprovalDecided`.
+- It sends nothing, and it prints no names or addresses.
+
+| Run, all in the scratch copy in Test | Result |
+|---|---|
+| Suite, cases 1, 3 to 12 and 14, with `--replies` | **42/42.** Cases:<br>- An `app` request sends nothing and has no delivery row.<br>- Four bad approvers are refused.<br>- The approver's decision is recorded under their id, with exactly one `ApprovalDecided`.<br>- Another person's attempt is `notApprover`.<br>- A direct insert with a forged `ars_createdBy`, outcome and `processedAt` is applied under the real author and refused.<br>- An identity field is refused at insert.<br>- A second decision, and two concurrent ones, give one `recorded` and one `duplicate`.<br>- After a cancel, and past `expiresAt` with the timeout event lost, the outcome is `late` (and the approval expires).<br>- A decision that isn't an option is `invalidOption`; one that isn't a word is `invalidRequest`; custom options work; an unknown approval is `approvalNotFound`.<br>- `wrongChannel` both ways.<br>- The inbox lists only the caller's approvals.<br>- History is capped at 50, with 11 dropped of 61.<br>- `healthCheck` shows `app` first, ready, at 0.3.0. |
+| Escaping probe, a temporary public procedure in the scratch copy | A question carrying `<a href='https://evil.invalid/approve'>` and `&`, and a requester carrying `<`, `&`, `"` and `'`, come out escaped in the HTML. The plain text keeps the question as written. |
+| Recorded replies, through the changed `finishApproval` and `handleReply` | An email approval set back to pending (its channel was inactive) was recorded from an `APPROVE` reply sent from a display-name address in capitals. On Teams, a reply from `29:mallory` was refused as `notApprover`, then the approver's reply was recorded. |
+| Compile | 63 procedures, 7 rules and 3 services, 0 errors. |
+
+**Not run yet:**
+- Case 13 (`--itsm`) needs the real package, with the ITSM asset reading this hub's `getApproval`.
+- Case 15 (`--generator`) needs an install with `imapHost` set.
+- Case 16 (`--user-token`) covers P2, P3, P6 and finding 11, and needs the User-profile tokens in `%USERPROFILE%\.vantiq\`.
+- Live check 17 needs the second person and a phone.
+- The existing mocked scenario suites weren't rerun. Their changed paths (reply history, the undeliverable path, escaping) are covered above.
+
+## Findings for the coordinator
+
+- **N30:** saving a rule with `active: false` (`upsert`) leaves a rule that a service lists in `internalEventHandlers` active. A partial update of a rule fails with a `NullPointerException`.
+- **N31:** deleting a rule that a service lists in `internalEventHandlers` makes every call to that service fail with `io.vantiq.rulemgr.vail.compilation.error` ("Compilation error found in service").
+- **N32:** probe P1. On insert, the server sets `ars_createdBy` and `ars_createdAt` whatever the inserter sends: VAIL, REST and bulk alike. An update can change `ars_createdBy`. The author is trustworthy only on the insert event, or on a type whose users can't update.
+- **N33:** a select on `system.procedures` by full name finds nothing for a service procedure: it's stored by its short name with `serviceName`. `selectOne` by the full name works.
+- **Platform question for product:** does the CHATBOT source work with a single-tenant Azure Bot (tenant ID)?
+
+## What remains for the server
+
+After the coordinator's go, which follows Alert-to-Action 0.2.0:
+1. **Save to Test.** Upload the README and `AGENTS.md` documents first (`tools/upsert_document.py`). Then save to `AssetReusability_Test`: the two types, the 19 new and changed procedures (9 new, 10 changed), the two rules, the Hub service (interface, handlers, description) and the project. Check every compile.
+2. **Test in Test.** Run the suite against the real package with `--replies` and `--itsm`, while nothing else is testing there. Then run `sync_project.py` and compare hashes; only formatting should differ.
+3. **Publish and install.**
+   - Publish 0.3.0 to `AssetReusability_Catalog` with a change log.
+   - Take the Test2 lock in its own call, and read the GenAI flow imports (B24).
+   - Plain `Subscriber.installAssembly` with the existing configuration, read by name. No uninstall.
+   - Read the flow imports again.
+4. **Verify in Test2.** `healthCheck` (healthy, 0.3.0, `app` ready); the configuration by name unchanged; the suite with `--itsm`. Release the lock. Add the verification to `asset.json`, and run `check_assets.py --catalog`.
+5. **The User-profile token** (when it exists): the suite with `--user-token` in Test and Test2, for P2, P3, P6 and finding 11. Record the answers here and in the security review.
+6. **Live check 17** with the second person, in a browser and on a phone.
+7. **Security review update for 0.3.0.** Findings 4, 7 and 9 are fixed. The new surface is `AppDecision` inserts by any member, and `decideApproval`. It needs a reviewer who didn't build it.
+8. **Outside the hub:**
+   - Alert-to-Action 0.3.0 must accept `approvalChannel: "app"`, which today silently falls back to email.
+   - The Claude Doc's hub tab still describes 0.2.1.
+   - The README is now about 6,900 words, against the program review's "one page to start".
+
+
+# In-app approval design (proposed for 0.3.0, 2026-11-15)
+
+**Status (2026-11-16 UTC).** The coordinator accepted the design with three scope changes:
+- Microsoft 365 OAuth (`emailOAuthSourceName`) is dropped.
+- The mobile alert is a stretch item.
+- `defaultApprovalChannel` keeps its default.
+
+Probes P1 and P4 ran in `AssetReusability_Test`, in a scratch package that was deleted afterwards (see "Probes"). None of the hub's resources changed, and nothing in Test2 did. The build is in the repository (see "0.3.0 notes" above); saving it to the server waits for the coordinator's go, which follows Alert-to-Action 0.2.0.
+
+**Why.** The 2026-11-15 program review (`reports/Reusable Assets Program - Review and Revised Plan 2026-11-15.md`) found that real Vantiq deployments approve on operator screens and in the mobile app, not in Teams, Slack or email. It also says in-app approval becomes the hub's default path. Alert-to-Action 0.3.0 will ship an operator Client with Approve and Reject buttons. Those buttons need an approval that the ITSM asset can verify exactly as it does today, through `getApproval`: approved, bound to `context.ticketKey`, not expired, and used once.
+
+**Checked against** build 1.45.0-SNAPSHOT `3aff8d0`, built 2026-11-13. Sources are marked: VIA means a VIA resource read directly. "Server docs" means `test.vantiq.com/docs`, read through a summarizer, so those quotes need rechecking before anyone cites them.
+
+## Native check
+
+| Native part | What it gives | Why it can't make the approval on its own |
+|---|---|---|
+| Notify activity pattern | Sends a Client to mobile app users, named in `users`. Its `response` event carries `username`, "the Vantiq user who responded", plus a `firstResponse` event and a `maxResponseTime` (server docs, `apps/`). | It runs only in the Vantiq mobile app, so it's no use in a browser (VIA `agents/context/agent-user-input-bridge.md`). The Client builds the response object and publishes it, and no source says the server overwrites `username` (server docs, `cbref/`). The `user` profile can write `ArsCollaboration` rows (read from `system.federatedUser`), so the collaboration's record of responses isn't tamper-proof. It's also a VEH task, so the hub's procedures can't call it. |
+| A Client calling a procedure (`client.execute`) | The call carries the signed-in user's login, so the procedure runs as that person. Nothing in the API lets the Client choose another identity (server docs, `cbref/`). | Nothing. This is the identity path the design uses. Public Clients are the exception: they run "under an anonymous `publicExecutor` identity" (server docs, `rules/`). |
+| `Context` in VAIL | `username()`, `preferredUsername()`, `email()`, `profiles()`, `authProvider()`, `namespace()` and more (server docs, `rules/`). | `username()` is an opaque id. `whoami` shows a UUID for a person's login, with the sign-in name separate as `preferredUsername`. Rules, VEH tasks and scheduled procedures run as the user who saved them, not as whoever caused the event. A non-personal token runs as its creator, and a personal token as its owner. |
+| Type system properties | `ars_createdBy`, set by the server on insert. In Test2 it equals the inserting user's id on every `Approval` row read. P1: the server overwrites a supplied value on insert, but an update can rewrite it. | Not an approval in itself, but a server-set author for each decision. The design builds on it. |
+| Type access levels | `userAccessLevel` can name a custom level whose DML entry sets per operation what the `user` profile may do, with `{"ars_substitution": "ars_username"}` in qualifiers (VIA `types/context/common.txt`). | Not an approval in itself. It lets operators submit decisions without being able to edit the approval store. |
+| `Event.request` and Reply, agent `requestUserInput`, `io.vantiq.Callback` | Return an answer to a waiting caller. | None of them records who answered (server docs, `rules/`; FINDINGS N23, N24). |
+| `Client.sendByName` | A push through the push source that opens a named Client in the mobile app (server docs, `rules/`). | It only delivers the request. The decision still has to come back through a Client call. |
+| Collaborations, the Assign task | Collaborator roles hold whatever the incoming event carried. | Nothing checks identity, and the `user` profile can write the records. |
+
+**Conclusion.** Native parts can't produce an approval that `getApproval` returns and the ITSM asset can trust:
+- Notify covers only the mobile app, and isn't documented as setting the responder.
+- No native store binds a decision to a request or makes it single use.
+- Collaborations can be written by `user`-profile members.
+
+The native parts the design does use:
+- a Client calling a procedure under the user's own login;
+- `ars_createdBy` as the decision's author;
+- a custom type access level;
+- the type insert event;
+- `Client.sendByName` for the optional mobile alert;
+- the hub's existing `finishApproval` and `ApprovalDecided`.
+
+## The change: an `app` approval channel
+
+All of it is additive. No existing name, parameter or result field changes.
+
+### Asking: `requestApproval(channel: "app", ...)`
+
+- **`channel: "app"`** is accepted beside `email`, `teams` and `slack`. Nothing goes outbound unless the optional mobile alert below is set. The approval is pending at once, with `deliveryStatus` null. The person sees it on the operator screen through `listMyApprovals`.
+- **`approver`** is the person's Vantiq username, the id that `Context.username()` returns for them (a UUID on this server). VIA says it's "guaranteed to be both stable and unique". It's stored and matched exactly. `requestApproval` refuses blank values, values containing whitespace, `<` or `>`, and `publicExecutor`.
+  - **Ids only, no sign-in names.** P4 showed that a sign-in name (`preferredUsername`) is neither unique nor fixed: nothing indexes it as unique, and people can change their own in Account Information. A `user:<sign-in name>` form could therefore be shadowed.
+  - **`whoAmI()`**, a new public procedure, returns the caller's `{username, preferredUsername}`. An operator screen can show people the id to give their administrator.
+- **`target`** is ignored for `app`.
+- **`options`, `context`, `timeoutSeconds` and `requestId`** work as on the other channels.
+- **Mobile alert (stretch item, built only if it's small once the core passes).** A setting, `appClientName`, would name a Client that `requestApproval` sends to the approver with `Client.sendByName(pushSourceName, title, subtitle, users, clientName)`.
+  - That call can't pass the `approvalId` (VIA `client.md`), so the Client opens on the person's inbox.
+  - The send would go through the delivery log. A failed alert leaves the approval pending, because the screen is still there, and `healthCheck` warns.
+
+### Deciding
+
+**New type `com.vantiq.accel.notify.AppDecision`**, the intake for decisions.
+- Fields: `decisionId`, `approvalId`, `decision`, `comment`, `decidedByName`, `outcome`, `processedAt`, plus the server's `ars_createdBy` and `ars_createdAt`. `expiresAfter` is 90 days, like `Approval`.
+- `userAccessLevel` names a custom level, `decisionWriter`:
+  - `insert` is allowed;
+  - `select` only where `ars_createdBy` equals `ars_username`;
+  - `update` and `delete` aren't granted.
+- So a `user`-profile operator can submit a decision and read their own, and can't change or remove one.
+
+**New rule `com.vantiq.accel.notify.Hub.AppDecisionIn`**, on the type's insert event. It runs as the user who installed the hub, like the existing `EmailReply` and `ChatReply` rules.
+- **Who decided** is `ars_createdBy` as the insert event carries it, never a field the inserter wrote.
+  - P1 showed that the server sets it on every insert, whatever the inserter sends, but that an update can rewrite it.
+  - So the rule takes the id from the insert event and writes it into the approval at once, and `decisionWriter` grants no update.
+- **Checks, in order** (the first that fails is the outcome):
+
+  | Check | Outcome when it fails |
+  |---|---|
+  | The approval exists | `unknownApproval` |
+  | Its channel is `app` | `wrongChannel` |
+  | `ars_createdBy` equals `approver`, and isn't `publicExecutor` | `notApprover` |
+  | Its status is pending | `duplicate`, or `late` once finished |
+  | It isn't past `expiresAt` | `late`; the rule also expires it at once, in case the timeout event was lost |
+  | The decision is one of its options | `invalidOption` |
+
+- When every check passes, the decision goes through the existing `Hub.finishApproval`, with `decidedBy` set to `ars_createdBy` and `decidedByName` to the row's label. That gives the same optimistic update, `ApprovalDecided` event and answers to waiting callers as email and chat.
+- The outcome and `processedAt` are written back onto the row. Every attempt, refused ones included, adds an entry to the approval's `history`, capped at 50 (finding 9).
+
+**New public procedure `Hub.decideApproval(approvalId: String, decision: String, comment?: String): Object`**, which the operator Client calls.
+- It runs as the caller, with no `profiles` and no public flag. It has no identity parameter of any kind.
+- It checks its input:
+  - `approvalNotFound` when the approval doesn't exist;
+  - `invalidRequest` for a blank decision or a comment over 500 characters.
+- It then inserts the `AppDecision` row, with `decidedByName` set from `Context.preferredUsername()`. That's a label only and is never matched, like a chat `from.name`.
+- It returns `{decisionId, outcome, approval}`. It waits up to 10 seconds for the rule's outcome through `io.vantiq.Callback`, as `awaitApproval` does, and otherwise returns `outcome: "submitted"`.
+- Whether a `user`-profile caller may use `io.vantiq.Callback` is probe P6. If it may not, the procedure always returns `submitted`, and the screen follows `ApprovalDecided` or calls `getApproval`.
+
+**New public procedure `Hub.listMyApprovals(status?: String, limit?: Integer): Object[]`** gives the operator screen its inbox: the caller's own `app` approvals, pending by default, newest first. It only reads, and the `user` profile can already read `Approval` (`ars_readOnly`).
+
+### Everything else
+
+- **`getApproval`, `awaitApproval`, `cancelApproval`, `ApprovalDecided`, `RequestApproval`, `askApprover` and `answerUserInput`** work unchanged for `app` approvals.
+- **`defaultApprovalChannel` keeps its empty default**, because changing it to `app` wouldn't be additive.
+  - The setting is used only by `answerUserInput` when the agent names no channel. Today such a call fails with `invalidRequest` on an install that left the setting empty.
+  - A reinstall fills settings missing from the configuration with the project's defaults. After a change, that call would create an `app` approval instead.
+  - With a `defaultApprover` that's an email address or a chat id, the approval would pass the `app` checks and wait, undecidable, until it expired.
+  - Callers that pass a channel are unaffected either way. Alert-to-Action passes `app` itself.
+- **The README and `AGENTS.md`** lead with in-app approval. Email and chat remain as options.
+- **`AGENTS.md`, under "Don't",** gets two new items: never give `decideApproval` to an agent as a tool; and never publish the `Hub` service, which holds it, through the MCP short-name shim (`com.vantiq.accel.mcp.ServerKit`) or any other MCP server.
+- **`healthCheck`:**
+  - `approvalChannels` always lists `app` first, because it needs no source.
+  - A new `app` block reports `{ready, alertClient, alertReady}`.
+  - Issues: the `AppDecisionIn` rule is missing or inactive, or `AppDecision` rows have had no outcome for over a minute (decisions aren't being applied).
+  - A warning, with the stretch item only: `appClientName` is set but the push channel isn't ready.
+- **`testMode`:** an `app` request sends nothing anyway. The optional mobile alert goes to `MockOutbox` and doesn't call `Client.sendByName` (compare N20). Decisions are applied normally in `testMode`. A demo can therefore run with a real tap on the screen and no simulated email, which `AlertToAction.demoDecide` needs today.
+- **The 6-character code** is still generated, and `getApproval` and `findApproval` still accept it. On the screen it's a reference people can read out ("APR-K7Q2XM"). For `app` it grants nothing, because the login is the authenticator. An email or chat reply that names an `app` approval's code is recorded as `wrongChannel`, which `handleReply` already does.
+- **The mobile app** runs Clients in a WebView under the signed-in user. So the same operator Client, opened in the app from the Start view or from the `Client.sendByName` alert, calls `decideApproval` under that person's login. This follows from how `client.execute` sends the login headers; it isn't stated outright for the mobile app (probe P5). A VEH that uses Notify only to alert people must not take Notify's `response` as the decision. The decision comes from the Client's `decideApproval` call.
+
+## Security argument
+
+**Designation.** The requesting code designates the approver, as on every channel: Alert-to-Action from its settings, never from run-time input. The approval stores the person's stable username id.
+
+**Identity.** The decider's identity is the server-set `ars_createdBy` of the `AppDecision` row. When an operator clicks in a Client, that's the signed-in user. No parameter, row field or event can set it.
+
+**Single decision, single use.**
+- `finishApproval`'s optimistic-concurrency update lets one decision win, so a second click or a concurrent second insert gets `duplicate`.
+- The ITSM asset's `ApprovalUse` lets the approval open one ticket.
+
+**Expiry.** It's enforced at decision time against `expiresAt`, not only by the scheduled timeout event.
+
+**Spoofing cases:**
+
+| Attempt | What stops it |
+|---|---|
+| Another namespace user calls `decideApproval` | `ars_createdBy` is theirs, so the outcome is `notApprover`. The approval is unchanged apart from a history entry naming their id. |
+| A Client passes a name or user id | There's no such parameter. A direct insert with fields such as `decidedBy`, `username` or `ars_createdBy` is ignored, because the rule reads only the server's `ars_createdBy`. P1 confirmed that the server overwrites a supplied `ars_createdBy` on insert. |
+| A `user`-profile member edits the approval over REST | `Approval` is `ars_readOnly` for `user`. |
+| They edit or delete their decision rows | `decisionWriter` grants no `update` or `delete` (probe P2). |
+| A public Client, or anonymous access | It runs as `publicExecutor`, which is never an approver and is refused by name. `decideApproval` isn't a public procedure. |
+| Someone holds the approver's token | A personal token acts as its owner and a non-personal one as its creator, so the holder decides as that person. Tokens are credentials. The README says not to designate a person whose tokens are shared or used by services. |
+| A rule or VEH calls `decideApproval` | It runs as the user who saved it, a developer. See the boundary below. |
+| An agent, in the approver's session, calls `decideApproval` as a tool | If an agent runs with the person's identity, it could decide for them. So `decideApproval` must never be given to an agent as a tool, and the `Hub` service must never be published through the MCP short-name shim. The README, `AGENTS.md` and the procedure's description say so. This is a residual risk; VAIL has no way to tell a click from a call. |
+| An email or chat reply names an `app` code | The outcome is `wrongChannel`. |
+| A forged `ApprovalDecided` event reaches Alert-to-Action | Alert-to-Action may try to open the ticket, but the ITSM asset re-reads the approval through `getApproval` and refuses it. |
+
+**Boundary.** Namespace developers and admins can write `Approval` directly, so they're inside the trust boundary. That's true of every channel since 0.2.0. In-app approval protects against operators with the `user` profile, other namespace members and anonymous callers. The README should say so, and recommend giving operators only the `user` profile.
+
+**Audit record.**
+- Each attempt is an `AppDecision` row, kept 90 days. It holds the decider's id (`ars_createdBy`, set by the server), their sign-in name (`decidedByName`), the approval, the decision, the outcome and the time. Operators can't change or delete it.
+- The approval's `history` holds the same attempts. Each has `channel: "app"`, `from` (the decider's id), `fromName` (the sign-in name) and the outcome.
+  - A recorded decision also sets `decidedBy` and `decidedByName` on the approval, whose channel is `app`.
+  - `getApproval` and `ApprovalDecided` return all of it.
+- The sign-in name is a label from the decider's own session: `decideApproval` passes `Context.preferredUsername()`. People can change their own sign-in name, so the id is what counts.
+- Nothing about the caller is logged (finding 7).
+- The ITSM asset keeps `approvedBy` = `decidedBy`, the decider's id, on its ticket record and audit. Alert-to-Action can show `decidedByName`.
+
+**Alternative, if probe P2 fails.** P1 passed, so this is needed only if P2 fails. `decideApproval` could carry `profiles` and update `Approval` itself, using `Context.username()`. That needs two things:
+- a profile that an installed assembly can name in every namespace, since this server qualifies profile names by namespace (`<namespace>.admin`);
+- proof that `Context.username()` still returns the caller under `profiles` (probe P7).
+
+It's one resource smaller. But its security rests on a profile override rather than on a server-set field, so it's the fallback.
+
+## How Alert-to-Action and the ITSM asset see it
+
+- **The ITSM asset:** no change. `verifyApproval` reads `status`, `context.ticketKey`, `decidedAt` and `expiresAt` through `getApproval` and records the use, exactly as for email.
+- **Alert-to-Action (its own 0.3.0):**
+  - `AlertToAction.settings` must accept `approvalChannel: "app"`. Today an unknown value silently falls back to `email` (`AlertToAction_settings.vail` line 38).
+  - `approver`, `escalationApprover` and `MonitoredAsset.approver` become Vantiq username ids. P4 ruled out sign-in names; people read their own id from `whoAmI()`.
+  - `requestDecision`, the `ApprovalDecided` rule, `applyDecision`, the escalation's `cancelApproval` and the `healthCheck` channel check work unchanged.
+  - The operator Client lists `Hub.listMyApprovals()` and calls `Hub.decideApproval(approvalId, "approve" or "reject", comment)`.
+  - In demo mode the presenter is the approver and taps Approve. `demoDecide` stays for email demos only.
+
+## Probes
+
+| Probe | Question | Result, or what it needs |
+|---|---|---|
+| P1 | Does the server overwrite an `ars_createdBy` supplied on insert? | **Yes** (2026-11-16). Details below |
+| P4 | Can a sign-in name be resolved to one person in a way nobody can shadow? | **No** (2026-11-16), so approvers are ids only. Details below |
+| P2 | Does `decisionWriter` let a `user`-profile caller insert and read only their own rows, and refuse update and delete? | The type saved with that level, because P1's scratch type used it. The behaviour needs the `user`-profile token |
+| P3 | Can a type-insert rule update an `ars_readOnly` type when a `user`-profile caller inserts? | The `user`-profile token |
+| P6 | May a `user`-profile caller use `io.vantiq.Callback`? | The `user`-profile token |
+| P5 (stretch item) | Does a Client in the mobile app call procedures as the signed-in person? | The second person and a phone |
+| P7 | Can an installed procedure name a profile portably? | Not needed: P1 passed |
+
+**How P1 and P4 ran.** Both ran in `AssetReusability_Test` on 2026-11-16, from 00:07 to 00:12 UTC, as this session's user (a namespace developer with the admin profile).
+- **Scratch resources:** the types `com.vantiq.probe.inapp.Decision` and `Seen`, the rule `DecisionSeen` and the procedure `p1Insert`. All four were deleted after the run; a select for `com.vantiq.probe` in types, rules, procedures, services and topics finds nothing.
+- **Kept out:** no hub resource and nothing in Test2. The scripts printed counts and true or false flags, never a name or address.
+
+**P1 in detail:**
+- **Type:** `Decision` used the design's custom access level (`select` where `ars_createdBy` equals `ars_username`, `insert` only, as `userAccessLevel`), and saved without error.
+- **Inserts:** three inserts set `ars_createdBy` to a made-up id: a VAIL `INSERT`, a REST insert and a REST bulk insert. The first two also set `ars_createdAt` to 2020.
+  - Each time, the stored row and the insert event the rule received both carried the caller's id and the real time.
+  - The event also carries `_id`, `ars_namespace` and `ars_version`.
+- **Updates:** a VAIL `UPDATE` and a REST update that set `ars_createdBy` did change it, to the made-up id.
+- **So:** the author is trustworthy only on the insert event. The rule reads it there, and `decisionWriter` must not grant update.
+- **Not shown:** the rule ran as the same user who saved it and who inserted, so P1 doesn't show whose identity a rule runs under when someone else inserts. That's P3.
+
+**P4 in detail:**
+- **No unique index:** `ArsUser`'s only unique index is on `username` (global). `preferredUsername` has none.
+- **People can edit their own record:** the system `user`, `federatedUser` and `federatedDeveloper` profiles allow `select` and `update` of the caller's own `ArsUser` record (qualified by `username` = `ars_username`).
+  - The Namespaces guide says people can change their own preferred username in Account Information.
+  - So one person could set theirs to another's sign-in name.
+- **No lookup for developers:** a developer can read only their own user record, so the hub couldn't resolve a sign-in name for a requester who isn't a namespace admin.
+- **Data:** only one user is visible in Test (`userType` human), so the data can't show a collision either way.
+- **So:** a lookup by sign-in name is neither unique nor safe from shadowing, and `user:<sign-in name>` is out.
+
+## Fixes for the same release
+
+| Item | What's wrong today | Fix in 0.3.0 |
+|---|---|---|
+| IMAP port 993 and TLS | `HubAssembly.generateResourceConfigs` writes the `imap` block without `port` or `ssl`. The README (Configuration and privilege sheet) and `AGENTS.md` say "port 993 with TLS". The VIA EMAIL spec gives those as the source's defaults ("defaults to `993`, IMAP over TLS"; `ssl` "Defaults to a TLS connection"), so the promise holds today only through a platform default. | Write `port: 993` and `ssl: true` explicitly in the generator. No new setting. Check by reading the generated overlay in `system.resourceconfigs` after an install with `imapHost` set and `emailActive: false`, so nothing connects. |
+| Microsoft 365 example | The README's email example uses `smtp.office365.com` and `outlook.office365.com` with a password. Exchange Online turned IMAP basic auth off in 2022, and SMTP AUTH basic auth goes off by default at the end of December 2026 (`docs/LIVE-TESTS.md` 4.2). The example can't work. | Rewrite the example with Gmail and an app password, and say that Microsoft 365 and Outlook.com mailboxes can't be used with the hub's password sign-in. The 1.45 EMAIL source supports OAuth 2.0 (XOAUTH2, through `oauthSourceName`), but the hub won't configure it until a sponsor asks: the coordinator dropped `emailOAuthSourceName` from 0.3.0 on 2026-11-16. |
+| Teams template name | The README's setup table says to add the Workflows template "Post to a channel when a webhook request is received". Teams now calls it "Send webhook alerts to a channel" (`docs/LIVE-TESTS.md` 4.5). | Use the current name, and add the two facts the setup needs: the flow's trigger must allow **Anyone**, because the hub signs nothing, which is why the URL is a Secret; and Office 365 connector webhooks were retired in May 2026. |
+| Twilio trial note | The README says "Trial accounts can only text verified numbers." That understates it. A trial sends only Twilio's preset message templates, from shared numbers, to at most five verified US numbers (`docs/LIVE-TESTS.md` 5.3), so it can't send the hub's own text at all. | Say that a trial can't send the hub's messages; an upgraded account with a number of its own is needed, and for US recipients a verified toll-free number or A2P 10DLC registration, which takes days. |
+| Tenant ID for single-tenant Azure bots | Azure has created only single-tenant bots since 31 July 2025. A single-tenant bot has a tenant ID, but the CHATBOT source has only `clientId`, `clientSecret` and `directLineSecret` (VIA CHATBOT spec), and so has the hub's generator. Whether the source works with a new bot is unknown. | The hub can't fix this: it's a platform question. File it for product (a new FINDINGS entry, proposed by the coordinator). In the README's Teams and Slack approvals section and in `AGENTS.md`, say that chat approvals with a bot created after July 2025 are unverified until product answers, and point to in-app approval. If product adds a tenant field, pass it through with a `botTenantId` setting in a later patch. |
+
+Also worth fixing in 0.3.0, because in-app approval touches the same code:
+
+- **Finding 9 (history has no cap).** `decideApproval` adds a history entry for every refused call, so a namespace user could grow a row by calling it in a loop. Cap `history` at 50 entries and count the rest in `historyDropped`.
+- **Finding 4 (question unescaped in the email HTML).** Small and independent: escape `&`, `<`, `>`, `"` and `'` in `Hub.approvalText`.
+- **Finding 7 (a log line holds the sender).** `decideApproval` logs nothing about the caller, and the unknown-code line in `handleReply` drops the sender, keeping the channel and outcome.
+
+## Tests to add
+
+Run in Test, then in Test2 under the lock, with every send mocked. One identity (this session's, an admin) covers most cases: it's the approver when a test needs a match, and a made-up id is the approver when it needs a refusal. The cases marked "P2 account" need the `user`-profile account.
+
+| # | Case | Expect |
+|---|---|---|
+| 1 | `requestApproval` on `app` without `appClientName` | Pending, `deliveryStatus` null, no `DeliveryLog` row, the code is set |
+| 2 | Stretch item only: the same, with `appClientName` and `testMode` | A `MockOutbox` capture for the alert. `Client.sendByName` isn't called, and nothing is stored for the mobile app |
+| 3 | Bad approvers: blank, with a space, `Jane <x>`, `publicExecutor` | `invalidRequest` |
+| 4 | `decideApproval` by the approver | `approved`, `decidedBy` = the caller's id, `ApprovalDecided` caught by a probe rule, a history entry, the `AppDecision` row's outcome `recorded` |
+| 5 | `decideApproval` when the approver is another id | `notApprover`. The approval stays pending, and its history names the caller |
+| 6 | A direct insert into `AppDecision` with `ars_createdBy` and `decidedBy` set to the approver's id, by someone else | `notApprover` (P1 in the suite) |
+| 7 | A second decision, and two concurrent decisions | `duplicate`. Exactly one `ApprovalDecided` |
+| 8 | A decision after `cancelApproval`, and one past `expiresAt` when the timeout event never fired | `late`. The second also leaves the approval `expired` |
+| 9 | A decision that isn't one of the options | `invalidOption`, approval unchanged |
+| 10 | `decideApproval` on an email approval, and an email reply naming an `app` code | `wrongChannel` both ways |
+| 11 | `listMyApprovals` | Only the caller's own `app` approvals |
+| 12 | 60 refused attempts on one approval | History capped at 50, with the rest counted |
+| 13 | End to end with the ITSM asset: an `app` approval with `context.ticketKey`, a decision, then `Tickets.tryRaise` twice | Created once, then refused as used. A ticket key that doesn't match is refused |
+| 14 | `healthCheck` | `app` first in `approvalChannels`. An issue when the `AppDecisionIn` rule is made inactive in Test (not in Test2) |
+| 15 | The generator with `imapHost` set | The overlay has `imap.port` 993 and `ssl: true` |
+| 16 | With the `user`-profile token: `decideApproval`, `listMyApprovals` and `whoAmI`; a direct insert into `AppDecision`; an update and a delete of `AppDecision` and `Approval` rows; the `RequestApproval` event (finding 11) | The calls and the insert work, and the decision is recorded. Updates and deletes are refused. Finding 11 is answered either way |
+| 17 | The second person, by hand: decide from a browser Client and from the mobile app, once as the approver and once when someone else is | Recorded under their id, with `channel: "app"`. `notApprover` when they aren't the approver |
+
+The existing suites stay: 44 scenario checks, the notify, Teams and email suites, and the inactive run.
+
+## Effort
+
+| Work | Days |
+|---|---|
+| Probes P2, P3 and P6, with the `user`-profile token | 0.25 |
+| The `app` branch in `requestApproval`; `AppDecision` with its access level; the `AppDecisionIn` rule; `decideApproval`, `listMyApprovals` and `whoAmI`; settings, registry and `healthCheck` | 1.5 |
+| Generator: IMAP port and TLS; history cap; HTML escaping; log line | 0.25 |
+| Tests 1 to 16, and rerunning the existing suites | 1 |
+| README (in-app first, the privilege sheet's new type, access level and rule, the five fixes), `AGENTS.md`, NOTES, and the security review's update | 1 |
+| Live check 17 with the second person and a phone | 0.5, plus the user's ten minutes |
+| **Total** | **About 4.5 days** |
+| Mobile alert, if it goes in | 0.5 more |
+
+**Order:** probes P2, P3 and P6 first, because P2 decides between this design and the fallback. Then the code and tests in Test. Publishing and installing in Test2 wait until Alert-to-Action has shipped 0.2.0.
+
+**What only the user can do:** see "Test accounts for the user" below.
+
+## Test accounts for the user
+
+Two things, about ten minutes in all. Keep both out of chat: tokens go only into local files, and the second person's password stays with its owner.
+
+**1. A `user`-profile token in Test and in Test2 (about 5 minutes).** People with only User privileges can't create their own tokens (Resource Reference Guide, Tokens). So this is a non-personal token that the user creates, limited to the User profiles. VIA `context.md` says calls with such a token run under its creator's id, with only the token's profiles. That's what the open "`user`-profile token" items need.
+1. In the IDE, open `AssetReusability_Test`, go to Administer > Advanced > Access Tokens, and create a new token.
+2. Name it `accel-user-profile-test`. Give it only the namespace's User profiles, `AssetReusability_Test.user` and `AssetReusability_Test.user__system`, and nothing with "admin" in its name. If the dialog offers an expiry, choose about two weeks.
+3. Copy the token value into a new file outside the OneDrive workspace, `%USERPROFILE%\.vantiq\user-profile.AssetReusability_Test.token.json`, written as `{"namespace": "AssetReusability_Test", "token": "<the value>"}`. Create the `.vantiq` folder if it doesn't exist. The coordinator chose this location on 2026-11-16, so the file never syncs to OneDrive.
+4. Repeat in `AssetReusability_Test2`, with the file `%USERPROFILE%\.vantiq\user-profile.AssetReusability_Test2.token.json`.
+
+My scripts read the file from that folder and call the Vantiq REST API with it; they never print, log or copy the value. When the tests are done, delete both tokens from the same Access Tokens list.
+
+**2. A second person with User privileges only (about 5 minutes).** This is needed only for live check 17: that a different person's decision is recorded as theirs, from a browser Client and from the mobile app. Developers can authorize existing users but can't create new ones (Namespaces guide).
+1. In `AssetReusability_Test`, go to Administer > Namespaces, click the namespace, then Manage Authorizations > Authorize User. Enter a second email address you control and choose **User**. Vantiq sends an invitation by email.
+2. Open the invitation from that mailbox in a private browser window, accept it and sign in. If the address isn't a Vantiq user yet and the invitation can't be accepted, an organization admin has to create the account first (Administer > Users, `+`).
+3. Authorize the same address in `AssetReusability_Test2`, again as **User**.
+4. For the mobile check, sign in to the Vantiq mobile app as that person.
+
+I won't act as this person: they can't create a token, and I won't ask for their password. The user makes the clicks I set up, in the private window and on the phone. I then check on the server that each decision carries that person's id.
+
+**What else the token closes.** Several items in the security reviews are open only because no such token existed:
+- Hub finding 11: whether a `user`-profile caller can still create approvals through `askApprover`, `answerUserInput` or the `RequestApproval` event.
+- FINDINGS N17 and O8: which writes fail for `user`-profile callers on each asset's types.
+- The "calls under a `user`-profile token: not checked" item in every asset's security review. For each asset, call its public interface with the token and record which calls work and which are refused. Alert-to-Action's operator actions and the ITSM asset's `raise` and `tryRaise` matter most, because operators will call them from the new screen.
+- In-app approval probes P2, P3 and P6.
+
 
 # 0.2.4 notes (2026-11-15 UTC)
 
