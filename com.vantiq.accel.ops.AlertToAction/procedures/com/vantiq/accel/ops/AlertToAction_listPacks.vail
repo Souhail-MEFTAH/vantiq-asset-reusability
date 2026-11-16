@@ -9,15 +9,18 @@ STATELESS PROCEDURE AlertToAction.listPacks(): Object ARRAY
 var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
 var rows = SELECT FROM com.vantiq.accel.ops.Pack
 var byName = {}
+// A row with no content (written to the type directly) can't apply; it is left out, as triage leaves it.
 for (row in rows) {
-    byName[row.name] = row
+    if (row.content != null) {
+        byName[row.name] = row
+    }
 }
 var names = []
 for (entry in shippedAll) {
     names.push(entry.key)
 }
 for (row in rows) {
-    if (!names.includes(row.name)) {
+    if (row.content != null && !names.includes(row.name)) {
         names.push(row.name)
     }
 }

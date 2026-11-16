@@ -74,7 +74,7 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 ## Adapting it safely
 
 - Installed resources are read-only (`io.vantiq.installed.resource.update`), and a reinstall replaces them. Change behaviour through the settings, `MonitoredAsset` rows, packs (`savePack`), `addStopCriteria` and `addManual`, or call the interface from a service of your own.
-- To re-skin for another industry, start from `getPack("utility-distribution")` or `getPack("discrete-manufacturing")`, change the copy and store it with `savePack`. Triage uses the pack that lists the alert's `assetClass`. Keep `sensor` and `other` among the categories. Only `pumps` is evaluated; a pack of your own needs an evaluation set before customers rely on its severities.
+- To re-skin for another industry, start from `getPack("utility-distribution")` or `getPack("discrete-manufacturing")`, change the copy, give it a name and asset classes of its own, and store it with `savePack`. A class another pack already lists is refused. Triage uses the pack that lists the alert's `assetClass`. Keep `sensor` and `other` among the categories. Only `pumps` is evaluated; a pack of your own needs an evaluation set before customers rely on its severities.
 - Pumps run on `triageFlow` and `TriageResult`, exactly as in 0.2.0's evaluation. Other packs set `resultSchema` to `PackTriageResult` and run on `triageFlowPack`. Don't change a pumps-schema pack's prompt parts without a new evaluation.
 - Feed real readings to `Telemetry` from your own VEH (EventStream on your source, PublishToService). Publish already-detected alarms as `Alert`.
 - For each equipment class, set stop criteria from its manual and test every pattern on real notes from the site. Without a row, stop-at-once decisions rest on the model.
@@ -103,7 +103,7 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - Don't pass `allowWeaker: true` to `savePack` to get a pack stored. It's for a looser stop rule someone has decided on; the refusal names what the pack loosens.
 - Don't give the operator screen's identity to a call: the screen passes none, and Reliable outbound delivery's `decideApproval` takes the decider from the server. Don't give `decideApproval` to an agent as a tool.
 - Don't publish to the private events, and don't turn on `acceptUnknownAssets` without a reason: it lets any publisher in the namespace open incidents and spend model calls.
-- Anyone who can execute procedures in the namespace can call `closeIncident`, `retryTicket`, `addManual` and `addStopCriteria` (security findings S1, S2). Call them from a procedure with the right profile. Restrict who adds manuals, because a planted manual can carry instructions, and who sets stop criteria, because a weakened row stops fewer cases in code.
+- `closeIncident`, `addManual`, `addStopCriteria`, `savePack` and `loadPack` write types that are read-only for the `user` profile, so they need a namespace developer or admin; every developer can call them (security findings S1, S2). Restrict who adds manuals, because a planted manual can carry instructions, and who sets stop criteria or packs, because looser criteria stop fewer cases in code; `healthCheck` warns about criteria looser than their pack. `retryTicket` works for any member: it only raises again a ticket that was approved and failed.
 
 ## See also
 

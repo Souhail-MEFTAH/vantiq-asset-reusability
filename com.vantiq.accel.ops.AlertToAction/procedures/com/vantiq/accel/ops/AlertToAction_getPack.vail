@@ -11,6 +11,10 @@ STATELESS PROCEDURE AlertToAction.getPack(
 var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
 var wanted = name
 var row = SELECT ONE FROM com.vantiq.accel.ops.Pack WHERE name == wanted
+if (row != null && row.content == null) {
+    // Written to the type directly with no content: it can't apply, so the shipped copy does.
+    row = null
+}
 var shipped = shippedAll[wanted]
 if (row == null && shipped == null) {
     exception("com.vantiq.accel.ops.notFound", "No pack is named " + wanted + ". AlertToAction.listPacks lists them.", [])

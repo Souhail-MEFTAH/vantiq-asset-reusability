@@ -735,6 +735,7 @@ The coordinator approved the design on 2026-11-16 with four conditions: protect 
 | `0.3.0-fallback` | After `stopCheck`'s pack fallback | 0 of 62 |
 | `0.3.0-guarded` | After `packFor`'s checks and `stopCheck`'s `safetyWords` guard | 0 of 62 |
 | `0.3.0-labels` | After the `en` pack gained the incident page's labels | 0 of 62 |
+| `0.3.0-review` | After the independent review's fixes | 0 of 62 |
 
 `triageFlow`'s compiled script hash was `b9e8b02f…` before and after every capture. In Git, `TriageResult.json`, `TriageAgent_triageFlow.json`, `TriageAgent_knownLabels.vail`, the pump manual and `PumpSimulation` are identical to 0.2.0's (commit `b444ad4`). No model call was made for the proof. `tools/extract_02_packs.py` cut the pump pack and the `en` pack out of 0.2.0's code and checks that they put back together give 0.2.0's instructions exactly.
 
@@ -769,6 +770,26 @@ Residual risks:
 
 - **A21 (for FINDINGS).** VAIL can't read a JSON document's text as written. A document's `content` is a `/docs/...` URL, and `Template.format` over `Template.documentReference(name)` returns a JSON document already parsed, with its escape sequences interpreted (`\b` became a backspace). Workaround: generate the data as a VAIL object literal.
 
+### Independent review (2026-11-16, 0.3.0)
+
+A separate session reviewed the four areas the coordinator named (pack loading and validation, the second flow, the screen's procedures and code, and what a `user`-profile caller can do), reading the files only. 11 findings:
+
+| # | Finding | Severity | What changed |
+|---|---|---|---|
+| 1 | A renamed copy of a shipped pack listing the same class skipped the loosening check, overwrote the class's `StopCriteria` and replaced the pumps prompt; which of two packs listing a class won depended on row order | High | An asset class belongs to one pack: `checkPack` refuses a class another pack (shipped or loaded) lists. `healthCheck` warns about a `StopCriteria` row looser than its class's pack (`looserCriteria`, shared with `checkPack`), which also catches looser rows written with `addStopCriteria` |
+| 2 | `savePack` could stop halfway: `checkPack` accepted observation names, limit keys and rise amounts that `addStopCriteria` refuses | Medium | One validator, `stopCriteriaProblems`, used by both; numbers given as text are refused; everything is checked before the first write |
+| 3 | Language patterns used on their own, capture-group counts, `numberWords` and sub-keys weren't checked | Medium | Each pattern is compiled in the form the code uses it; `fromTo`, `byAmount` and `during` need their groups; every part's structure is checked. `packFor` also checks a stored language pack's sub-keys |
+| 4 | The `en` pattern `\b[0-9.]+\s*c\b` is quadratic, and the note had no length cap | Medium | `stopCheck`, `noteFlags` and `sensorDoubt` read at most 4,000 characters (the model sees 1,000). The pattern stays: it is 0.2.0's evaluated wording. `checkPack` refuses nested quantifiers such as `(a+)+` |
+| 5 | Changing `safetyWords.riseSubjects` wasn't counted as loosening | Medium | It is now |
+| 6 | A `pack` or `language` setting naming a missing pack blanked the screen; `packFor`'s promised warning wasn't written | Medium | `screenLabels` falls back to `en` and `pumps`; `healthCheck` reports both settings as issues; `packFor`'s header now says `healthCheck` reports it |
+| 7 | Three ways the pumps prompt can differ | Low | (a) closed by 1. (b) documented: the `pack` setting picks the pack for classes no pack lists and for alerts with no class. (c) documented: with no `StopCriteria` row for the pump class, 0.3.0 checks the pack's criteria, which 0.2.0 didn't; the evaluation and the proof ran with the row |
+| 8 | A pack could pair `TriageResult` with categories of its own | Low | `TriageResult` requires pumps' categories |
+| 9 | The README said a `user` caller can't use `retryTicket` or `demoDecide`; `AGENTS.md` said anyone can call `addStopCriteria` | Low | Both corrected: `retryTicket` re-raises an approved, failed ticket for any member, and `demoDecide` acts in the email demo |
+| 10 | The screen: a double tap could send two decisions; a synchronous failure left it busy; the last incident's text stayed while loading; only 50 approvals were read | Low | Busy from the first tap; failures always release it; fields clear before loading and stale answers are ignored; 200 approvals. A fake-client run shows one dialog and one decision for two taps |
+| 11 | Rows with no content broke `listPacks`; an industry pack named like a language pack; `app` approver ids checked only for `approver` | Low | Such rows are left out; a name that belongs to a shipped pack of the other kind is refused; `escalationApprover` and `MonitoredAsset.approver` are checked too |
+
+Not changed: whether StaticText ever interprets markup can't be confirmed from the files. The screen uses StaticText, not StaticHtml, for every text from an alert or the model.
+
 ### Release tests in Test (2026-11-16)
 
 Test runs the `app` demo (`{demoMode: true}`, the hub with no channel active, ITSM on `mock`), so only the suites that fit that configuration ran there. The 0.2.0 regression suites need the email demo and the hub in `testMode`; they run in the Test2 window, which switches the configuration and restores it.
@@ -777,18 +798,18 @@ Test runs the `app` demo (`{demoMode: true}`, the hub with no channel active, IT
 |---|---|---|
 | 1 | rules (r29, 108 checks), invalid alerts (r30), pack guards (r67), pack triage (r68, r69), screen (r70 to r72), triage health (r57), app approval (r73 to r75), app offline (r76, r77) | 13 of 14: r69 failed on the `ApprovalDecided` race above |
 | 2, after the rule fix | rules, pack guards, pack triage, screen, app approval, app offline | 12 of 12 |
+| 3, after the independent review's fixes | all eight suites of run 1, with r67 extended | 14 of 14 |
 
-r68 shows a transformer past the utility pack's 105 trip limit getting severity 5 from the pack's stop criteria, through `triageFlowPack` (the model call falls back in Test, which has a placeholder key). r74 approves as the screen does, through `listMyApprovals` and `decideApproval`, and the ticket is raised. `RT-TRANSFORMER` now names the caller as approver, as `RT-APP` does, so r68 runs in either demo.
+r67 now also refuses a renamed copy listing a shipped class, a change to `riseSubjects`, an observation name `addStopCriteria` would refuse (checking nothing of it was written), and a language pattern that only fails on its own, and times the note checks on a 32,768-character note. r68 shows a transformer past the utility pack's 105 trip limit getting severity 5 from the pack's stop criteria, through `triageFlowPack` (the model call falls back in Test, which has a placeholder key). r74 approves as the screen does, through `listMyApprovals` and `decideApproval`, and the ticket is raised. `RT-TRANSFORMER` now names the caller as approver, as `RT-APP` does, so r68 runs in either demo.
 
-### Not done yet
+### What's left before publishing
 
-- The rest of the operator screen is written but not saved to Test: `tools/build_client.py` now builds the incident page (readings, proposal, screening, repeated alarms, approval, Approve and Reject through `decideApproval` after a confirmation, ticket, the demo's close-ticket button, history), the pack choice with "not evaluated", and the id under the title. It validates against VIA's client schema, compiles, and ran against a fake client (Approve only for the approver, no token in any dialog). Condition 3: it waits until someone has seen the start page render. The start page skeleton is saved in Test; the coordinator has the steps.
-- Release tests r67 to r77 written; not yet run as a whole in Test.
-- User-profile tests (pack refusal, reading the screen, deciding), when the tokens exist.
-- In Test2, under the lock: the release window with the `app` suites (needs Hub 0.3.0 published), and one smoke triage per new pack with the real key. Test has a placeholder key, so triage falls back there.
-- The independent review (condition 4) and the click-through list run by the user.
-- Evaluation sets for the new packs: proposed above, not written, not approved to run.
-- Backlog: pumps move onto the pack flow, `triageFlowPack`, at the next evaluated release.
+1. **Reliable outbound delivery 0.3.0 in the catalog.** Alert-to-Action declares the hub as a dependency, and the `app` channel needs its 0.3.0.
+2. **The user's click-through** (`tests/CLICK-THROUGH-0.3.0.md`) in Test: both pages in a browser, at phone width and in the Vantiq mobile app, including the hub's probe P5 (a decision tapped on the phone is recorded as the user's). Anything it finds is fixed and the suites rerun.
+3. **The User-profile tokens**, then the checks only they allow: `savePack`, `loadPack` and a direct write to `Pack` refused (`notAllowed`); the screen read as an operator; deciding one's own approval, and `notApprover` for someone else's; `retryTicket` and `demoDecide` as `user`, as the README now describes.
+4. **The coordinator's go to publish.** Then, in order: publish the candidate; take the Test2 lock in its own call; install it in Test2 by plain reinstall; run the release window (the 0.2.0 regression suites under the email demo, the `app` suites, and the offline checks); run one smoke triage per new pack with the real key (about $0.10); update `asset.json` to 0.3.0 with its verifications; run `check_assets`; release the lock.
+
+Not blocking, but open: the evaluation sets for the two new packs (proposed, not approved to run), and the backlog item to move pumps onto `triageFlowPack` at the next evaluated release.
 
 ## Status
 
@@ -802,5 +823,5 @@ r68 shows a transformer past the utility pack's 105 trip limit getting severity 
 - **Platform:** B24 (A19) is fixed on build `3aff8d0`. A20, a procedure call in `&&` or `||` that always runs, and A21, JSON documents parsed on reading, are recorded for FINDINGS.
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
-- **0.3.0:** built in Test only; see *0.3.0 build*. The pump prompt is proven unchanged. `AGENTS.md` describes 0.3.0 as not yet released.
+- **0.3.0:** built in Test only; see *0.3.0 build*. The pump prompt is proven unchanged. The independent review's 11 findings are fixed, and the Test suites pass 14 of 14. The operator screen (both pages) is saved in Test. `AGENTS.md` describes 0.3.0 as not yet released. What's left before publishing is listed under *0.3.0 build*.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

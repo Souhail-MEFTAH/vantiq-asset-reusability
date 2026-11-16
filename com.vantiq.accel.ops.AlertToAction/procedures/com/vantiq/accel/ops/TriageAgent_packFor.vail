@@ -1,9 +1,10 @@
 // The packs that apply to an alert: the industry pack that lists its asset class, else the industry pack
 // the pack setting names, and the language pack the language setting names. A pack loaded into
 // com.vantiq.accel.ops.Pack wins over the shipped copy of the same name, so a namespace that has loaded
-// none behaves exactly as the shipped packs say. A stored pack that lacks parts triage reads, or a
-// setting that names a pack of the wrong kind, is passed over with a warning in the log. Has no other side
-// effects. Returns {industry, language}, each the pack's content.
+// none behaves exactly as the shipped packs say. A stored pack that lacks parts triage reads is passed
+// over with a warning in the log. A pack or language setting that names no pack, or a pack of the wrong
+// kind, falls back to pumps or en; AlertToAction.healthCheck reports it. Has no other side effects.
+// Returns {industry, language}, each the pack's content.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE TriageAgent.packFor(
@@ -28,6 +29,12 @@ for (row in rows) {
             }
         } else if (content.kind == "language") {
             usable = content.noteFlags != null && content.sensorDoubt != null && content.stopCheck != null && content.riseInNote != null
+            if (usable) {
+                var words = content.stopCheck
+                var rise = content.riseInNote
+                usable = words.denied != null && words.persists != null && words.repaired != null && words.pastTense != null && words.clauseSplit != null
+                usable = usable && rise.numberWords != null && rise.fromTo != null && rise.byAmount != null && rise.during != null && rise.sentenceSplit != null && rise.temperatureWords != null && rise.otherMeasures != null
+            }
         }
     }
     if (usable) {

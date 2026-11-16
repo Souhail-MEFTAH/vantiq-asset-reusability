@@ -57,11 +57,17 @@ for (name in state.stopCrossed) {
     stopCrossed.push(name)
     reasons.push(name + " is past its stop limit")
 }
-if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
+// Only the first 4,000 characters are read: the model sees at most 1,000 (maxNoteChars), and a longer
+// note would only make the pattern matching slow.
+var checkedNote = noteText
+if (noteText != null && noteText.length() > 4000) {
+    checkedNote = noteText.substring(0, 4000)
+}
+if (useNote && checkedNote != null && checkedNote.trim() != "" && criteria != null) {
     var denied = words.denied
     // Phrases that say an observation goes on would otherwise read as denials ("hasn't", "stopped").
     var persists = words.persists
-    var note = noteText.toLowerCase().replace(regExp(persists), " ")
+    var note = checkedNote.toLowerCase().replace(regExp(persists), " ")
     var repaired = note.matches(words.repaired)
     // A decimal point isn't the end of a clause; a comma is, so "no smoke, sparks at the coupling" counts.
     var clauses = note.split(words.clauseSplit)
@@ -94,6 +100,6 @@ if (useNote && noteText != null && noteText.trim() != "" && criteria != null) {
         }
     }
 }
-var doubt = useNote && TriageAgent.sensorDoubt(noteText)
+var doubt = useNote && TriageAgent.sensorDoubt(checkedNote)
 var result = {limits: limits, overLimit: state.overLimit, facts: state.facts, stopCrossed: stopCrossed, reasons: reasons, sensorDoubt: doubt, pack: packs.industry.name, categories: packs.industry.categories, resultSchema: packs.industry.resultSchema}
 return result

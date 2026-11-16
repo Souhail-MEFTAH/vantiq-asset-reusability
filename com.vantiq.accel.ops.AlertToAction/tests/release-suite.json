@@ -2412,7 +2412,7 @@
    "testDefinitions": [
     {
      "name": "com.vantiq.accel.ops.tests.r67_pack_guards",
-     "description": "A pack that raises a shipped stop limit is refused, so is one without the sensor category, and an unknown shipped pack isn't found.",
+     "description": "Packs that raise a shipped stop limit or change its words for a hot part are refused as looser; one without the sensor category, a renamed copy listing a shipped class, one with an observation addStopCriteria would refuse (nothing of it written) and a language pack with a pattern that fails on its own are refused as invalid; an unknown shipped pack isn't found; and the note checks stay fast on a 20,000-character note.",
      "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.packGuards",
      "timeout": "60 seconds",
      "inputs": [
@@ -2422,8 +2422,14 @@
        "eventObj": {},
        "returnValue": {
         "weakened": "com.vantiq.accel.ops.weakensStopRules",
+        "riseSubjects": "com.vantiq.accel.ops.weakensStopRules",
         "invalid": "com.vantiq.accel.ops.invalidRequest",
-        "unknown": "com.vantiq.accel.ops.notFound"
+        "renamed": "com.vantiq.accel.ops.invalidRequest",
+        "observation": "com.vantiq.accel.ops.invalidRequest",
+        "observationWritten": false,
+        "language": "com.vantiq.accel.ops.invalidRequest",
+        "unknown": "com.vantiq.accel.ops.notFound",
+        "longNoteFast": true
        }
       }
      ],
@@ -2437,6 +2443,50 @@
        "eventObj": {
         "name": "com.vantiq.accel.ops.AlertToAction.savePack",
         "errorCode": "com.vantiq.accel.ops.weakensStopRules"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.weakensStopRules"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.invalidRequest"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.invalidRequest"
+       }
+      },
+      {
+       "resource": "types",
+       "resourceId": "ArsRuleSnapshot",
+       "op": "INSERT",
+       "error": true,
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "name": "com.vantiq.accel.ops.AlertToAction.savePack",
+        "errorCode": "com.vantiq.accel.ops.invalidRequest"
        }
       },
       {

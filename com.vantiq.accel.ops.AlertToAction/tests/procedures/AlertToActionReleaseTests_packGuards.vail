@@ -1,11 +1,18 @@
-// Release-suite check (test material, not shipped): the pack protections refuse a pack that raises a
-// shipped stop limit, a pack without the sensor category and an unknown shipped pack. Returns the error
-// code each refusal threw; the suite declares those errors, so the report counts them as expected.
+// Release-suite check (test material, not shipped): the pack protections refuse
+// - a pack that raises a shipped stop limit, and one that changes the shipped words for a hot part;
+// - a pack without the sensor category, a renamed copy that lists a shipped asset class, a pack whose
+//   observation name addStopCriteria would refuse (and nothing of it is written), and a language pack
+//   with a pattern that only fails on its own;
+// - an unknown shipped pack.
+// It also times the code-side note checks on a 20,000-character note that made the old matching slow.
+// Returns the error code each refusal threw; the suite declares those errors, so the report counts them
+// as expected.
 package com.vantiq.accel.ops
 
 STATELESS PROCEDURE AlertToActionReleaseTests.packGuards(): Object
 
-var result = {weakened: null, invalid: null, unknown: null}
+var result = {weakened: null, riseSubjects: null, invalid: null, renamed: null, observation: null, observationWritten: null,
+              language: null, unknown: null, longNoteFast: null}
 var found = com.vantiq.accel.ops.AlertToAction.getPack("pumps")
 var weaker = parse(stringify(found.pack))
 var weakerClass = weaker.assetClasses[0]
@@ -15,6 +22,13 @@ try {
     com.vantiq.accel.ops.AlertToAction.savePack(weaker)
 } catch (weakenedError) {
     result.weakened = weakenedError.code
+}
+var quieter = parse(stringify(found.pack))
+quieter.safetyWords = {riseSubjects: ""}
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(quieter)
+} catch (subjectsError) {
+    result.riseSubjects = subjectsError.code
 }
 var broken = parse(stringify(found.pack))
 var kept = []
@@ -29,9 +43,61 @@ try {
 } catch (invalidError) {
     result.invalid = invalidError.code
 }
+// A renamed copy of pumps still lists centrifugal-pump.
+var renamed = parse(stringify(found.pack))
+renamed.name = "rt-renamed-pumps"
+var renamedClass = renamed.assetClasses[0]
+var renamedLimits = renamedClass.stopCriteria.limits
+renamedLimits.temperature = 150
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(renamed)
+} catch (renamedError) {
+    result.renamed = renamedError.code
+}
+// A pack of its own whose observation name addStopCriteria would refuse: nothing of it may be written.
+var odd = parse(stringify(found.pack))
+odd.name = "rt-odd-observation"
+odd.resultSchema = "PackTriageResult"
+odd.scenario = null
+var oddClass = odd.assetClasses[0]
+oddClass.assetClass = "rt-odd-class"
+var oddObservations = oddClass.stopCriteria.observations
+var oddFirst = oddObservations[0]
+oddFirst.name = "smoke!"
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(odd)
+} catch (observationError) {
+    result.observation = observationError.code
+}
+var oddRow = SELECT ONE name FROM com.vantiq.accel.ops.Pack WHERE name == "rt-odd-observation"
+var oddCriteria = SELECT ONE assetClass FROM com.vantiq.accel.ops.StopCriteria WHERE assetClass == "rt-odd-class"
+result.observationWritten = oddRow != null || oddCriteria != null
+// A language pack of its own with a pattern that compiles inside a group but not on its own.
+var english = com.vantiq.accel.ops.AlertToAction.getPack("en")
+var mine = parse(stringify(english.pack))
+mine.name = "rt-language"
+var words = mine.stopCheck
+words.repaired = "x)|(y"
+try {
+    com.vantiq.accel.ops.AlertToAction.savePack(mine)
+} catch (languageError) {
+    result.language = languageError.code
+}
 try {
     com.vantiq.accel.ops.AlertToAction.loadPack("no-such-pack")
 } catch (unknownError) {
     result.unknown = unknownError.code
 }
+// The note checks read at most 4,000 characters, so a long note can't make them slow.
+var note = "1."
+// VAIL has no while loop: 14 doublings give 32,768 characters.
+for (step in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) {
+    note = note + note
+}
+var subject = {assetId: "RT-LONG", assetClass: "centrifugal-pump", condition: "temperatureHigh", readings: {temperature: 70.0}, limits: {temperatureMax: 80.0}}
+var started = now().toEpochMilli()
+var stops = com.vantiq.accel.ops.TriageAgent.stopCheck(subject, note, true)
+var flags = com.vantiq.accel.ops.TriageAgent.noteFlags(note)
+var doubt = com.vantiq.accel.ops.TriageAgent.sensorDoubt(note)
+result.longNoteFast = now().toEpochMilli() - started < 3000
 return result

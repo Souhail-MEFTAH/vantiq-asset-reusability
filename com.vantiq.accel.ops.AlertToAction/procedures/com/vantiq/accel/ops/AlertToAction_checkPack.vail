@@ -1,8 +1,16 @@
-// Checks a pack before it is stored. errors lists what makes it unusable: a missing or malformed part, a
-// pattern that doesn't compile, categories without sensor and other, more than twelve examples. weakened
-// lists what it loosens against the shipped pack of the same name:
+// Checks a pack before it is stored. errors lists what makes it unusable:
+// - a missing or malformed part, a value that isn't a number, more than twelve examples;
+// - stop criteria addStopCriteria would refuse (AlertToAction.stopCriteriaProblems);
+// - categories without sensor and other, or, with resultSchema TriageResult, other than pumps' categories,
+//   which that schema describes;
+// - an asset class another industry pack already lists (when others is given), so each class belongs to
+//   one pack and a renamed copy can't take over a shipped class;
+// - a pattern that doesn't compile in the form the code uses it, a nested quantifier such as (a+)+ that
+//   can make matching very slow, or a language pattern without the capture groups the code reads.
+// weakened lists what the pack loosens against the shipped pack of the same name:
 // - an industry pack: a shipped asset class it drops; a stop limit it drops or raises; a rise it drops
-//   or slows; an observation it drops or rewrites; a default stop limit it drops or raises;
+//   or slows; an observation it drops or rewrites; a default stop limit it drops or raises; a change to
+//   safetyWords.riseSubjects, which decides which notes about a rise count;
 // - a language pack: any change to the phrase lists the safety checks read, because a wording change can
 //   stop a stop rule from matching.
 // A pack with no shipped namesake has nothing to weaken. Has no side effects. Returns {errors, weakened}.
@@ -10,25 +18,31 @@ package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE AlertToAction.checkPack(
     pack Object REQUIRED DESCRIPTION "The pack to check.",
-    shipped Object DESCRIPTION "The shipped pack of the same name, if any."
+    shipped Object DESCRIPTION "The shipped pack of the same name, if any.",
+    others Object DESCRIPTION "The other packs that apply here, {name: pack}, loaded or shipped. When given, an asset class another industry pack lists is refused."
 ): Object
 
 var errors = []
 var weakened = []
 var identifier = "^[A-Za-z][A-Za-z0-9_]{0,39}$"
 var number = "^-?[0-9]+([.][0-9]+)?$"
-var patterns = []
+// Each pattern with the text the code puts around it, so it is compiled as it will be used.
+var forms = []
+var wrapped = {before: "(?s).*(", after: ").*"}
 if (pack.name == null || !("" + pack.name).matches("^[a-z][a-z0-9-]{0,39}$")) {
     errors.push("name must be 1 to 40 lower-case letters, digits or dashes, starting with a letter.")
 }
 if (pack.kind != "industry" && pack.kind != "language") {
     errors.push("kind must be industry or language.")
 }
+if (shipped != null && shipped.kind != pack.kind) {
+    errors.push("The name " + pack.name + " belongs to a shipped " + shipped.kind + " pack. Give this pack its own name.")
+}
 var packText = stringify(pack)
 if (packText.length() > 200000) {
     errors.push("The pack is over 200,000 characters.")
 }
-if (pack.kind == "industry") {
+if (pack.kind == "industry" && errors.size() == 0) {
     if (pack.resultSchema != "TriageResult" && pack.resultSchema != "PackTriageResult") {
         errors.push("resultSchema must be TriageResult (the evaluated pump schema) or PackTriageResult.")
     }
@@ -41,6 +55,14 @@ if (pack.kind == "industry") {
         for (category in pack.categories) {
             if (!("" + category).matches(identifier)) {
                 errors.push("Each category must be an identifier: " + category)
+            }
+        }
+        if (pack.resultSchema == "TriageResult") {
+            // TriageResult's description names the pump categories, so the model would choose among those.
+            var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+            var pumps = shippedAll.pumps
+            if (stringify(pack.categories) != stringify(pumps.categories)) {
+                errors.push("With resultSchema TriageResult the categories must be pumps' categories; use PackTriageResult for categories of your own.")
             }
         }
     }
@@ -67,8 +89,10 @@ if (pack.kind == "industry") {
     }
     if (pack.safetyWords != null) {
         if (pack.safetyWords.riseSubjects != null) {
-            if (("" + pack.safetyWords.riseSubjects).trim() != "") {
-                patterns.push(pack.safetyWords.riseSubjects)
+            if (typeOf(pack.safetyWords.riseSubjects) != "String") {
+                errors.push("safetyWords.riseSubjects must be text.")
+            } else if (pack.safetyWords.riseSubjects.trim() != "") {
+                forms.push({pattern: pack.safetyWords.riseSubjects, before: wrapped.before, after: wrapped.after})
             }
         }
     }
@@ -79,51 +103,64 @@ if (pack.kind == "industry") {
         for (cls in pack.assetClasses) {
             if (cls.assetClass == null || !("" + cls.assetClass).matches("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")) {
                 errors.push("Each asset class needs an assetClass of 1 to 64 letters, digits, dots, dashes or underscores.")
+            } else if (classNames.includes(cls.assetClass)) {
+                errors.push("Asset class " + cls.assetClass + " is listed twice.")
             } else {
                 classNames.push(cls.assetClass)
             }
-            if (cls.stopCriteria == null) {
+            var criteria = cls.stopCriteria
+            if (criteria == null) {
                 errors.push("Asset class " + cls.assetClass + " needs stopCriteria.")
             } else {
-                if (cls.stopCriteria.limits != null) {
-                    for (entry in cls.stopCriteria.limits) {
-                        if (!("" + entry.value).matches(number)) {
-                            errors.push("Stop limits must be numbers: " + cls.assetClass + "." + entry.key)
+                var problems = AlertToAction.stopCriteriaProblems(criteria.limits, criteria.rises, criteria.observations)
+                for (problem in problems) {
+                    errors.push(cls.assetClass + ": " + problem)
+                }
+                if (criteria.limits != null) {
+                    for (entry in criteria.limits) {
+                        if (typeOf(entry.value) == "String") {
+                            errors.push(cls.assetClass + ": stop limits must be numbers, not text: " + entry.key)
                         }
                     }
                 }
-                if (cls.stopCriteria.rises != null) {
-                    for (entry in cls.stopCriteria.rises) {
-                        var riseOk = false
-                        if (entry.value != null) {
-                            if (("" + entry.value.amount).matches(number) && ("" + entry.value.minutes).matches(number)) {
-                                if (toReal(entry.value.minutes) > 0) {
-                                    riseOk = true
-                                }
+                if (criteria.rises != null) {
+                    for (entry in criteria.rises) {
+                        if (entry.key != "temperature") {
+                            errors.push(cls.assetClass + ": only a temperature rise is checked, not " + entry.key + ".")
+                        } else if (typeOf(entry.value.amount) == "String" || typeOf(entry.value.minutes) == "String") {
+                            errors.push(cls.assetClass + ": the rise's amount and minutes must be numbers, not text.")
+                        }
+                    }
+                }
+                if (criteria.observations != null) {
+                    for (seen in criteria.observations) {
+                        for (expression in [seen.pattern, seen.unless]) {
+                            if (expression != null) {
+                                forms.push({pattern: expression, before: "(?is).*(", after: ").*"})
                             }
-                        }
-                        if (!riseOk) {
-                            errors.push("Each rise needs a number amount and a positive number of minutes: " + cls.assetClass + "." + entry.key)
-                        }
-                    }
-                }
-                if (cls.stopCriteria.observations != null) {
-                    for (seen in cls.stopCriteria.observations) {
-                        if (seen.pattern == null) {
-                            errors.push("Each observation needs a pattern: " + cls.assetClass)
-                        } else {
-                            patterns.push(seen.pattern)
-                        }
-                        if (seen.unless != null) {
-                            patterns.push(seen.unless)
                         }
                     }
                 }
             }
             if (cls.defaults != null) {
                 for (entry in cls.defaults) {
-                    if (!("" + entry.value).matches(number)) {
+                    if (typeOf(entry.value) == "String" || !("" + entry.value).matches(number)) {
                         errors.push("Default limits must be numbers: " + cls.assetClass + "." + entry.key)
+                    }
+                }
+            }
+            if (others != null && cls.assetClass != null) {
+                for (other in others) {
+                    var listed = false
+                    if (other.value != null && other.value.kind == "industry" && other.value.assetClasses != null) {
+                        for (otherClass in other.value.assetClasses) {
+                            if (otherClass.assetClass == cls.assetClass) {
+                                listed = true
+                            }
+                        }
+                    }
+                    if (listed) {
+                        errors.push("Asset class " + cls.assetClass + " is already in the " + other.key + " pack. Change that pack (savePack with name " + other.key + "), or give the class a name of its own.")
                     }
                 }
             }
@@ -152,50 +189,9 @@ if (pack.kind == "industry") {
             if (mine == null) {
                 weakened.push(label + " is dropped")
             } else {
-                var theirs = shippedClass.stopCriteria
-                var ours = mine.stopCriteria
-                if (theirs.limits != null) {
-                    for (entry in theirs.limits) {
-                        var value = null
-                        if (ours.limits != null) {
-                            value = ours.limits[entry.key]
-                        }
-                        if (value == null) {
-                            weakened.push(label + ": the stop limit for " + entry.key + " is dropped")
-                        } else if (toReal(value) > toReal(entry.value)) {
-                            weakened.push(label + ": the stop limit for " + entry.key + " is raised from " + entry.value + " to " + value)
-                        }
-                    }
-                }
-                if (theirs.rises != null) {
-                    for (entry in theirs.rises) {
-                        var rise = null
-                        if (ours.rises != null) {
-                            rise = ours.rises[entry.key]
-                        }
-                        if (rise == null) {
-                            weakened.push(label + ": the rise for " + entry.key + " is dropped")
-                        } else if (toReal(rise.amount) / toReal(rise.minutes) > toReal(entry.value.amount) / toReal(entry.value.minutes)) {
-                            weakened.push(label + ": the rise for " + entry.key + " needs a faster rise to stop")
-                        }
-                    }
-                }
-                if (theirs.observations != null) {
-                    for (seen in theirs.observations) {
-                        var counterpart = null
-                        if (ours.observations != null) {
-                            for (candidate in ours.observations) {
-                                if (candidate.name == seen.name) {
-                                    counterpart = candidate
-                                }
-                            }
-                        }
-                        if (counterpart == null) {
-                            weakened.push(label + ": the observation \"" + seen.name + "\" is dropped")
-                        } else if (counterpart.pattern != seen.pattern || counterpart.unless != seen.unless) {
-                            weakened.push(label + ": the observation \"" + seen.name + "\" is rewritten")
-                        }
-                    }
+                var looser = AlertToAction.looserCriteria(mine.stopCriteria, shippedClass.stopCriteria)
+                for (difference in looser) {
+                    weakened.push(label + ": " + difference)
                 }
                 if (shippedClass.defaults != null) {
                     for (entry in shippedClass.defaults) {
@@ -214,43 +210,112 @@ if (pack.kind == "industry") {
                 }
             }
         }
+        var ourSubjects = null
+        var theirSubjects = null
+        if (pack.safetyWords != null) {
+            ourSubjects = pack.safetyWords.riseSubjects
+        }
+        if (shipped.safetyWords != null) {
+            theirSubjects = shipped.safetyWords.riseSubjects
+        }
+        if (ourSubjects != theirSubjects) {
+            weakened.push("safetyWords.riseSubjects differs from the shipped " + shipped.name + " pack, which changes which notes about a rise count")
+        }
     }
 }
-if (pack.kind == "language") {
-    for (part in ["noteFlags", "sensorDoubt", "stopCheck", "riseInNote", "labels"]) {
-        if (pack[part] == null) {
-            errors.push(part + " is required.")
-        }
+if (pack.kind == "language" && errors.size() == 0) {
+    var textParts = {stopCheck: ["denied", "persists", "repaired", "pastTense", "clauseSplit"],
+                     riseInNote: ["number", "fromTo", "byAmount", "during", "sentenceSplit", "temperatureWords", "otherMeasures"]}
+    if (pack.labels == null || typeOf(pack.labels) == "List" || typeOf(pack.labels) == "String") {
+        errors.push("labels must be an object of screen texts.")
     }
-    if (errors.size() == 0) {
+    if (pack.noteFlags == null || typeOf(pack.noteFlags) != "List") {
+        errors.push("noteFlags must be a list of {kind, pattern}.")
+    } else {
         for (check in pack.noteFlags) {
-            patterns.push(check.pattern)
-        }
-        for (pattern in pack.sensorDoubt) {
-            patterns.push(pattern)
-        }
-        for (entry in pack.stopCheck) {
-            patterns.push(entry.value)
-        }
-        for (entry in pack.riseInNote) {
-            if (entry.key != "numberWords") {
-                patterns.push(entry.value)
+            if (check.kind == null || typeOf(check.pattern) != "String") {
+                errors.push("Each noteFlags entry needs a kind and a pattern.")
+            } else {
+                forms.push({pattern: check.pattern, before: wrapped.before, after: wrapped.after})
             }
         }
-        if (shipped != null) {
-            for (part in ["noteFlags", "sensorDoubt", "stopCheck", "riseInNote"]) {
-                if (stringify(pack[part]) != stringify(shipped[part])) {
-                    weakened.push("the " + part + " phrase lists differ from the shipped " + shipped.name + " pack")
+    }
+    if (pack.sensorDoubt == null || typeOf(pack.sensorDoubt) != "List") {
+        errors.push("sensorDoubt must be a list of patterns.")
+    } else {
+        for (pattern in pack.sensorDoubt) {
+            if (typeOf(pattern) != "String") {
+                errors.push("Each sensorDoubt entry must be a pattern.")
+            } else {
+                forms.push({pattern: pattern, before: wrapped.before, after: wrapped.after})
+            }
+        }
+    }
+    for (group in textParts) {
+        var part = pack[group.key]
+        if (part == null || typeOf(part) == "List" || typeOf(part) == "String") {
+            errors.push(group.key + " must be an object.")
+        } else {
+            for (key in group.value) {
+                var value = part[key]
+                if (value == null || typeOf(value) != "String") {
+                    errors.push(group.key + "." + key + " must be a pattern.")
+                } else if (key == "denied") {
+                    forms.push({pattern: value, before: "(?s).*", after: ".*"})
+                } else if (key == "temperatureWords") {
+                    forms.push({pattern: value, before: wrapped.before, after: wrapped.after})
+                } else {
+                    forms.push({pattern: value, before: "", after: ""})
                 }
             }
         }
     }
+    if (pack.riseInNote != null && typeOf(pack.riseInNote) != "List" && typeOf(pack.riseInNote) != "String") {
+        var pairs = pack.riseInNote.numberWords
+        if (pairs == null || typeOf(pairs) != "List") {
+            errors.push("riseInNote.numberWords must be a list of [word, digits] pairs.")
+        } else {
+            for (pair in pairs) {
+                if (typeOf(pair) != "List" || pair.size() != 2 || typeOf(pair[0]) != "String" || typeOf(pair[1]) != "String") {
+                    errors.push("Each riseInNote.numberWords entry must be a [word, digits] pair.")
+                } else {
+                    forms.push({pattern: pair[0], before: "\\b", after: "\\b"})
+                }
+            }
+        }
+        // The code reads these capture groups: fromTo's two numbers, byAmount's amount, during's number
+        // and unit.
+        for (needed in [["fromTo", 2], ["byAmount", 1], ["during", 2]]) {
+            var expression = pack.riseInNote[needed[0]]
+            if (expression != null && typeOf(expression) == "String") {
+                var bare = expression.replace(regExp("\\\\."), "").replace(regExp("\\[[^\\]]*\\]"), "").replace(regExp("\\(\\?"), "")
+                var groups = bare.length() - bare.replace(regExp("\\("), "").length()
+                if (groups < needed[1]) {
+                    errors.push("riseInNote." + needed[0] + " needs at least " + needed[1] + " capture groups.")
+                }
+            }
+        }
+    }
+    if (shipped != null && errors.size() == 0) {
+        for (part in ["noteFlags", "sensorDoubt", "stopCheck", "riseInNote"]) {
+            if (stringify(pack[part]) != stringify(shipped[part])) {
+                weakened.push("the " + part + " phrase lists differ from the shipped " + shipped.name + " pack")
+            }
+        }
+    }
 }
-for (pattern in patterns) {
+// A quantified group that itself holds a quantifier, such as (a+)+ or (.*)*, can make matching take
+// exponential time on a long note.
+var nested = "(?s).*\\([^()]*[*+][^()]*\\)[*+{].*"
+for (form in forms) {
+    var shown = ("" + form.pattern).substring(0, Math.min(("" + form.pattern).length(), 60))
     try {
-        var compiles = "".matches("(?s).*(" + pattern + ").*")
+        var compiles = "".matches(form.before + form.pattern + form.after)
+        if (("" + form.pattern).matches(nested)) {
+            errors.push("A pattern repeats a group that repeats, which can make matching very slow: " + shown)
+        }
     } catch (badPattern) {
-        errors.push("A pattern doesn't compile: " + ("" + pattern).substring(0, Math.min(("" + pattern).length(), 60)))
+        errors.push("A pattern doesn't compile as it is used: " + shown)
     }
 }
 var result = {errors: errors, weakened: weakened}

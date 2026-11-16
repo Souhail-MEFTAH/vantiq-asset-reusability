@@ -1,10 +1,12 @@
 // Stores an industry or language pack, after AlertToAction.checkPack, and applies an industry pack's stop
-// criteria to StopCriteria. A pack that would loosen a shipped pack's stop rules is refused unless
-// allowWeaker is true, and the audit record then says what it loosened. Every change writes an audit
-// record, whatever auditRecords says. Only a namespace developer or admin can write packs: the Pack and
-// StopCriteria types are read-only for the user profile, so such a caller gets notAllowed. Returns {name,
-// kind, version, source, differsFromShipped, weakened, stopCriteria}. Throws
-// com.vantiq.accel.ops.invalidRequest, weakensStopRules or notAllowed.
+// criteria to StopCriteria. Everything is checked before anything is written, including what
+// addStopCriteria checks, so a refused pack changes nothing. An asset class another pack already lists is
+// refused, so a renamed copy can't take over a shipped class. A pack that would loosen a shipped pack's
+// stop rules is refused unless allowWeaker is true, and the audit record then says what it loosened.
+// Every change writes an audit record, whatever auditRecords says. Only a namespace developer or admin
+// can write packs: the Pack and StopCriteria types are read-only for the user profile, so such a caller
+// gets notAllowed. Returns {name, kind, version, source, differsFromShipped, weakened, stopCriteria}.
+// Throws com.vantiq.accel.ops.invalidRequest, weakensStopRules or notAllowed.
 package com.vantiq.accel.ops
 
 STATELESS PROCEDURE AlertToAction.savePack(
@@ -18,7 +20,20 @@ var shipped = null
 if (pack.name != null) {
     shipped = shippedAll[pack.name]
 }
-var checked = AlertToAction.checkPack(pack, shipped)
+// The other packs that apply here: the shipped ones, each replaced by its loaded copy when there is one.
+var others = {}
+for (entry in shippedAll) {
+    if (entry.key != pack.name) {
+        others[entry.key] = entry.value
+    }
+}
+var rows = SELECT name, content FROM com.vantiq.accel.ops.Pack
+for (row in rows) {
+    if (row.name != pack.name && row.content != null) {
+        others[row.name] = row.content
+    }
+}
+var checked = AlertToAction.checkPack(pack, shipped, others)
 if (checked.errors.size() > 0) {
     exception("com.vantiq.accel.ops.invalidRequest", "savePack failed: " + checked.errors.join(" "), [])
 }

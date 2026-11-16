@@ -14,56 +14,24 @@ STATELESS PROCEDURE AlertToAction.addStopCriteria(
 ): Object
 
 var errors = []
-var number = "^-?[0-9]+([.][0-9]+)?$"
 if (assetClass.trim() == "" || assetClass.length() > 100) {
     errors.push("assetClass must hold 1 to 100 characters.")
 }
+// The same checks AlertToAction.savePack runs on a pack's criteria before it writes anything.
+var problems = AlertToAction.stopCriteriaProblems(limits, rises, observations)
+for (problem in problems) {
+    errors.push(problem)
+}
 var cleanLimits = null
-if (limits != null) {
+if (limits != null && problems.size() == 0) {
     cleanLimits = {}
     for (entry in limits) {
-        if (!entry.key.matches("^[A-Za-z][A-Za-z0-9_]{0,39}$") || !("" + entry.value).matches(number)) {
-            errors.push("limits holds numbers under identifier keys.")
-        } else {
-            cleanLimits[entry.key] = toReal(entry.value)
-        }
+        cleanLimits[entry.key] = toReal(entry.value)
     }
 }
 var cleanRises = rises
-if (rises != null && rises.temperature != null) {
-    var amount = rises.temperature.amount
-    var minutes = rises.temperature.minutes
-    // Nested rather than chained, so toReal only ever sees a number (NOTES, A20).
-    var risesOk = false
-    if (("" + amount).matches(number) && ("" + minutes).matches(number)) {
-        if (toReal(amount) > 0 && toReal(minutes) > 0) {
-            risesOk = true
-        }
-    }
-    if (risesOk) {
-        cleanRises = {temperature: {amount: toReal(amount), minutes: toReal(minutes)}}
-    } else {
-        errors.push("rises.temperature needs a positive amount and a positive number of minutes.")
-    }
-}
-if (observations != null) {
-    for (seen in observations) {
-        if (seen.name == null || !("" + seen.name).matches("^[A-Za-z0-9][A-Za-z0-9 ,'-]{0,59}$")) {
-            errors.push("Each observation needs a plain name of up to 60 characters.")
-        }
-        for (expression in [seen.pattern, seen.unless]) {
-            if (expression != null) {
-                try {
-                    var compiles = "".matches("(?s).*(" + expression + ").*")
-                } catch (badPattern) {
-                    errors.push("An observation holds a regular expression that doesn't compile.")
-                }
-            }
-        }
-        if (seen.pattern == null) {
-            errors.push("Each observation needs a pattern.")
-        }
-    }
+if (rises != null && rises.temperature != null && problems.size() == 0) {
+    cleanRises = {temperature: {amount: toReal(rises.temperature.amount), minutes: toReal(rises.temperature.minutes)}}
 }
 if (errors.size() > 0) {
     exception("com.vantiq.accel.ops.invalidRequest", "addStopCriteria failed: " + errors.join(" "), [])

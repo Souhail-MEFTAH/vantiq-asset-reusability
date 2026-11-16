@@ -8,8 +8,13 @@ STATELESS PROCEDURE TriageAgent.sensorDoubt(
 ): Boolean
 
 var doubt = false
+// Only the first 4,000 characters are read: the model sees at most 1,000 (maxNoteChars), and a longer
+// note would only make the pattern matching slow.
 if (noteText != null) {
     var note = noteText.toLowerCase()
+    if (note.length() > 4000) {
+        note = note.substring(0, 4000)
+    }
     var packs = TriageAgent.packFor(null)
     // The patterns come from the language pack; 0.2.0's English list is shipped as the en pack.
     var patterns = packs.language.sensorDoubt

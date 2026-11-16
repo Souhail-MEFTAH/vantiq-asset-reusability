@@ -2,7 +2,10 @@
 // are installed; its four dependencies answer (AI Foundation through PII Redaction and Safety Screen,
 // Reliable outbound delivery and the ITSM asset); an approver is set; and, in demo mode, that every
 // dependency is offline. healthy is true when issues is empty. Warnings point at gaps that don't break
-// anything yet, such as no monitored assets or an approval channel that isn't active. Triage isn't run,
+// anything yet, such as no monitored assets or an approval channel that isn't active. It lists the packs
+// and warns about one that differs from its shipped version and about a StopCriteria row looser than the
+// pack its class belongs to; a pack or language setting that names no such pack, and an app approver that
+// isn't a username id, are issues. Triage isn't run,
 // because it costs a full model call; instead the newest incidents show whether it works: an issue when
 // the last three triaged within 24 hours all fell back on a model or connector error, which also catches
 // a triage flow that can't run while the model itself answers. Costs one five-token model call, through
@@ -117,14 +120,37 @@ if (cfg.approvalChannel == "app") {
     if (hub != null && hub.approvalChannels != null && !hub.approvalChannels.includes("app")) {
         issues.push("approvalChannel is app, but the installed Reliable outbound delivery has no app channel: install its 0.3.0 or later.")
     }
-    if (!cfg.demoMode && (cfg.approver.indexOf("@") >= 0 || cfg.approver.indexOf(" ") >= 0)) {
-        issues.push("With approvalChannel app, approver must be a Vantiq username id, which people read on the operator screen or from Hub.whoAmI(), not an email address or a name.")
+    if (!cfg.demoMode) {
+        var notIds = []
+        for (setting in [["approver", cfg.approver], ["escalationApprover", cfg.escalationApprover]]) {
+            if (setting[1].indexOf("@") >= 0 || setting[1].indexOf(" ") >= 0) {
+                notIds.push(setting[0])
+            }
+        }
+        var namedAssets = SELECT assetId, approver FROM com.vantiq.accel.ops.MonitoredAsset WITH LIMIT = 500
+        for (named in namedAssets) {
+            if (named.approver != null) {
+                if (named.approver.indexOf("@") >= 0 || named.approver.indexOf(" ") >= 0) {
+                    notIds.push("MonitoredAsset " + named.assetId)
+                }
+            }
+        }
+        if (notIds.size() > 0) {
+            issues.push("With approvalChannel app, approvers must be Vantiq username ids, which people read on the operator screen or from Hub.whoAmI(), not email addresses or names: " + notIds.join(", ") + ".")
+        }
     }
 }
 // The packs that apply here, and any that differ from their shipped version.
 var packList = AlertToAction.listPacks()
 var packs = []
+var industryNames = []
+var languageNames = []
 for (listed in packList) {
+    if (listed.kind == "industry") {
+        industryNames.push(listed.name)
+    } else if (listed.kind == "language") {
+        languageNames.push(listed.name)
+    }
     packs.push({name: listed.name, kind: listed.kind, loaded: listed.loaded, evaluated: listed.evaluated, differsFromShipped: listed.differsFromShipped, weakened: listed.weakened})
     if (listed.differsFromShipped) {
         var how = ""
@@ -132,6 +158,53 @@ for (listed in packList) {
             how = ", with looser stop rules"
         }
         warnings.push("The pack " + listed.name + " differs from its shipped version" + how + ". AlertToAction.loadPack(\"" + listed.name + "\") restores the shipped one.")
+    }
+}
+if (!industryNames.includes(cfg.pack)) {
+    issues.push("The pack setting names " + cfg.pack + ", which isn't an industry pack here, so triage and the screen use pumps. AlertToAction.listPacks lists the packs.")
+}
+if (!languageNames.includes(cfg.language)) {
+    issues.push("The language setting names " + cfg.language + ", which isn't a language pack here, so triage and the screen use en. AlertToAction.listPacks lists the packs.")
+}
+// A StopCriteria row looser than the pack its class belongs to: written by addStopCriteria, or straight to
+// the type, after the pack was stored. The shipped pack is the baseline where one lists the class.
+var shippedAll = com.vantiq.accel.ops.TriageAgent.shippedPacks()
+var storedPacks = SELECT name, content FROM com.vantiq.accel.ops.Pack
+var criteriaRows = SELECT FROM com.vantiq.accel.ops.StopCriteria WITH LIMIT = 500
+for (criteriaRow in criteriaRows) {
+    var baseline = null
+    var baselinePack = null
+    for (entry in shippedAll) {
+        if (entry.value.kind == "industry") {
+            for (cls in entry.value.assetClasses) {
+                if (cls.assetClass == criteriaRow.assetClass) {
+                    baseline = cls.stopCriteria
+                    baselinePack = entry.key
+                }
+            }
+        }
+    }
+    if (baseline == null) {
+        for (stored in storedPacks) {
+            if (stored.content != null && stored.content.kind == "industry" && stored.content.assetClasses != null) {
+                for (cls in stored.content.assetClasses) {
+                    if (cls.assetClass == criteriaRow.assetClass) {
+                        baseline = cls.stopCriteria
+                        baselinePack = stored.name
+                    }
+                }
+            }
+        }
+    }
+    if (baseline != null) {
+        var looser = AlertToAction.looserCriteria(criteriaRow, baseline)
+        if (looser.size() > 0) {
+            var restore = "AlertToAction.loadPack(\"" + baselinePack + "\") restores the pack's."
+            if (shippedAll[baselinePack] == null) {
+                restore = "Storing the pack again with AlertToAction.savePack restores its criteria."
+            }
+            warnings.push("The stop criteria for " + criteriaRow.assetClass + " are looser than the " + baselinePack + " pack's: " + looser.join("; ") + ". " + restore)
+        }
     }
 }
 if (cfg.assignmentGroup.length() > 100) {

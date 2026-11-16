@@ -1,0 +1,56 @@
+// Lists what is wrong with a set of stop criteria in the form addStopCriteria takes, so that
+// addStopCriteria and AlertToAction.checkPack refuse the same things: limits must be numbers under
+// identifier keys; a temperature rise needs a positive amount and a positive number of minutes; each
+// observation needs a plain name of up to 60 characters and a pattern, and its patterns must compile.
+// Has no side effects. Returns the problems, empty when the criteria are usable.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.stopCriteriaProblems(
+    limits Object DESCRIPTION "Reading names and stop values, for example {temperature: 95, vibration: 7.1}.",
+    rises Object DESCRIPTION "For example {temperature: {amount: 5, minutes: 10}}.",
+    observations Object ARRAY DESCRIPTION "What an operator can report that means stop: {name, pattern, unless}."
+): String ARRAY
+
+var errors = []
+var number = "^-?[0-9]+([.][0-9]+)?$"
+if (limits != null) {
+    for (entry in limits) {
+        if (!entry.key.matches("^[A-Za-z][A-Za-z0-9_]{0,39}$") || !("" + entry.value).matches(number)) {
+            errors.push("limits holds numbers under identifier keys.")
+        }
+    }
+}
+if (rises != null && rises.temperature != null) {
+    var amount = rises.temperature.amount
+    var minutes = rises.temperature.minutes
+    // Nested rather than chained, so toReal only ever sees a number (NOTES, A20).
+    var risesOk = false
+    if (("" + amount).matches(number) && ("" + minutes).matches(number)) {
+        if (toReal(amount) > 0 && toReal(minutes) > 0) {
+            risesOk = true
+        }
+    }
+    if (!risesOk) {
+        errors.push("rises.temperature needs a positive amount and a positive number of minutes.")
+    }
+}
+if (observations != null) {
+    for (seen in observations) {
+        if (seen.name == null || !("" + seen.name).matches("^[A-Za-z0-9][A-Za-z0-9 ,'-]{0,59}$")) {
+            errors.push("Each observation needs a plain name of up to 60 characters.")
+        }
+        for (expression in [seen.pattern, seen.unless]) {
+            if (expression != null) {
+                try {
+                    var compiles = "".matches("(?s).*(" + expression + ").*")
+                } catch (badPattern) {
+                    errors.push("An observation holds a regular expression that doesn't compile.")
+                }
+            }
+        }
+        if (seen.pattern == null) {
+            errors.push("Each observation needs a pattern.")
+        }
+    }
+}
+return errors

@@ -171,6 +171,12 @@ function ataCall(client, procedure, args, done, failed) {
             ataFailure(client, errors);
         });
     } catch (e) {
+        try {
+            if (failed) {
+                failed();
+            }
+        } catch (ignored) {
+        }
         client.errorDialog(ataMessage(e));
     }
 }
@@ -270,7 +276,7 @@ function ataRefresh(client) {
         }
         ataRows(client, "incidentsStream", "incidentsTable", rows);
     });
-    ataCall(client, "com.vantiq.accel.notify.Hub.listMyApprovals", {}, function (mine) {
+    ataCall(client, "com.vantiq.accel.notify.Hub.listMyApprovals", {limit: 200}, function (mine) {
         var count = mine ? mine.length : 0;
         var assets = [];
         for (var i = 0; mine && i < mine.length; i++) {
@@ -486,14 +492,24 @@ function ataIncidentLabels(client) {
 function ataShowIncident(client) {
     ATA.page = "Incident";
     ataIncidentLabels(client);
-    // Hidden until the incident shows they apply.
+    // Hidden until the incident shows they apply, and the last incident's text cleared, so nothing from
+    // another incident shows while this one loads or if it can't be read.
+    ATA.approvalId = null;
     ataVisible(client, "decisionBox", false);
     ataVisible(client, "closeTicketButton", false);
+    var fields = ["incidentTitle", "severityText", "statusText", "readingsText", "proposalText", "screenedText", "repeatsText", "approvalText", "notYoursText", "ticketText", "historyText"];
+    for (var i = 0; i < fields.length; i++) {
+        ataText(client, fields[i], "");
+    }
     if (!ATA.incidentId) {
         client.goToPage("Start");
         return;
     }
-    ataCall(client, "com.vantiq.accel.ops.AlertToAction.getIncident", {incident: ATA.incidentId}, function (incident) {
+    var asked = ATA.incidentId;
+    ataCall(client, "com.vantiq.accel.ops.AlertToAction.getIncident", {incident: asked}, function (incident) {
+        if (asked !== ATA.incidentId) {
+            return;
+        }
         var triage = incident.triage || {};
         ataText(client, "incidentTitle", ataShown(incident.assetName || incident.assetId) + ": " + ataShown(incident.condition));
         var severity = ataLabel("severity", "Severity") + " " + ataShown(triage.severity) + " / 5";
@@ -528,10 +544,14 @@ function ataMine(client, incident) {
     if (!incident.approvalId || !incident.approval || incident.approval.status !== "pending") {
         return;
     }
-    ataCall(client, "com.vantiq.accel.notify.Hub.listMyApprovals", {}, function (mine) {
+    var wanted = incident.approvalId;
+    ataCall(client, "com.vantiq.accel.notify.Hub.listMyApprovals", {limit: 200}, function (mine) {
+        if (ATA.incidentId !== incident.incidentId) {
+            return;
+        }
         for (var i = 0; mine && i < mine.length; i++) {
-            if (mine[i].approvalId === incident.approvalId) {
-                ATA.approvalId = incident.approvalId;
+            if (mine[i].approvalId === wanted) {
+                ATA.approvalId = wanted;
             }
         }
         ataVisible(client, "decisionBox", ATA.approvalId !== null);
@@ -547,9 +567,21 @@ function ataDecide(client, decision) {
     }
     var question = decision === "approve" ? ataLabel("confirmApprove", "Approve this ticket?") : ataLabel("confirmReject", "Reject this ticket?");
     var yes = ataLabel("yes", "Yes");
+    // Busy from the first tap, so a second tap can't open a second dialog and send a second decision.
+    ATA.busy = true;
+    try {
+        ataConfirm(client, question, yes, decision);
+    } catch (e) {
+        ATA.busy = false;
+        client.errorDialog(ataMessage(e));
+    }
+}
+
+function ataConfirm(client, question, yes, decision) {
     client.confirmCustom(question, yes, null, function (clicked) {
         try {
-            if (clicked !== yes) {
+            if (clicked !== yes || !ATA.approvalId) {
+                ATA.busy = false;
                 return;
             }
             var input = client.getWidget("commentInput");
@@ -557,7 +589,6 @@ function ataDecide(client, decision) {
             if (input && input.boundValue) {
                 args.comment = String(input.boundValue).substring(0, 500);
             }
-            ATA.busy = true;
             ataCall(client, "com.vantiq.accel.notify.Hub.decideApproval", args, function (result) {
                 ATA.busy = false;
                 if (input) {

@@ -1,0 +1,63 @@
+// Lists how one set of stop criteria is looser than another: a stop limit dropped or raised, a
+// temperature rise dropped or needing a faster rise, an observation dropped or rewritten. Used by
+// AlertToAction.checkPack, against the shipped pack of the same name, and by healthCheck, to compare a
+// StopCriteria row with the pack its class belongs to. Stricter criteria and additions aren't listed. Has
+// no side effects. Returns the differences in plain words, empty when nothing is looser.
+package com.vantiq.accel.ops
+
+PRIVATE STATELESS PROCEDURE AlertToAction.looserCriteria(
+    ours Object DESCRIPTION "The criteria to judge: {limits, rises, observations}. Null counts as none.",
+    theirs Object REQUIRED DESCRIPTION "The criteria to judge them against."
+): String ARRAY
+
+var looser = []
+var ourLimits = {}
+var ourRises = {}
+var ourObservations = []
+if (ours != null) {
+    if (ours.limits != null) {
+        ourLimits = ours.limits
+    }
+    if (ours.rises != null) {
+        ourRises = ours.rises
+    }
+    if (ours.observations != null) {
+        ourObservations = ours.observations
+    }
+}
+if (theirs.limits != null) {
+    for (entry in theirs.limits) {
+        var value = ourLimits[entry.key]
+        if (value == null) {
+            looser.push("the stop limit for " + entry.key + " is dropped")
+        } else if (toReal(value) > toReal(entry.value)) {
+            looser.push("the stop limit for " + entry.key + " is raised from " + entry.value + " to " + value)
+        }
+    }
+}
+if (theirs.rises != null) {
+    for (entry in theirs.rises) {
+        var rise = ourRises[entry.key]
+        if (rise == null) {
+            looser.push("the rise for " + entry.key + " is dropped")
+        } else if (toReal(rise.amount) / toReal(rise.minutes) > toReal(entry.value.amount) / toReal(entry.value.minutes)) {
+            looser.push("the rise for " + entry.key + " needs a faster rise to stop")
+        }
+    }
+}
+if (theirs.observations != null) {
+    for (seen in theirs.observations) {
+        var counterpart = null
+        for (candidate in ourObservations) {
+            if (candidate.name == seen.name) {
+                counterpart = candidate
+            }
+        }
+        if (counterpart == null) {
+            looser.push("the observation \"" + seen.name + "\" is dropped")
+        } else if (counterpart.pattern != seen.pattern || counterpart.unless != seen.unless) {
+            looser.push("the observation \"" + seen.name + "\" is rewritten")
+        }
+    }
+}
+return looser

@@ -1,21 +1,43 @@
 // The operator screen's labels: the language pack's (the language setting, en by default), with the
 // default industry pack's own on top, such as its title. The screen takes every label it shows from this
-// map, so a language pack can replace them without touching the Client. Returns {name: text}.
+// map, so a language pack can replace them without touching the Client. A setting that names no pack, or
+// a pack of the wrong kind, falls back to en or pumps, as triage does (TriageAgent.packFor), so a typo
+// never blanks the screen; healthCheck reports it. Returns {name: text}.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE AlertToAction.screenLabels(): Object
 
 var cfg = AlertToAction.settings()
 var labels = {}
-var language = AlertToAction.getPack(cfg.language)
-if (language.pack.labels != null) {
-    for (entry in language.pack.labels) {
+var language = null
+try {
+    var foundLanguage = AlertToAction.getPack(cfg.language)
+    language = foundLanguage.pack
+} catch (missingLanguage) {
+    language = null
+}
+if (language == null || language.kind != "language") {
+    var fallbackLanguage = AlertToAction.getPack("en")
+    language = fallbackLanguage.pack
+}
+var industry = null
+try {
+    var foundIndustry = AlertToAction.getPack(cfg.pack)
+    industry = foundIndustry.pack
+} catch (missingIndustry) {
+    industry = null
+}
+if (industry == null || industry.kind != "industry") {
+    var fallbackIndustry = AlertToAction.getPack("pumps")
+    industry = fallbackIndustry.pack
+}
+if (language.labels != null) {
+    for (entry in language.labels) {
         labels[entry.key] = entry.value
     }
 }
-var industry = AlertToAction.getPack(cfg.pack)
-if (industry.pack.labels != null) {
-    for (entry in industry.pack.labels) {
+if (industry.labels != null) {
+    for (entry in industry.labels) {
         labels[entry.key] = entry.value
     }
 }

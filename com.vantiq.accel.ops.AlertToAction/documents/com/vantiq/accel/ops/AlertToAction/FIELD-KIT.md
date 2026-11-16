@@ -153,6 +153,9 @@ var pack = found.pack
 pack.name = "acme-substations"
 pack.title = "Acme substations"
 pack.evaluated = false
+// a class of its own: a class another pack lists is refused
+pack.assetClasses[0].assetClass = "acme-dt-500"
+pack.scenario.assetClass = "acme-dt-500"
 // change pack.assetClasses (manual, limits, stop criteria), pack.categories, pack.prompt.examples,
 // pack.readingLabels, pack.safetyWords and pack.scenario to fit
 com.vantiq.accel.ops.AlertToAction.savePack(pack)
@@ -162,7 +165,7 @@ com.vantiq.accel.ops.AlertToAction.savePack(pack)
 - The categories must include `sensor` and `other`. Keep `resultSchema: "PackTriageResult"`.
 - Write the prompt's examples from the customer's manual, in the shape of the shipped ones: the readings, the note, the passages and the answer expected.
 - The demo scenario names an Event Generator. Create one in the IDE for the customer's asset, from `TransformerSimulation` as a pattern.
-- `savePack` refuses a pack that loosens the stop rules of a shipped pack with the same name, and tells you what it loosens. Give a pack of your own its own name.
+- `savePack` refuses a pack that loosens the stop rules of a shipped pack with the same name, and tells you what it loosens. Give a pack of your own its own name, and asset classes of its own: a class another pack already lists is refused.
 - Every change writes a `packChanged` audit record, and `healthCheck` warns about any shipped pack that was edited.
 
 A pack doesn't add detectors: every pack reads temperature, its rise and vibration. Detect other conditions as described under [Thresholds and readings](#thresholds-and-readings).
