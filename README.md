@@ -8,10 +8,10 @@ Everything here is pre-release. It runs on a 1.45 pre-release build on test.vant
 
 ### I have a demo coming up
 
-Use **Alert-to-Action**. An equipment alarm opens an incident, an AI agent proposes a diagnosis from the equipment manuals, a person approves, and a ticket is raised and followed to closure. Demo mode runs the whole loop offline, with no outside accounts.
+Use **Alert-to-Action**. An equipment alarm opens an incident, an AI agent proposes a diagnosis from the equipment manuals, a person approves, and a ticket is raised and followed to closure. In demo mode nothing leaves Vantiq except the model calls, so the only account you need is an OpenAI key.
 
 - Start with the [field kit](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md): setup, a talk track, and what to change for a customer.
-- You need a namespace on test.vantiq.com connected to our catalog. Ask Souhail; connecting one takes a few minutes.
+- You need a namespace on test.vantiq.com connected to our catalog. [Connecting one](docs/CONNECT-A-NAMESPACE.md) takes about five minutes with Souhail.
 - What to expect today: the demo runs in the IDE, with no operator screen yet, and it only knows pumps. Our estimate is a day for the demo as shipped and about three to re-skin it for another industry. An operator screen and industry packs are the next release.
 
 ### I'm starting a proof of concept
