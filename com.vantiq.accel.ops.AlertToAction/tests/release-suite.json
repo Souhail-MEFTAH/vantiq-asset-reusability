@@ -1084,8 +1084,8 @@
        "error": true,
        "validationMethod": "Event Object",
        "eventObj": {
-        "name": "com.vantiq.accel.notify.Hub.getApproval",
-        "errorCode": "com.vantiq.accel.notify.notFound"
+        "name": "com.vantiq.accel.notify.Hub.cancelApproval",
+        "errorCode": "com.vantiq.accel.notify.approvalNotFound"
        }
       }
      ]

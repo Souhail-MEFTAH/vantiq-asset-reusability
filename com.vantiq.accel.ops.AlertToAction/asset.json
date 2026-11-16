@@ -3,7 +3,7 @@
  "name": "com.vantiq.accel.ops.AlertToAction",
  "title": "Alert-to-Action",
  "formerTitle": null,
- "version": "0.1.0",
+ "version": "0.2.0",
  "class": "Solution accelerator",
  "stage": "Validation",
  "wave": "1 Differentiate",
@@ -30,6 +30,42 @@
  "notes": "NOTES.md",
  "assistantContext": "AGENTS.md",
  "verifications": [
+  {
+   "version": "0.2.0",
+   "build": "1.45.0-SNAPSHOT 3aff8d0",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-16",
+   "checks": [
+    "install",
+    "healthCheck"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Status: catalog version 14 (final docs, same code as 13), plain reinstall with the final configuration. healthCheck healthy with no issues; recentTriage 3 checked, none fell back. One expected warning: no active email channel in Test2."
+  },
+  {
+   "version": "0.2.0",
+   "build": "1.45.0-SNAPSHOT 3aff8d0",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-16",
+   "checks": [
+    "AI evaluation"
+   ],
+   "result": "fail",
+   "evidence": "NOTES.md, Getting the evaluation to pass, run 6: built-in schema 23/23 and judge 21/23 met; held-out on the 21 unread cases schema 20/21 met, judge 18/21 missed (19 needed). Read cases 8/8 in both; all 29: 28/29 and 26/29. Stop-at-once misses 2 of 30 answers (0.1.0: 3 of 12), false stops 0 of 70. No baseline set."
+  },
+  {
+   "version": "0.2.0",
+   "build": "1.45.0-SNAPSHOT 3aff8d0",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-16",
+   "checks": [
+    "install",
+    "healthCheck",
+    "release suite"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Release suite (2026-11-15 and 16 UTC): candidate 5, catalog version 13, release suite 62/62 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, ruleChecks 97/97, after the 2026-11-15 independent review's fixes."
+  },
   {
    "version": "0.1.0",
    "build": "1.45.0-SNAPSHOT 59dfc4d",

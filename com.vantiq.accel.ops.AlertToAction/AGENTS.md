@@ -1,8 +1,6 @@
-# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.2.0, not yet released
+# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.2.0
 
 Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.2.0 files on 2026-11-15.
-
-0.2.0 is a release candidate: the last release is 0.1.0, and 0.2.0's AI evaluation waits on a platform fix (B24). Lines marked "(may change in 0.2.0)" can still change before it ships.
 
 ## What it does
 
@@ -30,8 +28,8 @@ Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.a
 - `startDemo(): Object`, `demoDecide(incident: String, decision: String, comment?: String): Object`, `demoCloseTicket(incident: String): Object`: demo mode only; they throw `demoModeOff` otherwise and `demoNotOffline` when a dependency could send for real.
 
 Service `com.vantiq.accel.ops.TriageAgent` (native agent, dispatch on `com.vantiq.accel.ai.Generative`):
-- `triageAlert(alert: Object, contextId?: String, taskId?: String): Object`: the skill, callable directly or over A2A. Returns `{diagnosis, recommendedAction, severity, stopCriterionMet, stopCrossed, stopReasons, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionNote, fallback, error, ...}`. It proposes only, and it falls back to "needs a manual diagnosis" when the model fails. The result's fields may change in 0.2.0.
-- `checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`: the deterministic triage rules, public only so they can be tested without a model. Don't build on them; `checkResult` and `finishTriage` changed parameters during 0.2.0 (may change in 0.2.0).
+- `triageAlert(alert: Object, contextId?: String, taskId?: String): Object`: the skill, callable directly or over A2A. Returns `{diagnosis, recommendedAction, severity, stopCriterionMet, stopCrossed, stopReasons, limitCheck, category, confidence, manualRefs, injectionSuspected, injectionNote, fallback, error, ...}`. It proposes only, and it falls back to "needs a manual diagnosis" when the model fails.
+- `checkFields`, `limitState`, `knownLabels`, `checkResult`, `stopCheck`, `noteFlags`, `sensorDoubt`, `finishTriage`: the deterministic triage rules, public only so they can be tested without a model. Don't build on them: their parameters can change in any release, as `checkResult`'s did in 0.2.0.
 
 Events:
 - `Telemetry` (inbound): `{assetId, temperature, vibration, pressure, flowRate, statusText, timestamp}`. Publish with `PUBLISH reading TO SERVICE EVENT "com.vantiq.accel.ops.AlertToAction/Telemetry"`. Assets without a `MonitoredAsset` row never trip a detector.
@@ -82,7 +80,7 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - A raise that another raise is still creating returns status `creating` with no number; this version doesn't read `TicketRaised`.
 - ITSM ticket actions' `TicketChanged` isn't reliable. A missed one leaves the incident in `ticketRaised` until the asset's next alert, which reads the ticket's status, closes the incident and opens a new one; `healthCheck` counts the incidents still waiting.
 - A resolved ticket keeps its key until it closes, so a condition that comes back in between gets a new incident whose raise returns the resolved ticket (`created: false`).
-- Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation hasn't passed its thresholds yet (may change in 0.2.0).
+- Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation doesn't pass: 0.2.0's run missed one threshold by one case, and a fast rise an operator reported in a note got severity 3 (README, Evaluation).
 
 ## Don't
 
@@ -96,5 +94,5 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 
 ## See also
 
-- README and field kit documents above, and `NOTES.md` (findings A1 to A19, security review, evaluation runs) in the asset's source folder. FINDINGS ids refer to `docs/FINDINGS-1.45.md` in the accelerator repository.
+- README and field kit documents above, and `NOTES.md` (findings A1 to A20, security review, evaluation runs) in the asset's source folder. FINDINGS ids refer to `docs/FINDINGS-1.45.md` in the accelerator repository.
 - VIA: `vantiq://via/collaborationtypes/manifest.txt`, `vantiq://via/collaborations/manifest.txt`, `vantiq://via/agents/manifest.txt`, `vantiq://via/genaiflows/manifest.txt`.

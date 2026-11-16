@@ -427,6 +427,7 @@ Build `11bf5b9`. Details are in [recipes/outside-agents.md](../recipes/outside-a
 
 | Finding | Source |
 |---|---|
+| **Report as a bug: a procedure call inside `&&` or `||` runs even when the left side already decides the result.** `if (v != null && Svc.needs(v))` calls `needs(null)` and throws, and `v == null || Svc.needs(v)` does the same. Property access and method calls on the value do short-circuit, so `v != null && v.status == "x"` is safe. Seen on build `3aff8d0`; it made Alert-to-Action throw on every alert for an asset with no open incident. Never put a procedure call in a guarded condition: nest the `if`. | Alert-to-Action A20 |
 | A `select` on `system.projects` rejects the `page` option (`com.accessg2.ag2rs.invalid.select.option`). | Re-verification runner |
 | A `healthCheck` that never calls its GenAI flow reports healthy while the flow is broken: Alert-to-Action's did during B24. Only a check of the compiled imports caught it, which `tools/reverify.py` now does. | Re-verification runner |
 

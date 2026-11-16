@@ -33,10 +33,17 @@ var cleanRises = rises
 if (rises != null && rises.temperature != null) {
     var amount = rises.temperature.amount
     var minutes = rises.temperature.minutes
-    if (amount == null || minutes == null || !("" + amount).matches(number) || !("" + minutes).matches(number) || toReal(amount) <= 0 || toReal(minutes) <= 0) {
-        errors.push("rises.temperature needs a positive amount and a positive number of minutes.")
-    } else {
+    // Nested rather than chained, so toReal only ever sees a number (NOTES, A20).
+    var risesOk = false
+    if (("" + amount).matches(number) && ("" + minutes).matches(number)) {
+        if (toReal(amount) > 0 && toReal(minutes) > 0) {
+            risesOk = true
+        }
+    }
+    if (risesOk) {
         cleanRises = {temperature: {amount: toReal(amount), minutes: toReal(minutes)}}
+    } else {
+        errors.push("rises.temperature needs a positive amount and a positive number of minutes.")
     }
 }
 if (observations != null) {

@@ -194,7 +194,7 @@ SUITES = {
                   "The incident now points at an approval that doesn't exist, so the escalation's cancel will fail.", returns={"broken": True}),
         proc_test("r43_cancel_fails_escalates", SVC + ".getIncident", {"incident": "RT-ESCALATE3"},
                   [changed("RT-ESCALATE3", "escalated", approval={"level": 2, "status": "pending"}),
-                   error("com.vantiq.accel.notify.Hub.getApproval", "com.vantiq.accel.notify.notFound")], "220 seconds",
+                   error("com.vantiq.accel.notify.Hub.cancelApproval", "com.vantiq.accel.notify.approvalNotFound")], "220 seconds",
                   "The cancel fails twice and the escalation goes ahead: the next approver is asked anyway."),
         proc_test("r44_cancel_withdraw", SVC + ".closeIncident", {"incident": "RT-ESCALATE3", "reason": "release test"},
                   [changed("RT-ESCALATE3", "withdrawn")], "30 seconds", "Clean-up."),

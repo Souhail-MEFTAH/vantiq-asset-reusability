@@ -18,10 +18,10 @@ The MCP tool policy's review was updated for 0.3.0 on 2026-10-30. Tool pinning m
 | Reliable outbound delivery (Notification Hub) | 0.2.4 | [NOTES](../com.vantiq.accel.notify.Hub/NOTES.md) | 0 | 3 | 6 | | |
 | AI evaluators for Vantiq Tests | 0.1.1 | [NOTES](../com.vantiq.accel.eval.Evaluators/NOTES.md) | 0 | 2 | 4 | | |
 | Governed ITSM ticket actions | 0.1.1 | [NOTES](../com.vantiq.accel.itsm.TicketActions/NOTES.md) | 0 | 1 | 6 | | |
-| Alert-to-Action | 0.1.0 | [NOTES](../com.vantiq.accel.ops.AlertToAction/NOTES.md) | 0 | 0 | 4 | | |
+| Alert-to-Action | 0.2.0 (review covers 0.1.0) | [NOTES](../com.vantiq.accel.ops.AlertToAction/NOTES.md) | 0 | 0 | 4 | | |
 | **Total open** | | | **0** | **12** | **46** | | |
 
-Alert-to-Action's security findings are all low, but its AI evaluation doesn't pass, and that matters more to a reviewer: the triage can underrate a stop-at-once condition (3 of 12 answers on those cases missed in the last run). A person still has to approve every ticket, but the approver is shown the underrated severity. Numeric stop limits, when set on the asset, now force the stop in code; stop criteria that aren't numbers still rest on the model. It stays in Validation until the evaluation passes.
+Alert-to-Action 0.2.0 shipped on 2026-11-16, and its security review still describes 0.1.0: it needs redoing by a reviewer who didn't build the asset. What matters most to that reviewer is the AI evaluation, which is one case short of passing. The triage can still underrate a stop-at-once condition when it is reported only in a free-text note (2 of 30 answers in the last run, down from 3 of 12 in 0.1.0). A person approves every ticket, but sees the underrated severity. Numeric stop limits and each asset class's stop criteria are now enforced in code. The asset stays in Validation.
 
 ## Fixed
 

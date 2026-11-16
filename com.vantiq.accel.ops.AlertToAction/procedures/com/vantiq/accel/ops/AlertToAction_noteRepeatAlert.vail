@@ -16,8 +16,11 @@ PRIVATE STATELESS PROCEDURE AlertToAction.noteRepeatAlert(
 
 try {
     var incident = AlertToAction.latestOpen(alert.assetId)
-    if (incident != null && AlertToAction.closeIfTicketDone(incident)) {
-        incident = null
+    // Nested, because VAIL runs a procedure call inside && even when the left side is false (NOTES, A20).
+    if (incident != null) {
+        if (AlertToAction.closeIfTicketDone(incident)) {
+            incident = null
+        }
     }
     if (incident == null) {
         AlertToAction.releaseOrphans(alert.assetId)
@@ -101,6 +104,10 @@ try {
         }
     }
 } catch (repeatError) {
-    log.warn("AlertToAction: couldn't note a repeated alert for {}: {}", [alert.assetId, repeatError.code])
+    var why = "" + repeatError.message
+    if (why.length() > 200) {
+        why = why.substring(0, 200)
+    }
+    log.warn("AlertToAction: couldn't note a repeated alert for {}: {} {}", [alert.assetId, repeatError.code, why])
 }
 return alert

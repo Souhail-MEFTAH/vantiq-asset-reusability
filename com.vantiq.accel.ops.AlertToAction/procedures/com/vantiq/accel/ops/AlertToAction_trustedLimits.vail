@@ -35,9 +35,12 @@ if (asset != null && asset.assetClass != null) {
         for (entry in criteria.limits) {
             var stopName = entry.key + "Stop"
             var reported = limits[stopName]
-            if (asset[stopName] == null && reported != null && ("" + reported).matches("^-?[0-9]+([.][0-9]+)?$") && toReal(reported) > toReal(entry.value)) {
-                limits[stopName] = entry.value
-                differing.push(stopName)
+            // Nested, so toReal only ever sees a number (NOTES, A20).
+            if (asset[stopName] == null && ("" + reported).matches("^-?[0-9]+([.][0-9]+)?$")) {
+                if (toReal(reported) > toReal(entry.value)) {
+                    limits[stopName] = entry.value
+                    differing.push(stopName)
+                }
             }
         }
     }
