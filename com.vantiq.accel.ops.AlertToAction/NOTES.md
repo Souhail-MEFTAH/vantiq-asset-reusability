@@ -734,6 +734,7 @@ The coordinator approved the design on 2026-11-16 with four conditions: protect 
 | `0.3.0-app` | After the `app` channel changes | 0 of 62 |
 | `0.3.0-fallback` | After `stopCheck`'s pack fallback | 0 of 62 |
 | `0.3.0-guarded` | After `packFor`'s checks and `stopCheck`'s `safetyWords` guard | 0 of 62 |
+| `0.3.0-labels` | After the `en` pack gained the incident page's labels | 0 of 62 |
 
 `triageFlow`'s compiled script hash was `b9e8b02f…` before and after every capture. In Git, `TriageResult.json`, `TriageAgent_triageFlow.json`, `TriageAgent_knownLabels.vail`, the pump manual and `PumpSimulation` are identical to 0.2.0's (commit `b444ad4`). No model call was made for the proof. `tools/extract_02_packs.py` cut the pump pack and the `en` pack out of 0.2.0's code and checks that they put back together give 0.2.0's instructions exactly.
 
@@ -767,6 +768,17 @@ Residual risks:
 ### Findings
 
 - **A21 (for FINDINGS).** VAIL can't read a JSON document's text as written. A document's `content` is a `/docs/...` URL, and `Template.format` over `Template.documentReference(name)` returns a JSON document already parsed, with its escape sequences interpreted (`\b` became a backspace). Workaround: generate the data as a VAIL object literal.
+
+### Release tests in Test (2026-11-16)
+
+Test runs the `app` demo (`{demoMode: true}`, the hub with no channel active, ITSM on `mock`), so only the suites that fit that configuration ran there. The 0.2.0 regression suites need the email demo and the hub in `testMode`; they run in the Test2 window, which switches the configuration and restores it.
+
+| Run | Suites | Result |
+|---|---|---|
+| 1 | rules (r29, 108 checks), invalid alerts (r30), pack guards (r67), pack triage (r68, r69), screen (r70 to r72), triage health (r57), app approval (r73 to r75), app offline (r76, r77) | 13 of 14: r69 failed on the `ApprovalDecided` race above |
+| 2, after the rule fix | rules, pack guards, pack triage, screen, app approval, app offline | 12 of 12 |
+
+r68 shows a transformer past the utility pack's 105 trip limit getting severity 5 from the pack's stop criteria, through `triageFlowPack` (the model call falls back in Test, which has a placeholder key). r74 approves as the screen does, through `listMyApprovals` and `decideApproval`, and the ticket is raised. `RT-TRANSFORMER` now names the caller as approver, as `RT-APP` does, so r68 runs in either demo.
 
 ### Not done yet
 
