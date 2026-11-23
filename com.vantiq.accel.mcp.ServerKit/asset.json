@@ -26,6 +26,17 @@
   "verifications": [
     {
       "version": "0.1.4",
+      "build": "1.45.0-SNAPSHOT 55f6b15",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-23",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "pass",
+      "evidence": "tools/reverify.py, verification/AssetReusability_Test2/runs/20261123T180806Z.json; healthCheck: healthy; GenAI flows: none; build: no saved run to compare with"
+    },
+    {
+      "version": "0.1.4",
       "build": "1.45.0-SNAPSHOT 11bf5b9",
       "namespace": "AssetReusability_Test2",
       "date": "2026-11-15",

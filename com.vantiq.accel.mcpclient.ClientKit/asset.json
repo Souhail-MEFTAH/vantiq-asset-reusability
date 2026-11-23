@@ -27,6 +27,17 @@
   "verifications": [
     {
       "version": "0.3.1",
+      "build": "1.45.0-SNAPSHOT 55f6b15",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-23",
+      "checks": [
+        "healthCheck"
+      ],
+      "result": "fail",
+      "evidence": "tools/reverify.py, verification/AssetReusability_Test2/runs/20261123T180806Z.json; healthCheck: unhealthy: Server echo did not answer: Failed to list the tools of the MCP server 'echo' -- HTTPStatusError: Client error '401 Unauthorized' for url 'https://test.vantiq.com/mcp/com.vantiq.accel.mcptest.EchoToolsMcp' The server rejected the credentials. Check that the Secret com.vantiq.accel.mcpclient.TestServerToken holds a valid, unexpired access token (only the token string) for the namespace that hosts the server. The token is sent from the generated flows' saved configuration, because a ru…; GenAI flows: 7 flows, first snapshot; 7 import vantiq.template_helpers (B24): mcpclient.McpServers:ec…"
+    },
+    {
+      "version": "0.3.1",
       "build": "1.45.0-SNAPSHOT df21f4c",
       "namespace": "AssetReusability_Test2",
       "date": "2026-11-11",

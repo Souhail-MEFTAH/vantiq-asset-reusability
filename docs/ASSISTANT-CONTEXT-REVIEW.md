@@ -28,7 +28,7 @@ The template file is deliberately not named AGENTS.md, so assistants working in 
 ## Proposed standards text (ASSET_STANDARDS.md)
 
 §3 Assembly anatomy, new item 7:
-> 7. An **AI-assistant context** document, `AGENTS.md`, in `visibleResources` at `com/vantiq/accel/<domain>/<AssetName>/AGENTS.md`, written from [templates/assistant-context.md](templates/assistant-context.md). It covers only the asset: what it does and doesn't, its public interface, configuration, how to adapt it safely, known pitfalls with FINDINGS ids, and what an assistant must not do. Platform guidance stays in VIA. The source copy is `AGENTS.md` at the root of the asset folder, where assistants working in the repository load it.
+> 7. An **AI-assistant context** document, `AGENTS.md`, in `visibleResources` at `com/vantiq/accel/<domain>/<AssetName>/AGENTS.md`, written from [templates/assistant-context.md](../standards/templates/assistant-context.md). It covers only the asset: what it does and doesn't, its public interface, configuration, how to adapt it safely, known pitfalls with FINDINGS ids, and what an assistant must not do. Platform guidance stays in VIA. The source copy is `AGENTS.md` at the root of the asset folder, where assistants working in the repository load it.
 
 §8 Versioning, new bullet:
 > - Update `AGENTS.md` in the same release as any change to the interface, the settings or the known pitfalls.
