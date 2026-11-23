@@ -962,7 +962,7 @@ Spend: no model calls, so $0.
 - Direct Line end to end: posting, the `replyToId` match, the quiet-poll rule, `handoff.initiate` and `endOfConversation`. The parsing follows Microsoft's documented samples but never ran.
 - The Agent API's `Failure` and `SessionEnded` entries (not confirmed in Salesforce's reference) and the `DELETE` that ends a session.
 - The JSON-RPC 1.0 method names (`SendMessage` and the rest) and the HTTP+JSON `tasks/<id>` and `:cancel` paths against a real server.
-- The proxy agent skill in step 7. Saving a new agent compiles GenAI dispatch flows, which fail on this server today (FINDINGS B24). The pattern of a skill forwarding over REMOTE was run in the event-to-agent bridge recipe on 2026-10-25.
+- The proxy agent skill in step 7. Saving a new agent compiles GenAI dispatch flows, which failed on this server when the recipe was written (FINDINGS B24, fixed since on build `3aff8d0`), and the step hasn't been run since. The pattern of a skill forwarding over REMOTE was run in the event-to-agent bridge recipe on 2026-10-25.
 - The collaboration wiring in step 7.
 - B19 and B22 on this build.
 

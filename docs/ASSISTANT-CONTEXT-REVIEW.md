@@ -62,6 +62,8 @@ Timing:
 - **GenAI flows, so wait until B24 is fixed on test.vantiq.com:** PII Redaction and Safety Screen, Extraction Review Queue, AI evaluators and MCP tool policy. Each ships the file in its next patch after the fix. MCP tool policy must also not run `regenerate()` until then.
 - **Alert-to-Action:** add the document to 0.2.0 before it is published. When 0.2.0 ships, drop "not yet released" from the title line and remove or resolve each "(may change in 0.2.0)" mark.
 
+Where this stands on 2026-11-23: B24 was fixed on build `3aff8d0`, and Alert-to-Action ships the file in 0.2.0 and 0.3.0. The four flow assets in the second bullet still ship theirs in their next release.
+
 I don't recommend pointing to the file from each interface service's `description`: that means re-saving the service (N28), and for flow assets it collides with B24.
 
 ## Errors found in the assets' docs (no asset file was changed)

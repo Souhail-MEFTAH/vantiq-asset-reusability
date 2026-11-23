@@ -88,7 +88,7 @@ Dependencies: `com.vantiq.accel.ai.Foundation` (declared): `com.vantiq.accel.ai.
 - Vantiq files generated tests under its own suites `com.vantiq.accel.eval.Evaluators.runCase_UnitTestSuite` and `com.vantiq.accel.eval.Evaluators_UnitTestSuite` too; running either runs every generated test (E15). Run the generated suites.
 - In your own tests, an output on a slash topic published by a packaged procedure never arrived. Use a service event (E5).
 - A passing case's report keeps the whole `CaseResult`, input and output in clear, until the test is deleted, and `Score` keeps a 300-character preview (F2). Reference texts stay in the asset's index after `deleteDataset` (F3).
-- `judge` runs on the GenAI flow `judgeFlow`, compiled in October. On test.vantiq.com a recompile now imports `vantiq.template_helpers`, which the GenAI Flow Service there can't load. Until that's fixed, don't reinstall, re-save or recompile this asset there, or every `judge` check fails (B24).
+- `judge` runs on the GenAI flow `judgeFlow`, still the October compile. From 2 to 13 November 2026, test.vantiq.com couldn't run a GenAI flow compiled in that window: the compiler added an import of `vantiq.template_helpers` that the GenAI Flow Service there couldn't load (B24, fixed on build `3aff8d0`). The flow hasn't been recompiled since the fix. If a server's connector falls behind its flow compiler again, every `judge` check fails, so run one judged case after any reinstall.
 
 ## Don't
 

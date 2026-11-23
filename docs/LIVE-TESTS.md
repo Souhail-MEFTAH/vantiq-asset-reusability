@@ -4,7 +4,7 @@ So far every asset in this program has been tested against mocks, emulators and 
 
 Your part is to create the accounts and put each credential into a Vantiq Secret in the IDE. Nobody else ever sees a credential: code and configuration name the Secret, never the value. When you're done, send back the [checklist](#8-checklist) at the end. It holds no secret values.
 
-Checked on 2026-11-15 against test.vantiq.com build `11bf5b9` and the vendors' documentation from that week. Sign-up pages change often. If a step doesn't match your screen, follow the vendor's page and note the difference on the checklist.
+Checked on 2026-11-15 against test.vantiq.com build `11bf5b9` and the vendors' documentation from that week. On 2026-11-23 the status of each test was updated for build `55f6b15`, where FINDINGS B24 is fixed and no test waits on it. Sign-up pages change often. If a step doesn't match your screen, follow the vendor's page and note the difference on the checklist.
 
 **Before you start**
 
@@ -24,9 +24,9 @@ Checked on 2026-11-15 against test.vantiq.com build `11bf5b9` and the vendors' d
 | [Slack free workspace and app](#44-slack-workspace-and-app) | Reliable outbound delivery's Slack channel (O7) | 10 min | Free | Needed |
 | [Teams Workflows webhook](#45-teams-workflows-webhook) | Reliable outbound delivery's Teams channel (O7) | 5 min | Free | Needed, if IT agrees |
 | [Vantiq access token for MCP clients](#46-vantiq-access-token-for-mcp-clients) | The MCP short-name shim from Claude Code, Copilot and Cursor (O6) | 5 min | Free | Needed |
-| Nothing to create: Microsoft Learn's public MCP server | The MCP tool policy against a real outside server | None | Free | Needed, once B24 is fixed |
+| Nothing to create: Microsoft Learn's public MCP server | The MCP tool policy against a real outside server | None | Free | Needed |
 | [Azure Bot](#51-azure-bot-for-teams-and-slack-approvals) with Teams, Slack and Direct Line channels | Teams and Slack approvals (the Hub's chatbot channel), and Alert-to-Action approvals in chat | 45 min | F0 tier free, but needs an Azure subscription | Later: needs IT approval, and an answer from product first |
-| [GitHub personal access token](#52-github-personal-access-token) | The MCP tool policy with a token, against a server that annotates its write tools | 5 min | Free | Optional, once B24 is fixed |
+| [GitHub personal access token](#52-github-personal-access-token) | The MCP tool policy with a token, against a server that annotates its write tools | 5 min | Free | Optional |
 | [Twilio](#53-twilio) | The Hub's SMS channel, the last part of O7 | 15 min, then days of number verification | A trial can't send the Hub's text, so you need a paid upgrade | Optional |
 | [Salesforce Developer Edition with Agentforce](#54-salesforce-developer-edition-with-agentforce) | The outside-agents recipe's Agentforce route | 45 min | Free | Optional |
 | [Copilot Studio](#55-copilot-studio) | The outside-agents recipe's Copilot Studio route | 30 min | A trial can't publish an agent, so you need a paid license | Optional |
@@ -360,7 +360,7 @@ Vantiq may ignore the expiry you ask for and give the token about 30 days (FINDI
 
 ### 5.2 GitHub personal access token
 
-**Unlocks:** the MCP tool policy with a token, against GitHub's remote MCP server. The server marks its write tools with annotations, which tests how the kit spots write tools. Run it only after B24 is fixed (see [6.7](#67-mcp-tool-policy-against-real-servers)).
+**Unlocks:** the MCP tool policy with a token, against GitHub's remote MCP server. The server marks its write tools with annotations, which tests how the kit spots write tools. See [6.7](#67-mcp-tool-policy-against-real-servers).
 
 **Steps:**
 
@@ -475,14 +475,14 @@ We run these in `AssetReusability_Test2`.
 - **The lock.** Every install or reconfiguration happens under the `.locks/test2-install` lock, taken in a step of its own before the install.
 - **No uninstalls.** An uninstall also removes the dependencies nothing else uses, with their data (A17).
 - **What you do on test day.** Set aside about 30 minutes: answer approval emails, move a ticket in ServiceNow and in Jira, and run the MCP clients.
-- **B24.** GenAI flows compiled on the current build fail (FINDINGS B24). So we don't reinstall, re-save or recompile any asset that has GenAI flows. Each test says whether it can run now.
+- **B24 is fixed.** From 2 to 13 November, GenAI flows compiled on this server failed (FINDINGS B24). Build `3aff8d0` fixed it, so assets with GenAI flows can be reinstalled and no test below waits on it.
 
-**Model spend.** OpenAI spend is capped at $5 in total, and about $1.75 is spent. This whole kit adds under $0.20:
+**Model spend.** OpenAI spend is capped at $5 in total, and about $2.10 is spent. This whole kit adds under $0.20:
 
 | Test | OpenAI spend |
 |---|---|
 | ITSM ticket actions, the Hub, the MCP short-name shim, outside agents | None. Vendor-side agents use their own credits. |
-| Alert-to-Action loop | About $0.01 now; about $0.02 more after B24 |
+| Alert-to-Action loop | About $0.03 |
 | MCP tool policy against real servers | Up to $0.10 |
 | Email-triage recipe | Under $0.01 |
 
@@ -593,12 +593,12 @@ We run these in `AssetReusability_Test2`.
 
 ### 6.5 Alert-to-Action, the whole loop to a real ServiceNow ticket
 
-**Runs now, with fallback triage. We run it again after B24.** Accounts: 4.1, 4.2.
+**Runs now.** Accounts: 4.1, 4.2.
 
 **Setup:**
 
 - ITSM ticket actions stay on ServiceNow, basic auth (6.1), and the Hub keeps email active (6.3).
-- We change Alert-to-Action's configuration by updating its `system.assemblyconfigs` record by name. Its overlays touch only the VAIL `settings` procedures, not `triageFlow`, and we don't reinstall it while B24 is open:
+- We change Alert-to-Action's configuration by updating its `system.assemblyconfigs` record by name. Its overlays touch only the VAIL `settings` procedures, not `triageFlow`, so it needs no reinstall:
 
   ```
   {approver: "<your vantiq.com address>", escalationApprover: "<your vantiq.com address>",
@@ -617,13 +617,13 @@ We run these in `AssetReusability_Test2`.
    - an escalation, by not answering for 5 minutes.
 5. **Afterwards.** Back to the `example.com` addresses Test2 has today.
 
-While B24 is open, triage falls back to "needs a manual diagnosis" at severity 3, so the ticket says so. Once B24 is fixed, we run steps 1 to 3 again, so a real ticket carries the agent's diagnosis.
+The real ticket carries the agent's diagnosis. If the model call fails, triage falls back to "needs a manual diagnosis" at severity 3 and the ticket says so.
 
 **What it proves:** the flagship loop with real systems: a real email approval, a real ServiceNow ticket, and closure from a real status change.
 
 **Still out of scope:**
 
-- The AI evaluation, which waits for B24 (run 6).
+- The AI evaluation. Run 6, the last, missed one of four thresholds by one case (the asset's README has the numbers).
 - Chat approvals (5.1).
 - Four paths in the backlog: the escalation's failed cancel, withdrawing an interrupted incident, the blocked path of label screening, and the non-numeric severity fallback.
 
@@ -654,7 +654,7 @@ Claude Desktop's custom connector needs either the request-headers beta or the `
 
 ### 6.7 MCP tool policy against real servers
 
-**Waits for B24.** `registerServer` writes seven GenAI procedures per server, and on this build they compile with the import the GenAI Flow Service can't load.
+**Runs now.** `registerServer` writes seven GenAI procedures per server, which this build compiles and runs. The asset is frozen under the program plan, so this test waits for a sponsor, not for the platform.
 
 1. **Register Microsoft Learn's server.** `registerServer` with `https://learn.microsoft.com/api/mcp` and no token; the server needs no sign-in and has three tools ([Microsoft](https://learn.microsoft.com/en-us/training/support/mcp)). Then:
    - `listServers` and the tool pins;
@@ -691,21 +691,21 @@ ServiceNow's own MCP server isn't a candidate. It accepts only OAuth with a pers
 **Still out of scope:**
 
 - ServiceNow's push-notification mode.
-- The proxy agent skill: saving a new agent compiles GenAI dispatch flows, which B24 breaks.
+- The proxy agent skill, which hasn't been run since B24 was fixed.
 - The collaboration wiring.
 - B19 and B22, which concern Vantiq's own A2A endpoint and need no account.
 
 ### 6.9 Email-triage recipe
 
-**The mailbox half runs now; classification waits for B24.** Account: 4.2, with the optional triage password and labels.
+**Runs now, in two steps.** Account: 4.2, with the optional triage password and labels.
 
-1. **Now.** We deploy the recipe's mailbox source on `imap.gmail.com`, folder `triage`, `postProcess: "move:Processed"`, password `/system.secrets/TriageMailPassword`, together with its rule and log. `classify` is replaced by a fixed category, because a new GenAI procedure would compile with the B24 import. You send three mails to `<address>+triage@gmail.com`:
+1. **The mailbox.** We deploy the recipe's mailbox source on `imap.gmail.com`, folder `triage`, `postProcess: "move:Processed"`, password `/system.secrets/TriageMailPassword`, together with its rule and log. `classify` is replaced by a fixed category, so this step makes no model call. You send three mails to `<address>+triage@gmail.com`:
    - a plain one;
    - an HTML-only one from Outlook;
    - the same message forwarded again.
 
    This tests polling, the move to `Processed`, the duplicate check on a real `messageId`, and real `from` headers.
-2. **After B24.** The full recipe with Categorize, for under $0.01.
+2. **Classification.** The full recipe with Categorize, for under $0.01.
 
 **Still out of scope:**
 
