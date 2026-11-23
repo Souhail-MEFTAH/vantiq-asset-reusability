@@ -1,4 +1,4 @@
-# Alert-to-Action (com.vantiq.accel.ops.AlertToAction): build notes, 0.2.0 released, 0.3.0 in development
+# Alert-to-Action (com.vantiq.accel.ops.AlertToAction): build notes, 0.3.0 released
 
 Built 2026-10-30 (UTC) on test.vantiq.com 1.45.0-SNAPSHOT, commit 59dfc4d (built 2026-10-22), authored in `AssetReusability_Test`. The 0.2.0 work began on 2026-11-02. The server later ran build `df21f4c` (built 2026-11-03), by 11 November, and has been on `11bf5b9` (built 2026-11-10) since before 15 November. Class: Solution accelerator, wave 1 Differentiate. Codes A1 to An below are this asset's findings.
 
@@ -736,6 +736,7 @@ The coordinator approved the design on 2026-11-16 with four conditions: protect 
 | `0.3.0-guarded` | After `packFor`'s checks and `stopCheck`'s `safetyWords` guard | 0 of 62 |
 | `0.3.0-labels` | After the `en` pack gained the incident page's labels | 0 of 62 |
 | `0.3.0-review` | After the independent review's fixes | 0 of 62 |
+| `0.3.0-55f6b15` | The same code on build `55f6b15` | 0 of 62 |
 
 `triageFlow`'s compiled script hash was `b9e8b02f…` before and after every capture. In Git, `TriageResult.json`, `TriageAgent_triageFlow.json`, `TriageAgent_knownLabels.vail`, the pump manual and `PumpSimulation` are identical to 0.2.0's (commit `b444ad4`). No model call was made for the proof. `tools/extract_02_packs.py` cut the pump pack and the `en` pack out of 0.2.0's code and checks that they put back together give 0.2.0's instructions exactly.
 
@@ -799,10 +800,20 @@ Test runs the `app` demo (`{demoMode: true}`, the hub with no channel active, IT
 | 1 | rules (r29, 108 checks), invalid alerts (r30), pack guards (r67), pack triage (r68, r69), screen (r70 to r72), triage health (r57), app approval (r73 to r75), app offline (r76, r77) | 13 of 14: r69 failed on the `ApprovalDecided` race above |
 | 2, after the rule fix | rules, pack guards, pack triage, screen, app approval, app offline | 12 of 12 |
 | 3, after the independent review's fixes | all eight suites of run 1, with r67 extended | 14 of 14 |
+| 4, on build `55f6b15` | the same | 14 of 14 |
 
 r67 now also refuses a renamed copy listing a shipped class, a change to `riseSubjects`, an observation name `addStopCriteria` would refuse (checking nothing of it was written), and a language pattern that only fails on its own, and times the note checks on a 32,768-character note. r68 shows a transformer past the utility pack's 105 trip limit getting severity 5 from the pack's stop criteria, through `triageFlowPack` (the model call falls back in Test, which has a placeholder key). r74 approves as the screen does, through `listMyApprovals` and `decideApproval`, and the ticket is raised. `RT-TRANSFORMER` now names the caller as approver, as `RT-APP` does, so r68 runs in either demo.
 
-### What's left before publishing
+### Published with these unverified (coordinator, 2026-11-23)
+
+The user presents the assets to the company from Test2, so 0.3.0 is published without the parts below, and the docs say so:
+- The operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet. The click-through list was never run.
+- `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code. The User-profile tokens were never created, so `_packGuards`'s refusal test, the hub's P2, P3 and P6, and the operator checks haven't run.
+- The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated.
+
+### What was left before publishing
+
+As of 2026-11-23, items 1 and 4 are done (see the release record below); 2 and 3 are still open.
 
 1. **Reliable outbound delivery 0.3.0 in the catalog.** Alert-to-Action declares the hub as a dependency, and the `app` channel needs its 0.3.0.
 2. **The user's click-through** (`tests/CLICK-THROUGH-0.3.0.md`) in Test: both pages in a browser, at phone width and in the Vantiq mobile app, including the hub's probe P5 (a decision tapped on the phone is recorded as the user's). Anything it finds is fixed and the suites rerun.
@@ -810,6 +821,35 @@ r67 now also refuses a renamed copy listing a shipped class, a change to `riseSu
 4. **The coordinator's go to publish.** Then, in order: publish the candidate; take the Test2 lock in its own call; install it in Test2 by plain reinstall; run the release window (the 0.2.0 regression suites under the email demo, the `app` suites, and the offline checks); run one smoke triage per new pack with the real key (about $0.10); update `asset.json` to 0.3.0 with its verifications; run `check_assets`; release the lock.
 
 Not blocking, but open: the evaluation sets for the two new packs (proposed, not approved to run), and the backlog item to move pumps onto `triageFlowPack` at the next evaluated release.
+
+## Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)
+
+Published with the parts under *Published with these unverified* still unverified, on the coordinator's go, for the user's company presentation. Reliable outbound delivery 0.3.0 was already installed in Test2 (catalog version 8).
+
+- **Before:** Alert-to-Action's Test2 configuration was `{"approver": "approver@example.com", "escalationApprover": "supervisor@example.com", "technicians": ["technician@example.com"]}` (the final configuration from 0.2.0). Restore it after the presentation.
+- **Install:** plain reinstall keeping that configuration. The other assets' configurations were unchanged. `triageFlow`'s compiled script was unchanged (`b9e8b02f…`); `triageFlowPack`, the Client, `Pack`, `PackTriageResult` and the two generators were present. `healthCheck`: healthy, 0.3.0, no issues.
+- **Release window** (`tests/test2_window.py release`): the hub's configuration recorded, `testMode` on, restored field by field afterwards (healthy, `testMode` off).
+  - Email demo: 65 of 66, the 0.2.0 regression suites and the 0.3.0 ones. r29 had no finished report, the runner's known timeout, and passed when run alone.
+  - In-app approval: 3 of 3. Demo off: 1 of 1. Offline checks: email demo 1 of 1, `app` demo 2 of 2.
+  - So 73 of 73.
+- **Smoke triage** with gpt-4.1-mini, after `loadPack` added the two manuals:
+  - T-14 transformer (`utility-distribution`): severity 3, category `overload`, 4 passages, no fallback; the steps start with moving load off feeder 7 and repairing the fan.
+  - S-3 spindle (`discrete-manufacturing`): severity 4, category `bearing`, 4 passages, no fallback.
+- **Test2 set up to present:** `{"demoMode": true}` (approvals on the screen), the four packs loaded and identical to the shipped ones, no open incidents, `healthCheck` healthy and offline. One warning remains, "No escalationApprover is set", which is wrong in an `app` demo, where level 2 asks the presenter again (fix in the next release).
+- **Rehearsal** (pumps, through the procedures the screen calls, as the token's user): P-101 waited for approval 47 s after Start demo; the vibration alarm had already joined; lubrication, severity 3, no fallback; the approval was in `listMyApprovals`; `decideApproval` recorded it; mock ticket raised; closed 73 s after the start. No incident left open.
+- **Model spend:** the two smoke triages and the rehearsal, about 10 model calls, well under the $0.10 allowed. The regression suites use the stub model.
+
+## Docs-only republish (Test2, 2026-11-23, catalog version 16)
+
+The coordinator found that catalog version 15 shipped `AGENTS.md` still calling 0.3.0 unreleased. Fixed, with the other wording a released asset shouldn't carry:
+- `AGENTS.md`: a plain 0.3.0 title, checked against the released files on 2026-11-23, no "in development" line or "(may change in 0.3.0)" marker, `healthCheck`'s pack checks, and the escalation warning below as a pitfall.
+- README, field kit and `tests/PRESENTATION-RUN.md`: the approval is ready about 50 seconds after Start demo (42 and 47 s in the two Test2 runs), not 35 or 40. In an `app` demo `healthCheck` warns that no escalationApprover is set; the docs say to ignore it there.
+
+No code, type, flow or Client changed. Published again as 0.3.0 and reinstalled under the Test2 lock (19:19:07Z to 19:21:03Z) with the presentation configuration `{"demoMode": true}`:
+- `AGENTS.md` on the server starts with the new title.
+- `triageFlow` (`b9e8b02f…`) and `triageFlowPack` (`757a7d65…`) compiled scripts, every asset's configuration and the four loaded packs were the same before and after.
+- `healthCheck`: healthy and offline, no issues; the escalationApprover warning only.
+- One pumps run through the screen's procedures: awaiting approval after 42 s, lubrication, severity 3, no fallback, vibrationHigh joined; decided with `decideApproval`; mock ticket MOCK-FA2A9A31 raised and closed after 68 s. No incident left open.
 
 ## Status
 
@@ -823,5 +863,5 @@ Not blocking, but open: the evaluation sets for the two new packs (proposed, not
 - **Platform:** B24 (A19) is fixed on build `3aff8d0`. A20, a procedure call in `&&` or `||` that always runs, and A21, JSON documents parsed on reading, are recorded for FINDINGS.
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
-- **0.3.0:** built in Test only; see *0.3.0 build*. The pump prompt is proven unchanged. The independent review's 11 findings are fixed, and the Test suites pass 14 of 14. The operator screen (both pages) is saved in Test. `AGENTS.md` describes 0.3.0 as not yet released. What's left before publishing is listed under *0.3.0 build*.
+- **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. Still unverified, as the docs say: the screen in a browser or the mobile app, `user`-profile callers, and the two new packs' evaluation.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

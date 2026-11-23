@@ -13,13 +13,20 @@ About 10 minutes in a namespace connected to the accelerator catalog. You need a
 3. **Alert-to-Action, in demo mode.** Install `com.vantiq.accel.ops.AlertToAction` with `{demoMode: true}`. PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions install with it on their defaults: no message channel on, tickets kept in Vantiq's mock.
 4. **Check.** `com.vantiq.accel.ops.AlertToAction.healthCheck()` must return `healthy: true` with `demo.offline: true`. If it doesn't, the `issues` list says which install to redo.
 5. **Open the operator screen.** In the IDE, open the Client `com.vantiq.accel.ops.OperatorScreen` and launch it. On a phone, sign in to the Vantiq mobile app with the same account and namespace and open Operator screen there. Your username id shows under the title.
-6. **Dry run.** Press Start demo with Pump station chosen. After about 40 seconds P-101 shows an incident waiting for approval. Reset with `closeIncident("P-101", "dry run")`.
+6. **Dry run.** Press Start demo with Pump station chosen. After about 50 seconds P-101 shows an incident waiting for approval. Reset with `closeIncident("P-101", "dry run")`.
 
 If the namespace already has Reliable outbound delivery from before 0.3.0, the install leaves it as it is, and `healthCheck` says the hub has no `app` channel. Reinstall the hub from the catalog, or install Alert-to-Action with `{demoMode: true, demoApprovalChannel: "email"}` and the hub with `{testMode: true}` for 0.2.0's email demo, where `demoDecide` plays the approver.
 
 In demo mode nothing leaves the namespace except the calls to OpenAI: the approval waits on the screen, technician messages are skipped (or captured in the email demo), tickets stay in the mock, and the demo refuses to run if a dependency could send for real.
 
 Press Start demo yourself, signed in as a namespace developer: it writes the demo asset, and only the person who pressed it can approve.
+
+## Not verified yet
+
+Know these before you present 0.3.0:
+- The operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet. Rehearse once, on the namespace and device you'll present from.
+- `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code. Present as a namespace developer.
+- The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Say so when you show them; the screen marks them too.
 
 ## Demo script
 
@@ -41,7 +48,7 @@ Point at the loop diagram: SplitByGroup keeps state per asset, CachedEnrich read
 
 ### 3. The incident and the diagnosis (2 minutes)
 
-About 35 seconds after the start, the incident appears in the open incidents. Open it.
+About 35 seconds after the start, the incident appears in the open incidents, and about 50 seconds in it waits for approval with the AI's proposal. Open it.
 
 > "The handler opened a collaboration for this pump and asked the triage agent what's going on. The agent searched the pump's manual, found the section on high bearing temperature, and combined it with the operator's note that the oil looked low. It proposes low lubricating oil, gives the steps from the manual, and rates it severity 3 of 5."
 
@@ -235,7 +242,7 @@ Reinstall Alert-to-Action without `demoMode` and with `approver` set, Reliable o
 | The screen opens on a sign-in page | The browser or app isn't signed in to the server | Sign in with an account that's a member of the namespace |
 | Start demo shows an error | You're signed in with the `user` profile, which can't write the demo asset, or demo mode is off | Start it as a namespace developer, or install with `demoMode: true` |
 | No Approve button on the incident | You aren't its approver: in a demo, someone else pressed Start demo | Press Start demo yourself, after `closeIncident` on the open incident |
-| No incident 40 seconds after Start demo | The asset already has an open incident, or the generator is still running from an earlier start | Start demo says so; `closeIncident("P-101", "reset")`, wait a minute, start again |
+| No incident a minute after Start demo | The asset already has an open incident, or the generator is still running from an earlier start | Start demo says so; `closeIncident("P-101", "reset")`, wait a minute, start again |
 | Incident `failed` at `demo` | A dependency isn't offline | Read `error.message`, fix as above |
 | Incident `failed` at `approval` with `notConfigured` | No approver set outside demo mode | Set `approver`, or `MonitoredAsset.approver` |
 | Incident `failed` at `approval` with `approvalUndeliverable` | The hub's channel is inactive or rejected the message | Check `com.vantiq.accel.notify.Hub.healthCheck()` and the delivery log |

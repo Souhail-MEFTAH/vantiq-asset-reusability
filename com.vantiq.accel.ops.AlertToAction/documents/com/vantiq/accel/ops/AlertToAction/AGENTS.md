@@ -1,8 +1,6 @@
-# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0, not yet released
+# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0
 
-Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.3.0 files on 2026-11-16.
-
-0.3.0 is in development: 0.2.0 is the release. Lines marked "(may change in 0.3.0)" can still change before it ships.
+Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the released 0.3.0 files on 2026-11-23.
 
 ## What it does
 
@@ -18,7 +16,7 @@ It doesn't:
 Call only what's listed here. Everything else installs hidden and can change in any release.
 
 Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.accel.ops.<code>`: `invalidRequest`, `notFound`, `notConfigured`, `conflict`, `demoModeOff`, `demoNotOffline`, `weakensStopRules`, `notAllowed`):
-- `healthCheck(): Object`: `{healthy, issues, warnings, ...}`; healthy when `issues` is empty. Checks the dependencies, the approver and, in demo mode, that nothing can send for real. It also reports an issue when the last three triages within 24 hours all fell back on a model or connector error, read from stored incidents with no model call (`recentTriage`). One five-token model call.
+- `healthCheck(): Object`: `{healthy, issues, warnings, ...}`; healthy when `issues` is empty. Checks the dependencies, the approver and, in demo mode, that nothing can send for real. It also reports an issue when the last three triages within 24 hours all fell back on a model or connector error, read from stored incidents with no model call (`recentTriage`). It lists the packs (`packs`), warns about a pack that differs from its shipped version and about `StopCriteria` looser than their class's pack, and reports a `pack` or `language` setting that names no such pack. One five-token model call.
 - `getIncident(incident: String): Object`: one incident in full. Takes an incident id (`INC-...`) or an asset id for its newest open incident.
 - `listIncidents(status?: String, assetId?: String, limit?: Integer): Object[]`: short views, newest first. `status: "open"` means not closed.
 - `closeIncident(incident: String, reason: String): Object`: withdraws an open incident: cancels its approval, removes its escalation timer, closes its collaboration. A raised ticket stays open in the ITSM system. Throws `conflict` while the incident is being opened or its ticket raised.
@@ -29,7 +27,7 @@ Service `com.vantiq.accel.ops.AlertToAction` (errors are thrown as `com.vantiq.a
 - `compose(incident: Object, triage: Object, includeModelText: Boolean): String`: writes the summary before screening. No side effects.
 - `screenState(): Object` and `listAssets(limit?: Integer): Object[]`: what the operator screen reads: the version, demo mode, the approval channel, the labels and the packs with a demo scenario; and the assets with their state. Only read, and take no identity.
 - `listPacks(): Object[]` and `getPack(name: String): Object`: the industry and language packs this namespace can use, loaded or shipped. Only read.
-- `loadPack(name: String): Object` and `savePack(pack: Object, allowWeaker?: Boolean): Object`: store a shipped pack, or one of your own, after validation, and apply an industry pack's stop criteria. A pack that loosens a shipped pack's stop rules is refused (`weakensStopRules`) unless `allowWeaker` is true. Every change writes an audit record. Only a namespace developer or admin can write packs (`notAllowed` otherwise). (may change in 0.3.0)
+- `loadPack(name: String): Object` and `savePack(pack: Object, allowWeaker?: Boolean): Object`: store a shipped pack, or one of your own, after validation, and apply an industry pack's stop criteria. A pack that loosens a shipped pack's stop rules is refused (`weakensStopRules`) unless `allowWeaker` is true. Every change writes an audit record. Only a namespace developer or admin can write packs (`notAllowed` otherwise).
 - `startDemo(pack?: String): Object`, `demoDecide(incident: String, decision: String, comment?: String): Object`, `demoCloseTicket(incident: String): Object`: demo mode only; they throw `demoModeOff` otherwise and `demoNotOffline` when a dependency could send for real.
 
 Service `com.vantiq.accel.ops.TriageAgent` (native agent, dispatch on `com.vantiq.accel.ai.Generative`):
@@ -91,6 +89,8 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - A raise that another raise is still creating returns status `creating` with no number; this version doesn't read `TicketRaised`.
 - ITSM ticket actions' `TicketChanged` isn't reliable. A missed one leaves the incident in `ticketRaised` until the asset's next alert, which reads the ticket's status, closes the incident and opens a new one; `healthCheck` counts the incidents still waiting.
 - A resolved ticket keeps its key until it closes, so a condition that comes back in between gets a new incident whose raise returns the resolved ticket (`created: false`).
+- Not verified in 0.3.0: the operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet; `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code; and the `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Don't describe these as tested.
+- In an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
 - Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation doesn't pass: 0.2.0's run missed one threshold by one case, and a fast rise an operator reported in a note got severity 3 (README, Evaluation).
 
 ## Don't

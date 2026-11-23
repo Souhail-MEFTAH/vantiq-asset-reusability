@@ -17,8 +17,8 @@ For a demo in a namespace on Vantiq 1.45 or later. You need an OpenAI API key an
 1. **Create the Secret.** In the IDE, add a Secret that holds your OpenAI key, for example `openai`.
 2. **Install AI Foundation** (`com.vantiq.accel.ai.Foundation`) with `{openAIKeySecret: "openai"}`.
 3. **Install Alert-to-Action** with `{demoMode: true}`. PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions install with it on their defaults, and with those nothing leaves the namespace except model calls: no message channel is on, and tickets go to the mock.
-4. **Open the operator screen.** In the IDE, open the Client `com.vantiq.accel.ops.OperatorScreen` and launch it, or go to `https://<your server>/ui/rtc/index.html?run=com.vantiq.accel.ops.OperatorScreen&targetNS=<your namespace>`. On a phone, sign in to the Vantiq mobile app with the same account and namespace, and open Operator screen there.
-5. **Press Start demo.** Pump P-101 starts sending readings. After about 35 seconds its incident appears with the AI's proposed diagnosis. Open it, check the proposal, and press Approve. The ticket is raised in the mock ITSM system. You can approve because you pressed Start demo; anyone else sees the approval but can't decide it.
+4. **Open the operator screen.** In the IDE, open the Client `com.vantiq.accel.ops.OperatorScreen` and launch it, or go to `https://<your server>/ui/rtc/index.html?run=com.vantiq.accel.ops.OperatorScreen&targetNS=<your namespace>`. On a phone, sign in to the Vantiq mobile app with the same account and namespace, and open Operator screen there. The screen hasn't been opened in a browser or the app yet (see [Limits](#limits)).
+5. **Press Start demo.** Pump P-101 starts sending readings. Its incident appears after about 35 seconds, and waits for you with the AI's proposed diagnosis about 50 seconds in (47 seconds in a rehearsal on Test2). Open it, check the proposal, and press Approve. The ticket is raised in the mock ITSM system. You can approve because you pressed Start demo; anyone else sees the approval but can't decide it.
 
 If Reliable outbound delivery is already installed at a version before 0.3.0, reinstall it from the catalog first, or install Alert-to-Action with `{demoMode: true, demoApprovalChannel: "email"}` for 0.2.0's email demo. The install leaves dependencies that are already installed as they are.
 
@@ -254,7 +254,7 @@ Detection doesn't change with the pack: every pack uses the temperature, tempera
 
 ## Operator screen and in-app approval
 
-The Client `com.vantiq.accel.ops.OperatorScreen` runs in a browser and in the Vantiq mobile app, as the person signed in. It shows:
+The Client `com.vantiq.accel.ops.OperatorScreen` is built for a browser and the Vantiq mobile app, and runs as the person signed in. It hasn't been opened in either yet (see [Limits](#limits)). It shows:
 - the assets and their state, and the open incidents with their severity and stop flag;
 - the approvals waiting for you;
 - an incident's readings against its limits, the AI's proposal (labelled as proposed by AI), what the safety screen removed, the approval, the ticket and the history;
@@ -266,7 +266,7 @@ It updates when `IncidentChanged` is published, and has a Refresh button for a p
 ## Demo mode
 
 `demoMode: true` runs the whole loop with nothing leaving the namespace except model calls:
-- `startDemo(pack?)` writes the pack's demo asset (for pumps, `P-101`: limit 80 °C, dwell 20 s), loads the pack's stop criteria and manual into the index and runs the pack's Event Generator, one reading every 2 seconds for a minute. The incident opens after about 35 seconds. For the pump, the vibration crosses its limit about 40 seconds in, and that second alarm joins the open incident. The operator screen's Start demo calls it.
+- `startDemo(pack?)` writes the pack's demo asset (for pumps, `P-101`: limit 80 °C, dwell 20 s), loads the pack's stop criteria and manual into the index and runs the pack's Event Generator, one reading every 2 seconds for a minute. The incident opens after about 35 seconds and waits for approval once the triage is done, about 50 seconds in. For the pump, the vibration crosses its limit about 40 seconds in, and that second alarm joins the open incident. The operator screen's Start demo calls it.
 - With `demoApprovalChannel: "app"` (the default), the person who called `startDemo` becomes the demo asset's approver at both levels, and decides on the operator screen.
 - With `demoApprovalChannel: "email"`, approvers default to `example.com` addresses as in 0.2.0, and `demoDecide("P-101", "approve")` simulates the approver's reply with Vantiq's native `Test.sendMockSourceEvent` on the hub's email or chatbot source. The reply takes the hub's real path, where the approval code and the approver's address are checked, and the ITSM asset still verifies the approval.
 - Technicians default to `technician@example.com`, and escalation comes after 120 seconds.
@@ -385,11 +385,15 @@ Stop-at-once cases were answered once per suite: 1 of 26 answers got a severity 
 ## Verify
 
 1. `com.vantiq.accel.ops.AlertToAction.healthCheck()` returns `healthy: true`. Read `warnings` too.
-2. In a demo namespace: open the operator screen and press Start demo. After about 40 seconds P-101 shows an incident in `awaitingApproval`. Approve it: it moves to `ticketRaised` with a ticket number. `demoCloseTicket("P-101")` closes it. In the email demo, `demoDecide("P-101", "approve")` takes the place of the button.
+2. In a demo namespace: open the operator screen and press Start demo. After about 50 seconds P-101 shows an incident in `awaitingApproval`. Approve it: it moves to `ticketRaised` with a ticket number. `demoCloseTicket("P-101")` closes it. In the email demo, `demoDecide("P-101", "approve")` takes the place of the button.
 3. Outside demo mode: publish an `Alert` for an asset of yours and answer the approval request in your channel.
 
 ## Limits
 
+- **Not verified in 0.3.0.**
+  - The operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet. How it lays out, how it reads on a phone, and whether a decision tapped in the mobile app is recorded as that person's are unchecked.
+  - `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code (`notAllowed` and `notApprover` are expected). So do `retryTicket` and `demoDecide` as `user`.
+  - The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated: their severities and steps haven't been measured.
 - Detection covers high temperature, a fast temperature rise and high vibration. Other conditions come in as `Alert` events from your own detection (see [Fitting it to your equipment](#fitting-it-to-your-equipment)).
 - One open incident per asset: a different condition on the same asset while an incident is open opens no second incident. It is recorded in `repeatAlerts` and sent to the people working on the incident. Two alerts within the moment it takes to record the first incident aren't compared, so the second is dropped.
 - An incident interrupted while opening or raising its ticket can be withdrawn after ten minutes. An open collaboration whose incident passed its 90 days is closed by the asset's next alert, which then opens a new incident; `healthCheck` names any that are waiting.
@@ -405,7 +409,7 @@ Stop-at-once cases were answered once per suite: 1 of 26 answers got a severity 
 - **Video verification** of camera alerts (a frame burst around the alert, checked by a vision model) is an extension point, not built. It needs the organization's `documentExpansion` quota, which only a system administrator can set: without it, Temp Blobs such as video frames can't be created. The place for it is a step between detection and triage that adds a verdict to the alert.
 - After changing your OpenAI key, run `healthCheck`; if it still shows the old key, reinstall AI Foundation.
 - **Packs.** Only `pumps` is evaluated. In a namespace with no `StopCriteria` row for a class a pack lists, 0.3.0 checks the pack's stop criteria, which 0.2.0 didn't; the evaluation ran with the row, as `startDemo` and `loadPack` write it. Detection reads temperature, its rise and vibration for every pack. The summary, the audit details and the error messages are in English whatever the language pack, and only `en` ships.
-- **Operator screen.** In an `app` demo, only the person who pressed Start demo can approve. Outside a demo, `app` approvers need a Vantiq account in the namespace and must open the screen to see a request: nothing is sent to them. A `user`-profile operator should be able to read the screen and decide their own approvals, but not press Start demo; that isn't tried yet with a `user` token.
+- **Operator screen.** In an `app` demo, only the person who pressed Start demo can approve. Outside a demo, `app` approvers need a Vantiq account in the namespace and must open the screen to see a request: nothing is sent to them. A `user`-profile operator can't press Start demo, which writes the asset model. In an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
 - **Upgrade step.** A fresh install compiles the triage flow's output schema, but a plain reinstall over an existing install keeps the old one unless the flow itself changes, and an installed flow can't be edited (NOTES, A15; platform finding I22). So a version that changes `TriageResult` also renames the flow's task, as 0.2.0 did; a plain reinstall then compiled the new fields in Test2. After upgrading, check that `triageFlow`'s `script` has the new fields. Don't uninstall to force a recompile: that also removes dependencies nothing else uses and drops their data (NOTES, A17). After upgrading from 0.1.0, also call `addStopCriteria` for your equipment classes.
 - **The AI evaluation doesn't pass.** 0.2.0's run missed the held-out judge threshold by one case (see [Evaluation](#evaluation)). Treat the severity and the steps as a proposal to check, and keep the plant's own trip protection.
   - **Stop-at-once cases can still be underrated (a safety issue).** With a `StopCriteria` row for the class, the code decides the stop for the stop limits, the rise and the observations its patterns cover. Wording no pattern covers, a stop criterion the row doesn't hold, and a class with no row rest on the model, which doesn't always flag them. In run 6, a fast rise an operator reported in a note (h22) got severity 3 in both its answers; every other stop-at-once answer was right.

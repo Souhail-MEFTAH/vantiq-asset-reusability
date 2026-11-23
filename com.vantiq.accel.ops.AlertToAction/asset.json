@@ -3,7 +3,7 @@
  "name": "com.vantiq.accel.ops.AlertToAction",
  "title": "Alert-to-Action",
  "formerTitle": null,
- "version": "0.2.0",
+ "version": "0.3.0",
  "class": "Solution accelerator",
  "stage": "Validation",
  "wave": "1 Differentiate",
@@ -11,7 +11,7 @@
  "badges": [],
  "owner": null,
  "backup": null,
- "summary": "An equipment alert becomes an approved ITSM ticket on native Vantiq parts (Dwell and Threshold, collaborations, Escalate, a native triage agent over a manual index), with screened outbound text, Teams, Slack or email approval and a governed ticket write. Supersedes the PumpAITroubleshooting sample; includes a field kit and an offline demo mode.",
+ "summary": "An equipment alert becomes an approved ITSM ticket on native Vantiq parts, with screened outbound text and a governed ticket write. 0.3.0 adds an operator screen where the approver decides, and industry packs as data (pumps, a distribution transformer, a CNC spindle). Supersedes the PumpAITroubleshooting sample.",
  "dependsOn": [
   "com.vantiq.accel.ai.Foundation",
   "com.vantiq.accel.guardrails.Guardrails",
@@ -30,6 +30,66 @@
  "notes": "NOTES.md",
  "assistantContext": "AGENTS.md",
  "verifications": [
+  {
+   "version": "0.3.0",
+   "build": "1.45.0-SNAPSHOT 55f6b15",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-23",
+   "checks": [
+    "install",
+    "healthCheck",
+    "sample run"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Docs-only republish (2026-11-23): catalog version 16, plain reinstall with Test2's presentation configuration; AGENTS.md on the server describes the released 0.3.0; triageFlow and triageFlowPack compiled scripts, every configuration and the four loaded packs unchanged; healthCheck healthy and offline; one pumps run from Start demo to the closed ticket in 68 s."
+  },
+  {
+   "version": "0.3.0",
+   "build": "1.45.0-SNAPSHOT 55f6b15",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-23",
+   "checks": [
+    "install",
+    "healthCheck",
+    "release suite",
+    "sample run"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, Release (Test2, 2026-11-23): catalog version 15, plain reinstall keeping its configuration and the other assets'; triageFlow's compiled script unchanged; healthCheck healthy; release window 73 of 73 (r29 rerun alone after the runner's known timeout); one real triage per new pack, no fallback; one rehearsal on the app demo from Start demo to the closed ticket."
+  },
+  {
+   "version": "0.3.0",
+   "build": "1.45.0-SNAPSHOT 55f6b15",
+   "namespace": "AssetReusability_Test",
+   "date": "2026-11-23",
+   "checks": [
+    "release suite"
+   ],
+   "result": "pass",
+   "evidence": "NOTES.md, 0.3.0 build: 14 of 14 app-demo suites, and the prompt-hash proof: the pump triage matches 0.2.0 in all 62 cases, with triageFlow unchanged."
+  },
+  {
+   "version": "0.2.0",
+   "build": "1.45.0-SNAPSHOT 55f6b15",
+   "namespace": "AssetReusability_Test2",
+   "date": "2026-11-23",
+   "checks": [
+    "healthCheck"
+   ],
+   "result": "pass",
+   "evidence": "tools/reverify.py, verification/AssetReusability_Test2/runs/20261123T180806Z.json; healthCheck: healthy; GenAI flows: 3 flows, first snapshot; 1 import vantiq.template_helpers (B24): ops.TriageAgent:triageFlow; build: no saved run to compare with"
+  },
+  {
+   "version": "0.3.0",
+   "build": "1.45.0-SNAPSHOT 3aff8d0",
+   "namespace": "AssetReusability_Test",
+   "date": "2026-11-16",
+   "checks": [
+    "security review"
+   ],
+   "result": "partial",
+   "evidence": "NOTES.md, Independent review (2026-11-16, 0.3.0): 11 findings on the new paths, all fixed or documented. user-profile callers untested (no token), and the screen not opened in a browser."
+  },
   {
    "version": "0.2.0",
    "build": "1.45.0-SNAPSHOT 3aff8d0",
