@@ -15,7 +15,7 @@ The MCP tool policy's review was updated for 0.3.0 on 2026-10-30. Tool pinning m
 | MCP tool policy (MCP Client Kit) | 0.3.0 | [NOTES](../com.vantiq.accel.mcpclient.ClientKit/NOTES.md) | 0 | 3 | 8 | | |
 | Extraction Review Queue (Document Intake) | 0.2.3 | [NOTES](../com.vantiq.accel.intake.DocumentIntake/NOTES.md) | 0 | 1 | 5 | | |
 | PII Redaction and Safety Screen (Guardrails) | 0.2.3 | [NOTES](../com.vantiq.accel.guardrails.Guardrails/NOTES.md) | 0 | 1 | 7 | | |
-| Reliable outbound delivery (Notification Hub) | 0.2.4 | [NOTES](../com.vantiq.accel.notify.Hub/NOTES.md) | 0 | 3 | 6 | | |
+| Reliable outbound delivery (Notification Hub) | 0.3.0 (review covers 0.2.3) | [NOTES](../com.vantiq.accel.notify.Hub/NOTES.md) | 0 | 3 | 6 | | |
 | AI evaluators for Vantiq Tests | 0.1.1 | [NOTES](../com.vantiq.accel.eval.Evaluators/NOTES.md) | 0 | 2 | 4 | | |
 | Governed ITSM ticket actions | 0.1.1 | [NOTES](../com.vantiq.accel.itsm.TicketActions/NOTES.md) | 0 | 1 | 6 | | |
 | Alert-to-Action | 0.2.0 (review covers 0.1.0) | [NOTES](../com.vantiq.accel.ops.AlertToAction/NOTES.md) | 0 | 0 | 4 | | |

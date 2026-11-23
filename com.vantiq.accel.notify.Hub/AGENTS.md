@@ -1,6 +1,6 @@
 # Reliable outbound delivery (`com.vantiq.accel.notify.Hub`) 0.3.0
 
-Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/notify/Hub/README.md`. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.3.0 files on 2026-11-16.
+Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/notify/Hub/README.md`. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.3.0 files on 2026-11-23.
 
 ## What it does
 
@@ -123,9 +123,7 @@ Dependencies: None.
 - Installed resources are read-only (`io.vantiq.installed.resource.update`), and a reinstall replaces them. Change behaviour through the settings, or call the interface from a service of your own.
 - For an operator screen, build a Client that lists `listMyApprovals()` and calls `decideApproval` from a button, under the signed-in person's login. Show the approval's `code` as a reference people can read out. Never pass a user name or id to the hub from the Client: there is no parameter for it, and the hub ignores any field that claims one.
 - Subscribe to `ApprovalDecided`, publish `RequestApproval` from a VEH, and carry your own ids in `context` and `requestId`. Give a governed action its key in `context` (the ITSM asset reads `context.ticketKey`).
-- A `user`-profile caller can't write `DeliveryLog` or `Approval` (N17). So it can't ask, send or cancel directly; call the hub from your own procedure that runs with a developer profile. It can decide in-app through `decideApproval`. Two things are still unchecked:
-  - whether such a caller can create approvals through `askApprover` or the `RequestApproval` event, which run in the hub's rule (finding 11);
-  - the in-app path itself, under a `user`-profile token.
+- A `user`-profile caller can't write `DeliveryLog` or `Approval` (N17). So it can't ask, send or cancel directly; call the hub from your own procedure that runs with a developer profile. Whether such a caller can create approvals through `askApprover` or the `RequestApproval` event, which run in the hub's rule, is unchecked (finding 11).
 - `HubAssembly.generateResourceConfigs` builds each source's `config`, writing every Secret-typed setting as `/system.secrets/<name>` or `@secrets(<name>)`, because a Secret name mapped straight onto a source credential is refused (N1). Reuse that pattern in a new sending asset. It deletes and rewrites the hub's own overlays on every install (N25), so hand edits to them don't survive.
 - When copying approval code:
   - match chat replies on `from.id` (or `from.aadObjectId`), never `from.name`, and refuse approvers that aren't ids;
@@ -134,6 +132,7 @@ Dependencies: None.
 
 ## Known pitfalls
 
+- In-app approval is verified for developer and admin callers only. Probes P2, P3 and P6 for callers with only the `user` profile haven't run. Until they do, it is unknown whether such a caller can add its decision record, whether the rule applies it, and whether `decideApproval` can wait for the outcome. Operators usually have only that profile, so don't promise in-app approval by operators as working.
 - Every channel installs inactive. A send there is `skipped` with `com.vantiq.accel.notify.channelInactive`, and an email or chat approval ends `undeliverable`. A change to a `...Active` setting or a Secret's value takes effect only on a reinstall with the whole configuration (N4).
 - `testMode: true` at install is the only dry run where the hub is installed: native Mock Mode is refused on installed sources, and a `mockMode` overlay is ignored, so a real send is attempted (B21). Captures show `mocked: true`. Simulate replies with `Test.sendMockSourceEvent`, which works on inactive sources (N21), and failures with `[mock:fail-transient]`, `[mock:fail-once]` or `[mock:fail-permanent]` in the message.
 - An in-app approver is a Vantiq username, which is an opaque id on most servers, not the sign-in name: people can change their sign-in name, so it's never matched. Read the id with `whoAmI()` as that person.

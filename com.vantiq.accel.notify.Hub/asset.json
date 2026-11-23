@@ -25,6 +25,30 @@
   "assistantContext": "AGENTS.md",
   "verifications": [
     {
+      "version": "0.3.0",
+      "build": "1.45.0-SNAPSHOT 55f6b15",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-11-23",
+      "checks": [
+        "install",
+        "healthCheck",
+        "sample run"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.3.0: catalog v8; plain reinstall with its configuration, unchanged by name; healthCheck healthy on 0.3.0 with app ready; in-app request, decision and getApproval round trip as a developer, cleaned up; Alert-to-Action 0.2.0 healthCheck healthy; 58 GenAI flow imports unchanged. In-app approval for user-profile callers unverified: probes P2, P3, P6 not run."
+    },
+    {
+      "version": "0.3.0",
+      "build": "1.45.0-SNAPSHOT 55f6b15",
+      "namespace": "AssetReusability_Test",
+      "date": "2026-11-23",
+      "checks": [
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md 0.3.0: tests/app_approval_tests.py --replies --itsm, 44/44 (also 44/44 on 3aff8d0), every send mocked or skipped. In-app approval for user-profile callers unverified: probes P2, P3, P6 not run."
+    },
+    {
       "version": "0.2.4",
       "build": "1.45.0-SNAPSHOT 11bf5b9",
       "namespace": "AssetReusability_Test2",

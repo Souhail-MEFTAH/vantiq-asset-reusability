@@ -2,12 +2,25 @@
 
 Formerly Notification Hub. The newest entry comes first: the 0.3.0 build, the in-app approval design it follows, then 0.2.4, 0.2.3, 0.2.2, 0.2.1 and 0.2.0, then the original 0.1.0 notes.
 
-# 0.3.0 notes (built on disk, not yet saved or published, 2026-11-16 UTC)
+# 0.3.0 notes (published 2026-11-23 UTC, catalog version 8)
 
 The in-app approval release, built in the repository on the coordinator's brief of 2026-11-16, while Alert-to-Action holds its 0.2.0 release window. The design is in the next section.
 
 ## Status
 
+- **In-app approval is verified for developer and admin callers only.** Probes P2, P3 and P6 for callers with only the `user` profile haven't run, because the User-profile tokens were never created. It is unknown whether such a caller can add its `AppDecision` record (P2), whether the rule then applies it (P3), and whether `decideApproval` can wait for the outcome (P6). Operators usually have only that profile. The coordinator decided on 2026-11-23 to publish with this part unverified; the README's limits and `AGENTS.md` say so.
+- **Published on 2026-11-23** from `AssetReusability_Test` to `AssetReusability_Catalog`, as catalog **version 8**, with a change log that states the unverified part. Build 1.45.0-SNAPSHOT `55f6b15`, built 2026-11-17.
+  - **Before publishing:** the suite was rerun in Test on `55f6b15` with `--replies --itsm`: **44/44**, the same as on `3aff8d0`. The updated README and `AGENTS.md` were uploaded first.
+- **Installed in `AssetReusability_Test2`** with a plain `Subscriber.installAssembly`, under the lock, which was taken with `mkdir` in a call of its own (18:09:24 to 18:10:59 UTC). No uninstall.
+  - **Configuration:** recorded by name first: `{emailActive: false, teamsActive: false, slackActive: false, smsActive: false}`, no `testMode`, one record. The install used exactly that, and it read back unchanged.
+  - **Existing rows kept:** 110 `DeliveryLog` and 64 `Approval` rows. All 58 GenAI flows' imports were unchanged before and after (B24).
+  - **Verification, 9/9:**
+    - `healthCheck` healthy at 0.3.0, `approvalChannels: ["app"]`, `app` ready, rule active.
+    - All six sources inactive and not mocked. The README and `AGENTS.md` documents installed.
+    - One in-app request, `listMyApprovals`, `decideApproval` recorded under my own id, and `getApproval`, all cleaned up afterwards (approval, decision, waiter, timer).
+    - Alert-to-Action 0.2.0's `healthCheck` healthy, with no issues; its delivery dependency now reports `approvalChannels: ["app"]`.
+- **`asset.json`:** two 0.3.0 verifications on `55f6b15`: the release suite in Test, and install, `healthCheck` and a sample run in Test2. Both note the unverified part.
+- **Checks:** `check_agents_md.py` ok (160 lines, 19 signatures). `check_assets.py --catalog`: the hub has only the "no owner or backup yet" warning.
 - **Saved to `AssetReusability_Test` on 2026-11-16, on the coordinator's go.**
   - What was saved: the README and AGENTS.md documents; the types `AppDecision` and `Approval`; 19 procedures (9 new, 10 changed); the rules `AppDecisionIn` and `ApprovalWaiting`; the Hub service; the project (86 resources).
   - Compile: 0 errors across the 63 procedures, 3 services and 7 rules. All 7 rules are active.

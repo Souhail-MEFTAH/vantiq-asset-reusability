@@ -227,6 +227,8 @@ Email recipients, `data.from` and email approvers can be written the way mail cl
 
 ### In-app approval
 
+Verified for developer and admin callers only; for callers with only the `user` profile it is unverified (see [Limits](#limits)).
+
 Ask with `channel: "app"` and the approver's Vantiq username:
 
 ```
@@ -423,7 +425,12 @@ Every path above was tested with mocks only. A live test needs these:
 - A chat reply counts only when its Bot Framework `from.id` (or, for an Azure AD object id, `from.aadObjectId`) is the approver's. Display names are never matched, because anyone can set one, and approvers given by display name are refused (0.2.3).
 - Approval requests are text. Card buttons work only when they send a `message` activity (see above).
 - No quorum, delegation or reminders. One approver decides, named by one Vantiq username for in-app approvals; there are no group approvers yet.
-- In-app approval hasn't yet been run by a caller with only the User profile, from a browser Client or from the mobile app. It was tested in a scratch copy with a developer's identity: see the asset's NOTES.
+- **In-app approval is verified for developer and admin callers only.** Probes P2, P3 and P6, which test it for a caller with only the `user` profile, haven't run:
+  - P2: whether such a caller may add its `AppDecision` record;
+  - P3: whether the hub's rule then applies the decision;
+  - P6: whether `decideApproval` can wait for the outcome.
+
+  Operators usually have only the `user` profile, so in-app approval by operators is unverified until those probes pass. It hasn't been run from a browser Client or from the mobile app either.
 - Chat approvals with an Azure Bot created after 31 July 2025 are unconfirmed: such bots are single-tenant, and the CHATBOT source has no tenant ID setting. Use in-app approval until product confirms it.
 - Blocking waits hold a thread, so they're capped at `approvalMaxWaitSeconds`. Use the `ApprovalDecided` event for long approvals.
 - The hub has no CC or BCC for email. Attachments count against the organization's `documentExpansion` quota (5 MB by default).

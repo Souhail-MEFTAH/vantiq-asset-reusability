@@ -30,7 +30,7 @@ Use **Alert-to-Action**. An equipment alarm opens an incident, an AI agent propo
 |---|---|---|
 | [Accelerator LLM bindings](com.vantiq.accel.ai.Foundation/) | One shared pair of model names and one API key for every AI asset | Active |
 | [PII Redaction and Safety Screen](com.vantiq.accel.guardrails.Guardrails/) | Removes personal data before a model call, and screens what goes in and out | Active |
-| [Reliable outbound delivery](com.vantiq.accel.notify.Hub/) | Email, Teams, Slack, SMS and push with retries, plus approvals outside the mobile app | Active |
+| [Reliable outbound delivery](com.vantiq.accel.notify.Hub/) | Approvals a person taps on a screen, in Teams, Slack or email, and outbound messages with retries | Active |
 | [Governed ITSM ticket actions](com.vantiq.accel.itsm.TicketActions/) | Opens one ticket in ServiceNow or Jira, only after a verified approval | Active |
 | [AI evaluators for Vantiq Tests](com.vantiq.accel.eval.Evaluators/) | Scores AI output inside Vantiq's own test framework | Active |
 | [Extraction Review Queue](com.vantiq.accel.intake.DocumentIntake/) | Structured data from documents, with doubtful results sent to a person | Frozen |
