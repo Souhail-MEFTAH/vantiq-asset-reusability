@@ -13,7 +13,7 @@ Use **Alert-to-Action**. An equipment alarm opens an incident, an AI agent propo
 - Start with the [field kit](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md): setup, a talk track, and what to change for a customer.
 - You need a namespace on test.vantiq.com connected to our catalog. [Connecting one](docs/CONNECT-A-NAMESPACE.md) takes about five minutes with Souhail.
 - What to expect today: release 0.3.0 (23 November) runs the demo on an operator screen, where you press Start demo and approve the ticket yourself. It ships three equipment packs: a pump, a distribution transformer and a CNC spindle. Re-skinning for another industry means copying a pack and changing its text.
-- What isn't checked yet: nobody has opened the screen in a browser or the mobile app, so rehearse once on the device you'll present from. Only the pump pack has been evaluated. The field kit puts setup at about ten minutes in a connected namespace, and nobody outside the build has timed it.
+- What's checked and what isn't: the screen ran the pump and transformer demos end to end in desktop Chrome on 24 November. It hasn't been tried in the mobile app or at phone width, so rehearse once on the device you'll present from. Only the pump pack has been evaluated. The field kit puts setup at about ten minutes in a connected namespace, and nobody outside the build has timed it.
 
 ### I'm starting a proof of concept
 

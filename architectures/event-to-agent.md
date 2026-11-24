@@ -8,7 +8,7 @@ A reference architecture, written from the build of Alert-to-Action (`com.vantiq
 | Built from | Alert-to-Action 0.3.0, released 2026-11-23 on build `55f6b15` (catalog version 16 in `AssetReusability_Catalog`, which is version 15's code with corrected documents). Its pump triage is 0.2.0's, released 2026-11-16 on build `3aff8d0`, and unchanged in 0.3.0. |
 | Platform | Vantiq 1.45.0-SNAPSHOT on test.vantiq.com, from build `59dfc4d` (22 October 2026) to `55f6b15` |
 | Written | 2026-11-15, and brought up to date for 0.3.0 on 2026-11-23. Every name in `code` was checked against the asset folders that day. Nothing was run on a server for this document. |
-| Not verified | 0.3.0 ships some parts nobody has tried yet: the operator screen in a browser or the Vantiq mobile app, callers with only the `user` profile, and the severities of the two new industry packs. [Section 18](#18-what-isnt-verified-yet) lists them, and each section that describes one says so. |
+| Not verified | 0.3.0 ships some parts nobody has tried yet: the operator screen in the Vantiq mobile app or at phone width (it ran in desktop Chrome on 2026-11-24), callers with only the `user` profile, and the severities of the two new industry packs. [Section 18](#18-what-isnt-verified-yet) lists them, and each section that describes one says so. |
 | Interface and internals | Public procedures, settings and events are Alert-to-Action's interface, listed in its `AGENTS.md`. The private procedures and VEH tasks named here show how the loop is built. They install hidden and can change in any release, so don't call them. |
 | Placeholders | The worked example in section 15 uses names that don't exist anywhere: everything under `com.example.storm` (including the agents `DiagnosisAgent`, `CrewAgent`, `PartsAgent` and `CustomerAgent`), the MCP aliases `wfm`, `inventory`, `gis` and `weather`, the key source `storm-restoration`, and the fields `feederId`, `customersOut` and `criticalSites`. |
 
@@ -301,7 +301,7 @@ The ITSM asset's records are as fresh as its last sync, every `syncIntervalSecon
 
 ### 4.10 The operator screen
 
-The Client `com.vantiq.accel.ops.OperatorScreen` is the loop's human interface, for a browser and the Vantiq mobile app. It isn't part of the loop: the loop runs the same without it, and it only reads what the loop records and calls the hub for decisions. Nobody has opened it in a browser or the mobile app yet; it has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client (section 18).
+The Client `com.vantiq.accel.ops.OperatorScreen` is the loop's human interface, for a browser and the Vantiq mobile app. It isn't part of the loop: the loop runs the same without it, and it only reads what the loop records and calls the hub for decisions. On 2026-11-24 it ran the pump and transformer demos end to end in desktop Chrome, signed in as a developer. Nobody has opened it in the mobile app or at phone width yet; before that it had passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client (section 18).
 
 | Page or part | What it shows | Where it comes from |
 |---|---|---|
@@ -456,7 +456,7 @@ Gaps in the reference build, worth weighing in your own:
 
 | Channel | What the approver does | Who decided, as recorded | Watch for |
 |---|---|---|---|
-| `app` | Opens the operator screen in a browser or the Vantiq mobile app and taps Approve or Reject | The server's record of who made the write (`ars_createdBy`) | Nothing is sent, so the approver must look; escalation is the only nudge. Needs hub 0.3.0. Untested for `user`-profile approvers, the usual profile for operators, and the screen hasn't been opened yet |
+| `app` | Opens the operator screen in a browser or the Vantiq mobile app and taps Approve or Reject | The server's record of who made the write (`ars_createdBy`) | Nothing is sent, so the approver must look; escalation is the only nudge. Needs hub 0.3.0. Untested for `user`-profile approvers, the usual profile for operators, and the screen has run only in desktop Chrome |
 | `email` | Replies to the request with its code | The `From` address | As safe as the mail domain's SPF, DKIM and DMARC (hub finding 3). Needs the hub's `emailActive`, SMTP and `imapHost` |
 | `teams`, `slack` | Replies in chat with the code | The sender's chat id, never the display name | An Azure Bot and the hub's `chatbotActive`; the id formats and a single-tenant bot aren't confirmed against live Teams and Slack |
 
@@ -765,7 +765,7 @@ Going live means reinstalling without `demoMode`, with `approvalChannel` and `ap
 ## 18. What isn't verified yet
 
 Alert-to-Action 0.3.0 was released with these open, and its own documents say so. Plan a proof of concept around them.
-- **The operator screen hasn't been opened** in a browser or the Vantiq mobile app. It passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client. How it lays out, how it reads on a phone, and whether a decision tapped in the mobile app is recorded as that person's are unchecked.
+- **The operator screen has run only in desktop Chrome.** On 2026-11-24 a developer started the pump and transformer demos there, approved each and closed its mock ticket. The Vantiq mobile app and a phone-width browser haven't been tried, nor Reject or the machining pack on the screen. How it reads on a phone, and whether a decision tapped in the mobile app is recorded as that person's, are unchecked.
 - **No caller with only the `user` profile has been tested,** and operators usually have only that profile. Reading the screen as an operator, deciding one's own approval in the app (the hub's probes P2, P3 and P6), the refusal of pack writes, and `retryTicket` and `demoDecide` as `user` all rest on reading the code. Until they run, present and approve as a namespace developer, and don't promise in-app approval by operators.
 - **The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated.** Each ran one real triage on release, without a fallback; nothing measures their severities or steps.
 - **The AI evaluation doesn't pass,** by one case, and no baseline is set (section 9).
