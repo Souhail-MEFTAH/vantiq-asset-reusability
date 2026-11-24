@@ -2,7 +2,8 @@
 // approval channel, the labels in the configured language, the packs with a demo scenario, and each
 // asset class's reading labels from its industry pack. Only reads, and takes no identity, so any signed-in
 // member of the namespace can call it. Returns {version, namespace, demoMode, approvalChannel, pack, labels,
-// scenarios, readingLabels}.
+// scenarios, readingLabels}; each scenario is {name, title, evaluated, appTitle}, appTitle being the screen
+// title its pack sets, so the screen can take the title of the demo being shown.
 package com.vantiq.accel.ops
 
 STATELESS PROCEDURE AlertToAction.screenState(): Object
@@ -13,17 +14,22 @@ var scenarios = []
 var readingLabels = {}
 var packs = AlertToAction.listPacks()
 for (pack in packs) {
-    if (pack.hasScenario) {
-        scenarios.push({name: pack.name, title: pack.title, evaluated: pack.evaluated})
-    }
+    var content = null
     if (pack.kind == "industry") {
         var found = AlertToAction.getPack(pack.name)
-        var content = found.pack
+        content = found.pack
         if (content.readingLabels != null) {
             for (assetClass in pack.assetClasses) {
                 readingLabels[assetClass] = content.readingLabels
             }
         }
+    }
+    if (pack.hasScenario) {
+        var scenario = {name: pack.name, title: pack.title, evaluated: pack.evaluated, appTitle: pack.title}
+        if (content != null && content.labels != null && content.labels.appTitle != null) {
+            scenario.appTitle = content.labels.appTitle
+        }
+        scenarios.push(scenario)
     }
 }
 var result = {version: cfg.assetVersion, namespace: Context.namespace(), demoMode: cfg.demoMode, approvalChannel: cfg.approvalChannel, pack: cfg.pack, labels: labels, scenarios: scenarios, readingLabels: readingLabels}

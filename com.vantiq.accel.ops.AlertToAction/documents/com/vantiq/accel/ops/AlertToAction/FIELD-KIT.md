@@ -24,13 +24,13 @@ Press Start demo yourself, signed in as a namespace developer: it writes the dem
 ## Not verified yet
 
 Know these before you present 0.3.0:
-- The operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet. Rehearse once, on the namespace and device you'll present from.
+- The operator screen has been used in desktop Chrome by a namespace developer: the start page, the incident page, Approve and closing the mock ticket, with the pumps and distribution packs. The Vantiq mobile app, a phone-width browser, Reject and the machining pack haven't been tried on it. Rehearse once, on the namespace and device you'll present from.
 - `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code. Present as a namespace developer.
 - The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Say so when you show them; the screen marks them too.
 
 ## Demo script
 
-About 8 minutes for the main path, plus optional scenes. Run it on the operator screen, in a browser or on a phone. Have the README's loop diagram ("How the loop works") on hand: the `IncidentLoop` handler installs hidden, because an assembly can't make a Visual Event Handler visible, so the IDE doesn't list it in the demo namespace. The few calls below can be run from the procedure's **Execute** dialog in the IDE.
+About 8 minutes for the main path, plus optional scenes. Run it on the operator screen in a desktop browser; a phone hasn't been tried yet. Have the README's loop diagram ("How the loop works") on hand: the `IncidentLoop` handler installs hidden, because an assembly can't make a Visual Event Handler visible, so the IDE doesn't list it in the demo namespace. The few calls below can be run from the procedure's **Execute** dialog in the IDE.
 
 ### 1. The plant (30 seconds)
 
@@ -48,7 +48,7 @@ Point at the loop diagram: SplitByGroup keeps state per asset, CachedEnrich read
 
 ### 3. The incident and the diagnosis (2 minutes)
 
-About 35 seconds after the start, the incident appears in the open incidents, and about 50 seconds in it waits for approval with the AI's proposal. Open it.
+35 to 45 seconds after the start, the incident appears in the open incidents, and about 50 seconds in it waits for approval with the AI's proposal. Open it.
 
 > "The handler opened a collaboration for this pump and asked the triage agent what's going on. The agent searched the pump's manual, found the section on high bearing temperature, and combined it with the operator's note that the oil looked low. It proposes low lubricating oil, gives the steps from the manual, and rates it severity 3 of 5."
 

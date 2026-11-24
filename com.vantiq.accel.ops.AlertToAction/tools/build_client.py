@@ -9,9 +9,15 @@ the same file.
 
 Two pages:
 - Start: the assets, the open incidents and the approvals waiting for the signed-in person; in demo mode,
-  Start demo with a choice of pack. Tapping an incident opens it.
-- Incident: one incident's readings, the AI's proposal, what the safety screen removed, the approval with
-  Approve and Reject for the person asked, the ticket and the history.
+  Start demo with a choice of pack, and the title of the pack chosen. Tapping an incident opens it.
+- Incident: one incident's readings, the AI's proposal with one step per line, what the safety screen
+  removed, the approval with Approve and Reject for the person asked, the ticket and the history. A
+  decision by the person signed in shows their name; anyone else's shows the id the hub recorded.
+
+The runtime centres the lines inside every StaticText, and the schema has no alignment setting. While the
+screen's pages run, the code adds one style rule, `.vantiqStaticText { text-align: left !important; }`, and
+removes it when the screen ends. That's the only change it makes to the page's document. The rule depends on
+the runtime's class name, seen on build 55f6b15.
 
 Safety rules the code follows (FINDINGS F-T17 to F-T19):
 - No document Custom Assets. The code lives in the Client's own custom code, so no asset URL carries the
@@ -79,8 +85,53 @@ def scrolled(name, body):
 
 
 CODE = r"""
-var ATA = {labels: {}, readingLabels: {}, demoMode: false, pending: false, lastMessage: "", lastShownAt: 0,
-           page: "Start", incidentId: null, approvalId: null, busy: false};
+var ATA = {labels: {}, readingLabels: {}, scenarios: [], demoMode: false, approvalChannel: "", me: null, pending: false,
+           lastMessage: "", lastShownAt: 0, page: "Start", incidentId: null, approvalId: null, busy: false,
+           running: {Start: false, Incident: false}};
+
+function ataStyle(on) {
+    // The runtime centres the lines inside each StaticText (its span has the class vantiqStaticText and
+    // text-align: center, seen on build 55f6b15), and the Client schema has no alignment setting. So while
+    // the screen's pages run, one style rule sets the text to the left. Where there's no document, this does
+    // nothing and the text stays centred.
+    try {
+        if (typeof document === "undefined" || !document || !document.head) {
+            return;
+        }
+        var id = "ataOperatorScreenText";
+        var found = document.getElementById(id);
+        if (on && !found) {
+            var style = document.createElement("style");
+            style.id = id;
+            style.textContent = ".vantiqStaticText { text-align: left !important; }";
+            document.head.appendChild(style);
+        } else if (!on && found && found.parentNode) {
+            found.parentNode.removeChild(found);
+        }
+    } catch (ignored) {
+    }
+}
+
+function ataPageStarted(page) {
+    ATA.running[page] = true;
+    ataStyle(true);
+}
+
+function ataPageEnded(page) {
+    // A page switch ends one page and starts the next, in either order, so the rule goes only if neither
+    // page is running a moment later: when the screen itself ends.
+    ATA.running[page] = false;
+    var check = function () {
+        if (!ATA.running.Start && !ATA.running.Incident) {
+            ataStyle(false);
+        }
+    };
+    try {
+        setTimeout(check, 1000);
+    } catch (e) {
+        check();
+    }
+}
 
 function ataShowError(client, message) {
     // Several calls can fail together, for example after the session ends: show each message once.
@@ -198,7 +249,7 @@ function ataColumns(client, tableName, pairs) {
 }
 
 function ataApplyLabels(client) {
-    ataText(client, "titleText", ataLabel("appTitle", "Alert-to-Action"));
+    ataTitle(client);
     ataText(client, "assetsHeading", ataLabel("assets", "Assets"));
     ataText(client, "incidentsHeading", ataLabel("openIncidents", "Open incidents"));
     ataText(client, "tapHint", ataLabel("tapIncident", "Tap an incident to open it."));
@@ -225,6 +276,22 @@ function ataPacks(client, scenarios, current) {
     }
     picker.enumeratedList = choices;
     picker.boundValue = ataShown(current);
+}
+
+function ataTitle(client) {
+    // The configured industry pack's title. In demo mode, the title of the pack chosen for Start demo, so
+    // the screen is named after the demo being shown.
+    var title = ataLabel("appTitle", "Alert-to-Action");
+    var picker = client.getWidget("packPicker");
+    if (ATA.demoMode && picker && picker.boundValue) {
+        for (var i = 0; i < ATA.scenarios.length; i++) {
+            var s = ATA.scenarios[i];
+            if (s && String(s.name) === String(picker.boundValue) && (s.appTitle || s.title)) {
+                title = ataShown(s.appTitle || s.title);
+            }
+        }
+    }
+    ataText(client, "titleText", title);
 }
 
 function ataRows(client, stream, tableName, rows) {
@@ -297,13 +364,16 @@ function ataStart(client) {
     ataCall(client, "com.vantiq.accel.ops.AlertToAction.screenState", {}, function (state) {
         ATA.labels = state.labels || {};
         ATA.readingLabels = state.readingLabels || {};
+        ATA.scenarios = state.scenarios || [];
         ATA.demoMode = state.demoMode === true;
+        ATA.approvalChannel = ataShown(state.approvalChannel);
+        ataPacks(client, ATA.scenarios, state.pack);
         ataApplyLabels(client);
-        ataPacks(client, state.scenarios || [], state.pack);
         ataRefresh(client);
     });
     ataCall(client, "com.vantiq.accel.notify.Hub.whoAmI", {}, function (me) {
         // Approvers are named by this id, which never changes; the sign-in name can.
+        ATA.me = me || null;
         ataText(client, "whoText", ataLabel("signedInAs", "Signed in as") + " " + ataShown(me.preferredUsername) + " (" + ataLabel("signedInId", "your id") + ": " + ataShown(me.username) + ")");
     });
 }
@@ -320,7 +390,16 @@ function ataStartDemo(client) {
     }
     ataCall(client, "com.vantiq.accel.ops.AlertToAction.startDemo", args, function (result) {
         ATA.busy = false;
-        client.infoDialog(ataShown(result.next));
+        // startDemo's own text is written for the IDE; a fresh start gets the screen's wording.
+        var said = ataShown(result.next);
+        if (result.running === true && !result.openIncident) {
+            said = ataLabel("demoStarted", "Readings are flowing. An incident opens within a minute.");
+            if (ATA.approvalChannel === "app") {
+                said = said + " " + ataLabel("demoApproveHere", "Open it here once it's waiting for your decision.");
+            }
+        }
+        client.infoDialog(said);
+        ataTitle(client);
         ataRefresh(client);
     }, function () {
         ATA.busy = false;
@@ -368,6 +447,47 @@ function ataReadings(incident) {
     return lines.join("\n");
 }
 
+function ataStepLines(text) {
+    // The steps arrive as one paragraph, "1. ... 2. ... 3. ...", sometimes after a lead-in such as "Stop the
+    // asset and lock it out first: ... Then:". Each numbered step goes on its own line. Only the next number
+    // in sequence, after a space, starts a line, so a number inside a step is never taken for one.
+    var s = ataShown(text);
+    var cuts = [];
+    var from = 0;
+    for (var n = 1; n <= 20; n++) {
+        var mark = n + ". ";
+        var at = s.indexOf(mark, from);
+        while (at > 0 && !/\s/.test(s.charAt(at - 1))) {
+            at = s.indexOf(mark, at + 1);
+        }
+        if (at < 0) {
+            break;
+        }
+        cuts.push(at);
+        from = at + mark.length;
+    }
+    if (cuts.length < 2) {
+        return s;
+    }
+    var lines = [];
+    if (cuts[0] > 0) {
+        lines.push(s.substring(0, cuts[0]).trim());
+    }
+    for (var k = 0; k < cuts.length; k++) {
+        lines.push(s.substring(cuts[k], k + 1 < cuts.length ? cuts[k + 1] : s.length).trim());
+    }
+    // Triage ends steps that don't start with a lockout with this reminder. It applies to every step, so it
+    // gets a line of its own.
+    var reminder = "Any hands-on work on the equipment needs it stopped and locked out first.";
+    var last = lines[lines.length - 1];
+    var at2 = last.lastIndexOf(" " + reminder);
+    if (at2 > 0 && at2 + 1 + reminder.length === last.length) {
+        lines[lines.length - 1] = last.substring(0, at2);
+        lines.push(reminder);
+    }
+    return lines.join("\n");
+}
+
 function ataProposal(triage) {
     var lines = [];
     if (triage.fallback === true) {
@@ -376,7 +496,7 @@ function ataProposal(triage) {
     lines.push(ataLabel("diagnosis", "Diagnosis") + ": " + ataShown(triage.diagnosis));
     lines.push("");
     lines.push(ataLabel("steps", "Steps") + ":");
-    lines.push(ataShown(triage.recommendedAction));
+    lines.push(ataStepLines(triage.recommendedAction));
     lines.push("");
     lines.push(ataLabel("category", "Category") + ": " + ataShown(triage.category));
     lines.push(ataLabel("confidence", "Confidence, a routing signal only") + ": " + ataNumber(triage.confidence));
@@ -431,7 +551,12 @@ function ataApproval(incident) {
         lines.push(ataLabel("decision", "Decision") + ": " + ataShown(a.decision));
     }
     if (a.decidedBy) {
-        lines.push(ataLabel("decidedBy", "Decided by") + ": " + ataShown(a.decidedBy));
+        // The hub records the decider's id. When that's the person signed in, their name says more.
+        var by = ataShown(a.decidedBy);
+        if (ATA.me && ATA.me.username && a.decidedBy === ATA.me.username) {
+            by = ataShown(ATA.me.preferredUsername || ATA.me.username) + " (" + ataLabel("you", "you") + ")";
+        }
+        lines.push(ataLabel("decidedBy", "Decided by") + ": " + by);
     }
     if (a.comment) {
         lines.push(ataLabel("comment", "Comment") + ": " + ataShown(a.comment));
@@ -688,16 +813,19 @@ def build():
             "dataStream": {"incidentChanges": {"onDataArrived": guarded("ataSoon(client);")}},
             "page": {
                 "Start": {
-                    "onClientStart": guarded("ataStart(client);"),
-                    "onStart": guarded("if (ATA.page !== \"Start\") { ataStart(client); }"),
+                    "onClientStart": guarded("ataPageStarted(\"Start\");\n    ataStart(client);"),
+                    "onStart": guarded("ataPageStarted(\"Start\");\n    if (ATA.page !== \"Start\") { ataStart(client); }"),
+                    "onEnd": guarded("ataPageEnded(\"Start\");"),
                     "widgets": {
                         "refreshButton": {"onClick": guarded("ataRefresh(client);")},
                         "demoButton": {"onClick": guarded("ataStartDemo(client);")},
+                        "packPicker": {"onChange": guarded("ataTitle(client);")},
                         "incidentsTable": {"onSelect": guarded("ataOpenIncident(client, extra);")},
                     },
                 },
                 "Incident": {
-                    "onStart": guarded("ataShowIncident(client);"),
+                    "onStart": guarded("ataPageStarted(\"Incident\");\n    ataShowIncident(client);"),
+                    "onEnd": guarded("ataPageEnded(\"Incident\");"),
                     "widgets": {
                         "backButton": {"onClick": guarded("client.goToPage(\"Start\");")},
                         "approveButton": {"onClick": guarded("ataDecide(client, \"approve\");")},

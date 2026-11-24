@@ -142,6 +142,9 @@
   "noTicket": "No ticket yet.",
   "closeTicketDemo": "Close the mock ticket (demo)",
   "history": "History",
-  "signedInId": "your id"
+  "signedInId": "your id",
+  "you": "you",
+  "demoStarted": "Readings are flowing. An incident opens within a minute.",
+  "demoApproveHere": "Open it here once it's waiting for your decision."
  }
 }

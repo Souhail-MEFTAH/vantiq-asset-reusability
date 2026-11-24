@@ -136,7 +136,9 @@ def main():
             "approve": "Approve", "reject": "Reject", "notYours": "Only the person asked can decide this.",
             "confirmApprove": "Approve this ticket?", "confirmReject": "Reject this ticket?", "decision": "Decision",
             "ticket": "Ticket", "noTicket": "No ticket yet.", "closeTicketDemo": "Close the mock ticket (demo)",
-            "history": "History", "signedInId": "your id"},
+            "history": "History", "signedInId": "your id", "you": "you",
+            "demoStarted": "Readings are flowing. An incident opens within a minute.",
+            "demoApproveHere": "Open it here once it's waiting for your decision."},
     }
     pumps = {
         "name": "pumps", "kind": "industry", "version": "1", "title": "Pump station", "evaluated": True,

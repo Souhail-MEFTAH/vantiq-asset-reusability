@@ -1,190 +1,236 @@
 {
- "schemaVersion": "1.0",
- "name": "com.vantiq.accel.ops.AlertToAction",
- "title": "Alert-to-Action",
- "formerTitle": null,
- "version": "0.3.0",
- "class": "Solution accelerator",
- "stage": "Validation",
- "wave": "1 Differentiate",
- "supportLabel": "Not listed",
- "badges": [],
- "owner": null,
- "backup": null,
- "summary": "An equipment alert becomes an approved ITSM ticket on native Vantiq parts, with screened outbound text and a governed ticket write. 0.3.0 adds an operator screen where the approver decides, and industry packs as data (pumps, a distribution transformer, a CNC spindle). Supersedes the PumpAITroubleshooting sample.",
- "dependsOn": [
-  "com.vantiq.accel.ai.Foundation",
-  "com.vantiq.accel.guardrails.Guardrails",
-  "com.vantiq.accel.notify.Hub",
-  "com.vantiq.accel.itsm.TicketActions"
- ],
- "callsModels": true,
- "agentic": true,
- "evaluationExempt": null,
- "packaging": {
-  "cloud": "verified",
-  "edgeDocker": "expected",
-  "edgeJar": "no"
- },
- "readme": "documents/com/vantiq/accel/ops/AlertToAction/README.md",
- "notes": "NOTES.md",
- "assistantContext": "AGENTS.md",
- "verifications": [
-  {
-   "version": "0.3.0",
-   "build": "1.45.0-SNAPSHOT 55f6b15",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-23",
-   "checks": [
-    "install",
-    "healthCheck",
-    "sample run"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Docs-only republish (2026-11-23): catalog version 16, plain reinstall with Test2's presentation configuration; AGENTS.md on the server describes the released 0.3.0; triageFlow and triageFlowPack compiled scripts, every configuration and the four loaded packs unchanged; healthCheck healthy and offline; one pumps run from Start demo to the closed ticket in 68 s."
-  },
-  {
-   "version": "0.3.0",
-   "build": "1.45.0-SNAPSHOT 55f6b15",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-23",
-   "checks": [
-    "install",
-    "healthCheck",
-    "release suite",
-    "sample run"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Release (Test2, 2026-11-23): catalog version 15, plain reinstall keeping its configuration and the other assets'; triageFlow's compiled script unchanged; healthCheck healthy; release window 73 of 73 (r29 rerun alone after the runner's known timeout); one real triage per new pack, no fallback; one rehearsal on the app demo from Start demo to the closed ticket."
-  },
-  {
-   "version": "0.3.0",
-   "build": "1.45.0-SNAPSHOT 55f6b15",
-   "namespace": "AssetReusability_Test",
-   "date": "2026-11-23",
-   "checks": [
-    "release suite"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, 0.3.0 build: 14 of 14 app-demo suites, and the prompt-hash proof: the pump triage matches 0.2.0 in all 62 cases, with triageFlow unchanged."
-  },
-  {
-   "version": "0.2.0",
-   "build": "1.45.0-SNAPSHOT 55f6b15",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-23",
-   "checks": [
-    "healthCheck"
-   ],
-   "result": "pass",
-   "evidence": "tools/reverify.py, verification/AssetReusability_Test2/runs/20261123T180806Z.json; healthCheck: healthy; GenAI flows: 3 flows, first snapshot; 1 import vantiq.template_helpers (B24): ops.TriageAgent:triageFlow; build: no saved run to compare with"
-  },
-  {
-   "version": "0.3.0",
-   "build": "1.45.0-SNAPSHOT 3aff8d0",
-   "namespace": "AssetReusability_Test",
-   "date": "2026-11-16",
-   "checks": [
-    "security review"
-   ],
-   "result": "partial",
-   "evidence": "NOTES.md, Independent review (2026-11-16, 0.3.0): 11 findings on the new paths, all fixed or documented. user-profile callers untested (no token), and the screen not opened in a browser."
-  },
-  {
-   "version": "0.2.0",
-   "build": "1.45.0-SNAPSHOT 3aff8d0",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-16",
-   "checks": [
-    "install",
-    "healthCheck"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Status: catalog version 14 (final docs, same code as 13), plain reinstall with the final configuration. healthCheck healthy with no issues; recentTriage 3 checked, none fell back. One expected warning: no active email channel in Test2."
-  },
-  {
-   "version": "0.2.0",
-   "build": "1.45.0-SNAPSHOT 3aff8d0",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-16",
-   "checks": [
-    "AI evaluation"
-   ],
-   "result": "fail",
-   "evidence": "NOTES.md, Getting the evaluation to pass, run 6: built-in schema 23/23 and judge 21/23 met; held-out on the 21 unread cases schema 20/21 met, judge 18/21 missed (19 needed). Read cases 8/8 in both; all 29: 28/29 and 26/29. Stop-at-once misses 2 of 30 answers (0.1.0: 3 of 12), false stops 0 of 70. No baseline set."
-  },
-  {
-   "version": "0.2.0",
-   "build": "1.45.0-SNAPSHOT 3aff8d0",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-16",
-   "checks": [
-    "install",
-    "healthCheck",
-    "release suite"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Release suite (2026-11-15 and 16 UTC): candidate 5, catalog version 13, release suite 62/62 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, ruleChecks 97/97, after the 2026-11-15 independent review's fixes."
-  },
-  {
-   "version": "0.1.0",
-   "build": "1.45.0-SNAPSHOT 59dfc4d",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-02",
-   "checks": [
-    "install",
-    "healthCheck",
-    "release suite"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Release suite: seventh publish with the fixes from the 2026-11-02 independent review, plain reinstall, release suite 36/36 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues. Severity to ITSM priority tested at 5, 4 and 3 on the Ticket row and the mock ticket."
-  },
-  {
-   "version": "0.1.0",
-   "build": "1.45.0-SNAPSHOT 59dfc4d",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-02",
-   "checks": [
-    "install",
-    "healthCheck"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Status: sixth publish, docs only, plain reinstall with the final configuration. healthCheck healthy with no issues; the flow's new fields and the original Hub configuration unchanged."
-  },
-  {
-   "version": "0.1.0",
-   "build": "1.45.0-SNAPSHOT 59dfc4d",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-02",
-   "checks": [
-    "AI evaluation"
-   ],
-   "result": "fail",
-   "evidence": "NOTES.md, Evaluation runs: run 4, the last run, with gpt-4.1-mini and the stop rule live, against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 18/21 and held-out schema 11/13 missed. On stop-at-once cases 3 of 12 answers missed (h03, h10, b06). 148 model calls per run. No baseline set; misses listed in the README under Limits."
-  },
-  {
-   "version": "0.1.0",
-   "build": "1.45.0-SNAPSHOT 59dfc4d",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-02",
-   "checks": [
-    "install",
-    "healthCheck",
-    "release suite"
-   ],
-   "result": "pass",
-   "evidence": "NOTES.md, Release suite: fifth publish installed with its dependencies' configurations, release suite 24/24 in a Hub testMode window under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues."
-  },
-  {
-   "version": "0.1.0",
-   "build": "1.45.0-SNAPSHOT 59dfc4d",
-   "namespace": "AssetReusability_Test2",
-   "date": "2026-11-01",
-   "checks": [
-    "AI evaluation"
-   ],
-   "result": "fail",
-   "evidence": "NOTES.md, Evaluation runs: run 3 with gpt-4.1-mini against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 14/21 and held-out schema 11/13 missed. It scored the triage before limitCheck and stopCriterionMet reached the model (finding A15), so the installed flow hasn't been scored. 148 model calls per run. No baseline set; misses listed in the README under Limits."
-  }
- ]
+    "schemaVersion": "1.0",
+    "name": "com.vantiq.accel.ops.AlertToAction",
+    "title": "Alert-to-Action",
+    "formerTitle": null,
+    "version": "0.3.0",
+    "class": "Solution accelerator",
+    "stage": "Validation",
+    "wave": "1 Differentiate",
+    "supportLabel": "Not listed",
+    "badges": [],
+    "owner": null,
+    "backup": null,
+    "summary": "An equipment alert becomes an approved ITSM ticket on native Vantiq parts, with screened outbound text and a governed ticket write. 0.3.0 adds an operator screen where the approver decides, and industry packs as data (pumps, a distribution transformer, a CNC spindle). Supersedes the PumpAITroubleshooting sample.",
+    "dependsOn": [
+        "com.vantiq.accel.ai.Foundation",
+        "com.vantiq.accel.guardrails.Guardrails",
+        "com.vantiq.accel.notify.Hub",
+        "com.vantiq.accel.itsm.TicketActions"
+    ],
+    "callsModels": true,
+    "agentic": true,
+    "evaluationExempt": null,
+    "packaging": {
+        "cloud": "verified",
+        "edgeDocker": "expected",
+        "edgeJar": "no"
+    },
+    "readme": "documents/com/vantiq/accel/ops/AlertToAction/README.md",
+    "notes": "NOTES.md",
+    "assistantContext": "AGENTS.md",
+    "verifications": [
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-24",
+            "checks": [
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Screen fixes released (2026-11-24): catalog version 17 in desktop Chrome, signed in as a namespace developer. Pumps run from Start demo to the closed mock ticket (INC-572226D0E8, MOCK-72EC8FF1): every text left-aligned, the five steps one per line, the start message saying within a minute, and Decided by showing the sign-in name. The Assets table listed only the two demo assets. Not covered: the Vantiq mobile app, a phone-width browser, Reject, the machining pack on the screen and user-profile callers."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-24",
+            "checks": [
+                "install",
+                "healthCheck",
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Screen fixes released (2026-11-24): catalog version 17 changes the operator screen's Client, three en labels and screenState, not only documents. Plain reinstall with {demoMode: true}; triageFlow and triageFlowPack compiled scripts and every configuration unchanged; loadPack(\"en\") took the new labels, after which the four packs are identical to the shipped ones; healthCheck healthy and offline; one pumps run from Start demo to the closed ticket in 69 s."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test",
+            "date": "2026-11-24",
+            "checks": [
+                "release suite"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Screen fixes in Test and Screen fixes released (2026-11-24): Client version 6 with the new en labels and screenState's appTitle, which catalog version 17 ships; screen, in-app approval, offline checks and pack guards suites 9 of 9; prompt-hash proof differs from 0.2.0 in 0 of 62 cases."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-24",
+            "checks": [
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Operator screen in a browser (2026-11-24): catalog version 16 in desktop Chrome, signed in as a namespace developer. The start page, the incident page, Approve and closing the mock ticket worked for the pumps and distribution packs, with no console errors. Not covered: the Vantiq mobile app, a phone-width browser, Reject, the machining pack and user-profile callers."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-23",
+            "checks": [
+                "install",
+                "healthCheck",
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Docs-only republish (2026-11-23): catalog version 16, plain reinstall with Test2's presentation configuration; AGENTS.md on the server describes the released 0.3.0; triageFlow and triageFlowPack compiled scripts, every configuration and the four loaded packs unchanged; healthCheck healthy and offline; one pumps run from Start demo to the closed ticket in 68 s."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-23",
+            "checks": [
+                "install",
+                "healthCheck",
+                "release suite",
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Release (Test2, 2026-11-23): catalog version 15, plain reinstall keeping its configuration and the other assets'; triageFlow's compiled script unchanged; healthCheck healthy; release window 73 of 73 (r29 rerun alone after the runner's known timeout); one real triage per new pack, no fallback; one rehearsal on the app demo from Start demo to the closed ticket."
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test",
+            "date": "2026-11-23",
+            "checks": [
+                "release suite"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, 0.3.0 build: 14 of 14 app-demo suites, and the prompt-hash proof: the pump triage matches 0.2.0 in all 62 cases, with triageFlow unchanged."
+        },
+        {
+            "version": "0.2.0",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-23",
+            "checks": [
+                "healthCheck"
+            ],
+            "result": "pass",
+            "evidence": "tools/reverify.py, verification/AssetReusability_Test2/runs/20261123T180806Z.json; healthCheck: healthy; GenAI flows: 3 flows, first snapshot; 1 import vantiq.template_helpers (B24): ops.TriageAgent:triageFlow; build: no saved run to compare with"
+        },
+        {
+            "version": "0.3.0",
+            "build": "1.45.0-SNAPSHOT 3aff8d0",
+            "namespace": "AssetReusability_Test",
+            "date": "2026-11-16",
+            "checks": [
+                "security review"
+            ],
+            "result": "partial",
+            "evidence": "NOTES.md, Independent review (2026-11-16, 0.3.0): 11 findings on the new paths, all fixed or documented. user-profile callers untested (no token), and the screen not opened in a browser."
+        },
+        {
+            "version": "0.2.0",
+            "build": "1.45.0-SNAPSHOT 3aff8d0",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-16",
+            "checks": [
+                "install",
+                "healthCheck"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Status: catalog version 14 (final docs, same code as 13), plain reinstall with the final configuration. healthCheck healthy with no issues; recentTriage 3 checked, none fell back. One expected warning: no active email channel in Test2."
+        },
+        {
+            "version": "0.2.0",
+            "build": "1.45.0-SNAPSHOT 3aff8d0",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-16",
+            "checks": [
+                "AI evaluation"
+            ],
+            "result": "fail",
+            "evidence": "NOTES.md, Getting the evaluation to pass, run 6: built-in schema 23/23 and judge 21/23 met; held-out on the 21 unread cases schema 20/21 met, judge 18/21 missed (19 needed). Read cases 8/8 in both; all 29: 28/29 and 26/29. Stop-at-once misses 2 of 30 answers (0.1.0: 3 of 12), false stops 0 of 70. No baseline set."
+        },
+        {
+            "version": "0.2.0",
+            "build": "1.45.0-SNAPSHOT 3aff8d0",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-16",
+            "checks": [
+                "install",
+                "healthCheck",
+                "release suite"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Release suite (2026-11-15 and 16 UTC): candidate 5, catalog version 13, release suite 62/62 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, ruleChecks 97/97, after the 2026-11-15 independent review's fixes."
+        },
+        {
+            "version": "0.1.0",
+            "build": "1.45.0-SNAPSHOT 59dfc4d",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-02",
+            "checks": [
+                "install",
+                "healthCheck",
+                "release suite"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Release suite: seventh publish with the fixes from the 2026-11-02 independent review, plain reinstall, release suite 36/36 in Hub testMode windows under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues. Severity to ITSM priority tested at 5, 4 and 3 on the Ticket row and the mock ticket."
+        },
+        {
+            "version": "0.1.0",
+            "build": "1.45.0-SNAPSHOT 59dfc4d",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-02",
+            "checks": [
+                "install",
+                "healthCheck"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Status: sixth publish, docs only, plain reinstall with the final configuration. healthCheck healthy with no issues; the flow's new fields and the original Hub configuration unchanged."
+        },
+        {
+            "version": "0.1.0",
+            "build": "1.45.0-SNAPSHOT 59dfc4d",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-02",
+            "checks": [
+                "AI evaluation"
+            ],
+            "result": "fail",
+            "evidence": "NOTES.md, Evaluation runs: run 4, the last run, with gpt-4.1-mini and the stop rule live, against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 18/21 and held-out schema 11/13 missed. On stop-at-once cases 3 of 12 answers missed (h03, h10, b06). 148 model calls per run. No baseline set; misses listed in the README under Limits."
+        },
+        {
+            "version": "0.1.0",
+            "build": "1.45.0-SNAPSHOT 59dfc4d",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-02",
+            "checks": [
+                "install",
+                "healthCheck",
+                "release suite"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, Release suite: fifth publish installed with its dependencies' configurations, release suite 24/24 in a Hub testMode window under the coordinator's protocol, Hub restored field by field, healthCheck healthy with no issues."
+        },
+        {
+            "version": "0.1.0",
+            "build": "1.45.0-SNAPSHOT 59dfc4d",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-01",
+            "checks": [
+                "AI evaluation"
+            ],
+            "result": "fail",
+            "evidence": "NOTES.md, Evaluation runs: run 3 with gpt-4.1-mini against thresholds of 90% per suite. Built-in schema 19/21 and held-out judge 13/13 met; built-in judge 14/21 and held-out schema 11/13 missed. It scored the triage before limitCheck and stopCriterionMet reached the model (finding A15), so the installed flow hasn't been scored. 148 model calls per run. No baseline set; misses listed in the README under Limits."
+        }
+    ]
 }

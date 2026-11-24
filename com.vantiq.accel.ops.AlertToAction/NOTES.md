@@ -851,6 +851,165 @@ No code, type, flow or Client changed. Published again as 0.3.0 and reinstalled 
 - `healthCheck`: healthy and offline, no issues; the escalationApprover warning only.
 - One pumps run through the screen's procedures: awaiting approval after 42 s, lubrication, severity 3, no fallback, vibrationHigh joined; decided with `decideApproval`; mock ticket MOCK-FA2A9A31 raised and closed after 68 s. No incident left open.
 
+## Operator screen in a browser (Test2, 2026-11-24, catalog version 16)
+
+The coordinator opened the screen in desktop Chrome, in a window about 1,500 pixels wide, signed in to Test2 as the user (a namespace developer).
+
+**Worked:**
+- **Start page:** it rendered with no console errors: the title, "Signed in as" with the id, the pack list, Start demo, Assets and Open incidents.
+- **Pumps:**
+  - The incident opened 45 s after Start demo, and vibrationHigh joined it at 51 s.
+  - The approval was requested at 54 s. The start page refreshed on its own to "Waiting for your decision: 1 (INC-6995DF60E8)".
+  - The incident page showed the readings and limits, and the proposal: lubrication, severity 3, confidence 0.9, five manual sections. It also showed "Nothing was removed" and vibrationHigh under Repeated alarms.
+  - A comment, Approve, then Yes gave "Decision: recorded" and the status ticketRaised, with MOCK-88DA5400. "Decided by" showed the user's id, and the comment was shown.
+  - Close the mock ticket closed the incident.
+- **Distribution:**
+  - The approval was requested 6 s after T-14's incident opened: overload, severity 3, confidence 0.8, two manual sections, no repeated alarm.
+  - It was approved, MOCK-DAE39C25 was raised, and the incident was closed.
+
+No incident was left open.
+
+**Not tried:**
+- the machining pack;
+- Reject;
+- the Vantiq mobile app;
+- a phone-width window (the resize didn't take);
+- a `user`-profile sign-in.
+
+**What the screen showed that needs work:**
+1. The Assets table ran to three pages of release-test assets. Fixed in Test2's data the same day; see the next section.
+2. The Start demo dialog said an incident opens in about 35 seconds; it took 45. The dialog shows `startDemo`'s `next` text.
+3. The incident page centred its multi-line text: the readings, the proposal and the approval lines. The steps ran together in one paragraph.
+4. "Decided by" showed a bare user id, even for the person signed in.
+5. The title stayed "Pump station" for every pack.
+
+The docs now say what this run verified and what it didn't. `tests/PRESENTATION-RUN.md` warns the presenter about items 2 to 5 while Test2 runs catalog version 16.
+
+## Release-test assets removed from Test2 (2026-11-24)
+
+The coordinator opened the operator screen in desktop Chrome in Test2. Its Assets table ran to three pages of the release suites' assets, ahead of the demo's own. They were removed before the presentation, under the Test2 lock (18:03:21Z to 18:03:46Z).
+
+**Why removing them breaks no later run.** Every release suite that uses one of these assets runs `AlertToActionReleaseTests.reset` as its first test's setup, and the reset writes all 21 rows again with UPSERT. The three suites without that setup don't need the rows:
+- `release_rules` checks alerts for `RT-1`, which has never had a row.
+- `release_triage_health` writes its own incidents for `RT-TRIAGE`, which has no row either.
+- In `release_demo_off`, demo mode is checked before any asset is read.
+
+`RT-NOT-MONITORED` must have no row, and has none.
+
+**Removed:** 21 `MonitoredAsset` rows, and nothing else. They are listed here by id and name; the rest of each row is in the reset procedure.
+- Centrifugal pumps "Release test pump A" to "U", without S:
+  - A to G: `RT-HAPPY`, `RT-REJECT`, `RT-ESCALATE`, `RT-REPEAT`, `RT-PII` (its name carries a made-up email address and phone number), `RT-INJECT`, `RT-ITSM-DOWN`.
+  - H to N: `RT-HUB-DOWN`, `RT-OFFLINE`, `RT-VIBRATION`, `RT-INVALID`, `RT-ESCALATE2`, `RT-ESCALATE3`, `RT-RISING`.
+  - O to U: `RT-LABEL`, `RT-RESOLVED`, `RT-STOPLIMIT`, `RT-RACE`, `RT-APP`, `RT-APP2`.
+- One pad-mounted transformer: `RT-TRANSFORMER`, "Release test transformer S".
+
+**Left alone:**
+- P-101 and T-14.
+- Every incident; the count was the same before and after.
+- Audit records, `StopCriteria`, packs, and every other asset's data.
+
+Nothing else of the suites shows on the screen: no incident is open, and no approval is waiting.
+
+**After:**
+- `listAssets` returns P-101 and T-14 only.
+- `healthCheck` is healthy and offline, with only the escalationApprover warning.
+- S-3 has no row in Test2. The release's smoke triage sent its alert with the asset's name and class. `startDemo` writes the row when someone presses Start demo with the machining pack.
+
+**A release window in Test2 writes the 21 rows back.** Remove them again before showing the screen: delete the `MonitoredAsset` rows whose `assetId` starts with `RT-`, under the lock.
+
+## Screen fixes in Test (2026-11-24)
+
+Items 2 to 5 of the browser run, made and checked in `AssetReusability_Test` first. They were released to Test2 the same day as catalog version 17; see *Screen fixes released*.
+
+**Client** (`tools/build_client.py`, saved in Test as Client version 6):
+- **Start demo dialog.** A fresh start shows the `en` pack's `demoStarted` ("Readings are flowing. An incident opens within a minute."), and in an `app` demo also `demoApproveHere`. `startDemo`'s own `next` text is written for the IDE and still says about 35 seconds. The screen now shows it only when an incident is already open or the generator didn't start.
+- **Text alignment.** In Test2's DOM, the coordinator found the cause: each text is a `span.vantiqStaticText` with `text-align: center`, as wide as its longest line. So shorter lines centre against the longest one, and a paragraph that wraps centres across the page. The Client schema and reference have no alignment setting.
+  - The screen now adds one style rule while its pages run, `.vantiqStaticText { text-align: left !important; }`, and removes it a second after neither page is running. The coordinator's probe with the same rule left-aligned all 18 texts and moved nothing else.
+  - The rule depends on the runtime's class name, `vantiqStaticText`, seen on build `55f6b15`. If a build renames it, the text goes back to centred and nothing else breaks.
+  - The Vantiq mobile app is untested. Where the runtime has no document, the code does nothing.
+  - It isn't scoped by `CSSClass`, because nobody has checked where the runtime puts that class. It's scoped by time instead: only while this Client runs.
+  - A first attempt that held the texts left at their natural width (Client version 5) couldn't help, since the box was already left. Version 6 is back to the earlier layout.
+- **Steps, one per line.**
+  - The text before step 1 (such as "Stop the asset and lock it out first: … Then:") and the trailing lockout reminder each get a line of their own.
+  - Only the next number in sequence, after a space, starts a line, so "below 80." inside a step doesn't split it.
+- **"Decided by."** For the person signed in it shows their name with "(you)", from `whoAmI`. Anyone else's decision shows the id the hub recorded.
+- **Title.** In demo mode the title is the chosen pack's: it changes on Start demo, and on choosing a pack if the Droplist raises On Change, which the reference doesn't document. Outside demo mode it's the configured pack's, as before.
+
+**Other changes:**
+- **`screenState`:** each scenario also carries `appTitle`, the screen title its pack sets.
+- **`en` pack:** three new labels, `you`, `demoStarted` and `demoApproveHere`. `TriageAgent.shippedPacks` is regenerated with `tools/build_packs.py`.
+
+No change to the loop, the flows, the approval path or any other procedure.
+
+**Checks:**
+- The Client is valid against VIA's client schema.
+- Stand-in client checks: 12 of 12 for these changes, and 7 of 7 for the style rule. The rule is added once and kept across a page switch whichever page event comes first. It's removed after the screen ends, and nothing happens without a document. The earlier runs give the same results.
+- Prompt-hash proof `0.3.0-screen`: 0 of 62 cases differ from 0.2.0, and `triageFlow` is unchanged.
+- Test suites, screen and pack guards: 4 of 4 (r67, r70 to r72).
+
+**In Test:** the loaded `en` pack lacked the new labels, so it showed as differing from the shipped copy. `loadPack("en")` refreshed it, and wrote one audit record.
+
+**Taking it to Test2,** done the same day:
+- It was published as a republish of 0.3.0, on the user's go.
+- `loadPack("en")` ran after the reinstall.
+- The run sheet's list of surprises is gone.
+- The README's changelog and Limits describe the fixes.
+
+Left: `startDemo`'s `next` text and header comment still say 35 seconds. They were left alone, being outside the screen. The screen no longer shows that text after a fresh start.
+
+## Screen fixes released (Test2, 2026-11-24, catalog version 17)
+
+The user approved installing the screen fixes in Test2 before the presentation, through the coordinator. First the coordinator checked Client version 6 in Test, in desktop Chrome, as the user:
+- **Start page:** one copy of the style rule was present, and every text was left-aligned.
+- **Title:** choosing Distribution network changed it before Start demo, so the pack list's change event does fire in a browser.
+- **Start demo:** the dialog read "Readings are flowing. An incident opens within a minute…".
+- **Incident page:** all 19 texts were at the left edge, the readings one per line.
+- **Approve:** "Decided by" showed the user's sign-in name with "(you)". Closing the mock ticket closed the incident.
+
+**This publish changes code, not only documents:**
+- the Client (version 6 in Test);
+- three `en` labels;
+- `screenState`, which now returns `appTitle` per scenario;
+- `TriageAgent.shippedPacks`, regenerated for the labels;
+- the documents from the browser run.
+
+No change to the loop, the flows or the approval path.
+
+**Test suites on Client version 6:** 9 of 9.
+- screen, r70 to r72;
+- in-app approval, r73 to r75;
+- offline checks, r76 and r77;
+- pack guards, r67.
+
+**Published** as 0.3.0, catalog version 17.
+
+**Test2 reinstall,** plain, with `{"demoMode": true}`, under the lock from 18:32:58Z to 18:35:04Z:
+- The Client in Test2 now matches the build. `AGENTS.md` on the server starts with the 0.3.0 title.
+- `triageFlow` (`b9e8b02f…`), `triageFlowPack` (`757a7d65…`) and every configuration are unchanged.
+- **Packs:**
+  - Right after the reinstall, the loaded `en` differed from the new shipped copy, as expected, because it lacked the new labels.
+  - `loadPack("en")` took the new copy and wrote one audit record.
+  - The four packs are loaded and identical to the shipped ones, as before.
+- `healthCheck` is healthy and offline, with only the escalationApprover warning.
+- `listAssets` returns P-101 and T-14, and no incident is open. No suite ran in Test2, so no release-test assets came back.
+
+**One pumps run** through the screen's procedures:
+- awaiting approval after 43 s: lubrication, severity 3, no fallback, vibrationHigh joined;
+- recorded through `decideApproval`;
+- MOCK-B4C42460 raised;
+- closed after 69 s.
+
+Run through the Client's code, its five steps came out one per line, and the lockout reminder got its own line.
+
+**Not seen yet:**
+- Client version 6 in Test2 in a browser; the coordinator runs it next;
+- the mobile app and phone width;
+- Reject and the machining pack on the screen;
+- `user`-profile callers;
+- the new packs' evaluation.
+
+**If Test2 shows a problem,** the fallback is reinstalling catalog version 16, then `loadPack("en")` again, since the shipped `en` goes back to the old labels.
+
 ## Status
 
 - **Released:** 0.2.0 in `AssetReusability_Catalog`. Catalog version 13 is the code (candidate 5); version 14 is the same code with the final docs. It's installed in `AssetReusability_Test2` by plain reinstall. 0.1.0 is the release before it.
@@ -863,5 +1022,5 @@ No code, type, flow or Client changed. Published again as 0.3.0 and reinstalled 
 - **Platform:** B24 (A19) is fixed on build `3aff8d0`. A20, a procedure call in `&&` or `||` that always runs, and A21, JSON documents parsed on reading, are recorded for FINDINGS.
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
-- **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. Still unverified, as the docs say: the screen in a browser or the mobile app, `user`-profile callers, and the two new packs' evaluation.
+- **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16 and the screen fixes as version 17 on 2026-11-24, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. The screen has been used in desktop Chrome (2026-11-24, see *Operator screen in a browser*). Fixes for what that run found are released as catalog version 17 (see *Screen fixes released*). Still unverified, as the docs say: the mobile app and a phone-width browser, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

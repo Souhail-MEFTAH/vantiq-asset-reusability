@@ -1,6 +1,6 @@
 # Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0
 
-Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the released 0.3.0 files on 2026-11-23.
+Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the released 0.3.0 files on 2026-11-24.
 
 ## What it does
 
@@ -89,7 +89,8 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - A raise that another raise is still creating returns status `creating` with no number; this version doesn't read `TicketRaised`.
 - ITSM ticket actions' `TicketChanged` isn't reliable. A missed one leaves the incident in `ticketRaised` until the asset's next alert, which reads the ticket's status, closes the incident and opens a new one; `healthCheck` counts the incidents still waiting.
 - A resolved ticket keeps its key until it closes, so a condition that comes back in between gets a new incident whose raise returns the resolved ticket (`created: false`).
-- Not verified in 0.3.0: the operator screen has passed VIA's client schema check and a dry run of its code against a stand-in for the Vantiq client, but nobody has opened it in a browser or the Vantiq mobile app yet; `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code; and the `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Don't describe these as tested.
+- Not verified in 0.3.0: the operator screen has been used only in desktop Chrome by a namespace developer (start page, incident page, Approve and closing the mock ticket, with the pumps and distribution packs), not in the Vantiq mobile app, at phone width, with Reject or with the machining pack; `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code; and the `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Don't describe these as tested.
+- A reinstall replaces the shipped packs but not the copies `loadPack` stored. When `healthCheck` says a loaded pack you never edited differs from its shipped version, run `loadPack(name)` to take the new copy. The 2026-11-24 republish of 0.3.0 added screen labels to `en`.
 - In an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
 - Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation doesn't pass: 0.2.0's run missed one threshold by one case, and a fast rise an operator reported in a note got severity 3 (README, Evaluation).
 

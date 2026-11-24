@@ -1,11 +1,20 @@
 # Alert-to-Action 0.3.0: presentation run
 
-A live demo on the operator screen in `AssetReusability_Test2` on test.vantiq.com. Test2 has the real OpenAI key; the author namespace doesn't, so every triage there falls back. Present in a browser, signed in as a developer in Test2: you can approve because you press Start demo. Nobody has opened the screen in a browser or the mobile app yet, so rehearse once first, on the device you'll present from.
+A live demo on the operator screen in `AssetReusability_Test2` on test.vantiq.com. Test2 has the real OpenAI key; the author namespace doesn't, so every triage there falls back. Present in a browser, signed in as a developer in Test2: you can approve because you press Start demo. The screen was tried in desktop Chrome on 2026-11-24, with the pumps and distribution packs, through Approve and closing the ticket. Nobody has tried it on a phone, so present from a desktop browser and rehearse once on that machine.
 
 ## Before the audience (5 minutes)
 
 1. Open `https://test.vantiq.com/ui/rtc/index.html?run=com.vantiq.accel.ops.OperatorScreen&targetNS=AssetReusability_Test2` and sign in.
 2. Check the start page: the title "Pump station", your name and id under it, the pack list next to Start demo, "Waiting for your decision: 0", and no open incidents. If an incident is open, reset (below).
+3. Assets lists P-101 and T-14 only; S-3 appears once the machining demo has run. If release-test assets ("Release test pump…") are back, a release window has run since 2026-11-24: remove them as NOTES describes, under "Release-test assets removed from Test2 (2026-11-24)".
+
+Since catalog version 17 (2026-11-24), the screen works like this:
+- The text is left-aligned, and the AI's steps show one per line.
+- The title follows the pack you pick.
+- Start demo says an incident opens within a minute.
+- "Decided by" shows your name with "(you)".
+
+If the text shows centred again, the runtime has renamed the class the screen's style rule uses. It's cosmetic: carry on.
 
 If you run `healthCheck` in the IDE: in an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
 
@@ -14,15 +23,15 @@ If you run `healthCheck` in the IDE: in an `app` demo, `healthCheck` warns that 
 | Time | You do | The screen shows |
 |---|---|---|
 | 0:00 | Choose **Pump station**, press **Start demo** | "Readings are flowing…" Close the dialog. P-101 appears under Assets |
-| about 0:35 to 0:50 | Wait | P-101's incident under Open incidents, then, once the AI has proposed, "Waiting for your decision: 1". In the rehearsal that took 47 s |
-| about 0:50 | Tap the incident | The incident page: severity (3 of 5 in the rehearsal, lubrication), readings against their limits, the proposal marked "Proposed by AI. Check it before acting.", the manual sections, what the safety screen removed, Repeated alarms with vibrationHigh (the second alarm, already joined), Approve and Reject |
+| about 0:35 to 0:55 | Wait | P-101's incident under Open incidents, then, once the AI has proposed, "Waiting for your decision: 1". That took 47 s in the rehearsal, 54 s in the browser run and 43 s after the screen fixes |
+| about 0:55 | Tap the incident | The incident page: severity (3 of 5 in the rehearsal, lubrication), readings against their limits, the proposal marked "Proposed by AI. Check it before acting.", the manual sections, what the safety screen removed, Repeated alarms with vibrationHigh (the second alarm, already joined), Approve and Reject |
 | before 2:00 | Type a comment, tap **Approve**, then **Yes** | "Decision: recorded", then status ticketRaised with the mock ticket's number |
 | then | Tap **Close the mock ticket (demo)** | Status closed; the history lists every step. The rehearsal ended 73 s after the start |
 
 Approve within two minutes of the incident, or it escalates and asks you again at level 2. That can be a scene of its own.
 
-The other packs, both marked "not evaluated" on the screen; say so. The title stays "Pump station", the default pack's.
-- **Distribution network:** transformer T-14 on a summer peak with a cooling fan down. The incident appears at about 0:45 and waits for you about 10 to 15 seconds later, with no second alarm.
+The other packs, both marked "not evaluated" on the screen; say so. The title changes to the pack you pick.
+- **Distribution network:** transformer T-14 on a summer peak with a cooling fan down. The incident appears at about 0:45 and waits for you 5 to 15 seconds later, with no second alarm.
 - **Machining cell:** spindle S-3. Vibration opens the incident at about 0:35, high temperature joins it at about 0:40, and it waits for you about 10 to 15 seconds after it opens.
 
 ## Reset between runs
