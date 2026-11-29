@@ -1,4 +1,4 @@
-# Alert-to-Action 0.3.0: presentation run
+# Alert-to-Action 0.3.1: presentation run
 
 A live demo on the operator screen in `AssetReusability_Test2` on test.vantiq.com. Test2 has the real OpenAI key; the author namespace doesn't, so every triage there falls back. Present in a browser, signed in as a developer in Test2: you can approve because you press Start demo. The screen was tried in desktop Chrome on 2026-11-24, with the pumps and distribution packs, through Approve and closing the ticket. Nobody has tried it on a phone, so present from a desktop browser and rehearse once on that machine.
 
@@ -22,7 +22,7 @@ Since catalog version 17 (2026-11-24), the screen works like this:
 
 If the text shows centred again, the runtime has renamed the class the screen's style rule uses. It's cosmetic: carry on.
 
-In catalog version 17 (released 0.3.0), an approval you leave for two minutes doesn't ask you again: the incident closes as `expired` (found 2026-11-29). `healthCheck`'s warning that no escalationApprover is set is accurate there. The next patch, 0.3.1, asks you again at level 2.
+Since 0.3.1 (catalog version 18, 2026-11-29), an approval you leave for two minutes asks you again at level 2. In an `app` demo `healthCheck` doesn't warn about the escalationApprover.
 
 ## The run (about 3 minutes)
 
@@ -34,7 +34,22 @@ In catalog version 17 (released 0.3.0), an approval you leave for two minutes do
 | before 2:00 | Type a comment, tap **Approve**, then **Yes** | "Decision: recorded", then status ticketRaised with the mock ticket's number |
 | then | Tap **Close the mock ticket (demo)** | Status closed; the history lists every step. The rehearsal ended 73 s after the start |
 
-Approve within two minutes of the incident. In version 17 an unanswered approval closes the incident as `expired`. From 0.3.1 it asks you again at level 2, which can be a scene of its own.
+Approve within two minutes of the incident, or it escalates (below).
+
+## The escalation scene (about 3 minutes)
+
+Start a pumps run as above and leave the first approval alone. Timings are from a run in Test2 on 2026-11-29, through the screen's procedures, not yet in a browser.
+
+| Time | You do | The screen shows |
+|---|---|---|
+| about 0:45 | Nothing | "Waiting for your decision: 1". The run's first request came at 42 s |
+| about 2:45 | Open the incident again | Status escalated, approval level 2, and Approve and Reject again, for you. The run escalated at 163 s, 121 s after the first request |
+| then | Tap **Approve**, then **Yes** | Status ticketRaised with the mock ticket's number. The run's ticket came 3 s after approval |
+| then | Tap **Close the mock ticket (demo)** | Status closed. The run ended 170 s after the start |
+
+Say what happened: nobody answered, so the native Escalate task cancelled the first request and asked again. In a real install the second request goes to the escalation approver.
+
+If level 2 goes unanswered too, the incident closes as `expired` two minutes later, and nobody is asked a third time.
 
 The other packs, both marked "not evaluated" on the screen; say so. The title changes to the pack you pick.
 - **Distribution network:** transformer T-14 on a summer peak with a cooling fan down. The incident appears at about 0:45 and waits for you 5 to 15 seconds later, with no second alarm.

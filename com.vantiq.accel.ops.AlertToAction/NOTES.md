@@ -1024,17 +1024,13 @@ The user confirmed the presentation was over, and the coordinator restored Alert
 
 To present again, see `tests/PRESENTATION-RUN.md`, "Before the audience".
 
-## 0.3.1 (in development, not released, 2026-11-29)
+## 0.3.1 build (2026-11-29)
 
-The next patch fixes the two defects left open at the presentation release. It's built and tested in `AssetReusability_Test` only. Nothing is published, and Test2 still runs 0.3.0, catalog version 17.
+The patch fixes the two defects left open at the presentation release. It was built and tested in `AssetReusability_Test`, then released the same day; see *0.3.1 released*.
 
 **Version:**
 - The code reports 0.3.1 (`settings().assetVersion`).
-- `asset.json` and the project stay at 0.3.0 until the release, because `check_assets` ties them to the published catalog entry.
-- At release:
-  - set `VERSION` in `tools/build_project.py` and regenerate the project;
-  - set `asset.json` to 0.3.1;
-  - take the "not yet released" lines out of AGENTS.md and the README.
+- `asset.json` and the project stayed at 0.3.0 until the release, because `check_assets` ties them to the published catalog entry. They moved to 0.3.1 for the release.
 
 ### Escalation in an app demo
 
@@ -1052,7 +1048,7 @@ The warning was accurate. The README, AGENTS.md, the field kit's escalation scen
 - **Level 2:** an approval nobody answers still expires the incident, with history step `decided` and status `expired`. There's no third ask, because `escalateIncident` acts only on an incident in `awaitingApproval`.
 - **`healthCheck`:** there's no escalationApprover warning in an `app` demo. It stays everywhere else.
 
-**Released 0.3.0 stays wrong on this until the patch ships.** The README's Limits, the field kit and `tests/PRESENTATION-RUN.md` now carry a line dated 2026-11-29: in 0.3.0 an unanswered app-demo approval expires after 120 seconds, and 0.3.1 fixes it.
+**Released 0.3.0, history** (found 2026-11-29): in 0.3.0 an unanswered app-demo approval expires after 120 seconds instead of asking the presenter again, and its `healthCheck` warning is accurate there. Until 0.3.1 shipped, the README's Limits, the field kit and the run sheet said so. Now only NOTES keeps it.
 
 ### Repeated alarms with app approvals
 
@@ -1110,9 +1106,61 @@ Run on 0.3.0's code in Test, both fail the same way (2 of 4), so they aren't fro
 
 ### Before releasing 0.3.1
 
-- The Test2 release window under the lock. It covers r45 and r65 with the real key.
-- The version in the project and `asset.json`, and the docs' "not released" lines.
-- A click-through of an app-demo escalation on the screen.
+Done at the release: the Test2 window ran r45 and r65 with the real key, the version and the docs were brought to 0.3.1, and the escalation was run through the screen's procedures. An escalation on the screen in a browser is still to try.
+
+## 0.3.1 released (Test2, 2026-11-29, build `55f6b15`, catalog version 18)
+
+The user approved the release through the coordinator. The coordinator read the four procedure diffs in snapshot `7d36072` against what was agreed.
+
+**Release preparation:**
+- `asset.json`, the project and the documents are at 0.3.1, with no "not released" wording. The README's Limits describe 0.3.1. The 0.3.0 history stays here in NOTES.
+- Both checkers passed.
+- All 68 procedures in Test matched the files on disk.
+
+**Published** as catalog version 18.
+
+**Test2 install,** plain, under the lock from 21:56:04Z to 22:36:14Z. It kept the final configuration (`approver@example.com`, `supervisor@example.com`, `technician@example.com`, demo off, `ars_version` 52):
+- `healthCheck`: healthy, 0.3.1, no issues. One warning: the hub's email channel isn't active, as before.
+- `triageFlow` (`b9e8b02f…`) and `triageFlowPack` (`757a7d65…`) compiled scripts are unchanged.
+- Every asset's configuration is unchanged, with one record per asset.
+- The four packs are loaded and identical to the shipped ones, so no `loadPack` was needed.
+- `AGENTS.md` on the server starts with the 0.3.1 title.
+
+**Release window** (`tests/test2_window.py release`): 87 of 87.
+
+| Phase | Result |
+|---|---|
+| Email demo, the 0.2.0 regression suites and the 0.3.0 ones, including r45 and r65 with the real key | 66 of 66 |
+| App demo, including the new repeat and escalation suites | 14 of 14 |
+| demoMode false, 60 s escalation: an empty escalationApprover still expires the incident, and the warning stays | 4 of 4 |
+| Offline checks, email and app demo | 3 of 3 |
+
+The hub's configuration was recorded, switched to `testMode` and restored identical, field by field (`healthCheck` healthy, `testMode` off). It had no pending approvals before.
+
+**Escalation scene,** a pumps run in the app demo through the screen's procedures, as the token's user:
+- **42 s:** waiting for approval at level 1, listed in the caller's `listMyApprovals`, and left unanswered.
+- **163 s:** escalated, 121 s after the first request. A new level 2 approval was in the same person's `listMyApprovals`.
+- **Approval:** approved with `decideApproval`; mock ticket MOCK-22177FE0 raised at 166 s, decided by the caller.
+- **170 s:** mock ticket closed. Triage: lubrication, severity 3, no fallback.
+
+**End state:**
+- the final configuration (`ars_version` 60), and `healthCheck` healthy at 0.3.1;
+- no open incidents and no pending hub approvals;
+- the release-test rows removed again;
+- the lock released.
+
+The reset now writes 25 `MonitoredAsset` rows, the 21 listed under *Release-test assets removed from Test2* plus RT-APP3, RT-APP4, RT-APP5 and RT-NODEMO. All 25 were deleted, and `listAssets` returns P-101 and T-14.
+
+**Model spend:** 27 incidents and 76 model calls (50 triage, 26 summary screens), no fallbacks, plus a few five-token health checks and one embedding per triage. Nothing records token use, so this is an estimate: about $0.07, from about 2,000 tokens in and 400 out per triage call and a few hundred per screening call on gpt-4.1-mini. That's within the $0.10 approved.
+
+**Correction to the 0.3.0 release record above:** its regression suites didn't use a stub model. Test2's 0.3.0 window made 61 model calls across 22 incidents, about $0.05 on the same estimate, not the 10 calls recorded there.
+
+**Still untried:**
+- the escalation scene on the screen in a browser;
+- the Vantiq mobile app and a phone-width browser;
+- Reject and the machining pack on the screen;
+- `user`-profile callers;
+- the two new packs' evaluation.
 
 ## Status
 
@@ -1127,5 +1175,5 @@ Run on 0.3.0's code in Test, both fail the same way (2 of 4), so they aren't fro
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
 - **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16 and the screen fixes as version 17 on 2026-11-24, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. The screen has been used in desktop Chrome (2026-11-24, see *Operator screen in a browser*). Fixes for what that run found are released as catalog version 17 (see *Screen fixes released*). Still unverified, as the docs say: the mobile app and a phone-width browser, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
-- **0.3.1:** in development in Test, not released (see *0.3.1*). It fixes the app-demo escalation, which 0.3.0 expires instead of asking the presenter again, and the repeat-alarm notice to an `app` approver. Test2's configuration was restored on 2026-11-29, so Test2 is no longer in demo mode.
+- **0.3.1:** released on 2026-11-29 as catalog version 18 and installed in Test2 in its final configuration, not demo mode (see *0.3.1 released*). It fixes the app-demo escalation, which 0.3.0 expires instead of asking the presenter again, and the repeat-alarm notice to an `app` approver. The release window passed 87 of 87. Still untried: the escalation on the screen in a browser, the mobile app, phone width, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

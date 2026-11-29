@@ -3,12 +3,12 @@
  "type": "dev",
  "isAssembly": true,
  "options": {
-  "description": "**Alert-to-Action**: an equipment alert becomes an approved ITSM ticket, on Vantiq's own patterns. It supersedes the PumpAITroubleshooting sample: native Dwell and Threshold detection on `Telemetry` (or an `Alert` from another system) opens one collaboration per asset; the native agent `TriageAgent` proposes a diagnosis from the equipment manuals with AI Foundation's model; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver on the operator screen (`OperatorScreen`), in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM ticket actions raise the ticket, and its resolution closes the incident. Industry packs (pumps, utility distribution, discrete manufacturing) carry what is specific to the equipment, as data. Set `approver` (and optionally `escalationApprover`, `technicians`) at install, or `demoMode: true` for an offline demo started from the operator screen. Depends on AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions. `healthCheck()` reports what is missing. See `com/vantiq/accel/ops/AlertToAction/README.md`. Version 0.3.0.",
+  "description": "**Alert-to-Action**: an equipment alert becomes an approved ITSM ticket, on Vantiq's own patterns. It supersedes the PumpAITroubleshooting sample: native Dwell and Threshold detection on `Telemetry` (or an `Alert` from another system) opens one collaboration per asset; the native agent `TriageAgent` proposes a diagnosis from the equipment manuals with AI Foundation's model; PII Redaction and Safety Screen screens every outbound text; Reliable outbound delivery asks the approver on the operator screen (`OperatorScreen`), in Teams, Slack or email, with native Escalate on timeout; on approval the ITSM ticket actions raise the ticket, and its resolution closes the incident. Industry packs (pumps, utility distribution, discrete manufacturing) carry what is specific to the equipment, as data. Set `approver` (and optionally `escalationApprover`, `technicians`) at install, or `demoMode: true` for an offline demo started from the operator screen. Depends on AI Foundation, PII Redaction and Safety Screen, Reliable outbound delivery and ITSM ticket actions. `healthCheck()` reports what is missing. See `com/vantiq/accel/ops/AlertToAction/README.md`. Version 0.3.1.",
   "layoutStyle": "flex"
  },
  "ars_properties": {
   "importedProject": true,
-  "accelVersion": "0.3.0",
+  "accelVersion": "0.3.1",
   "tags": "#accelerator\n#solution-accelerator\n#alert-to-action\n#field-kit\n#agents\n#approvals\n#itsm\n#collaboration"
  },
  "resources": [

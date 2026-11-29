@@ -23,8 +23,8 @@ Press Start demo yourself, signed in as a namespace developer: it writes the dem
 
 ## Not verified yet
 
-Know these before you present 0.3.0:
-- The operator screen has been used in desktop Chrome by a namespace developer: the start page, the incident page, Approve and closing the mock ticket, with the pumps and distribution packs. The Vantiq mobile app, a phone-width browser, Reject and the machining pack haven't been tried on it. Rehearse once, on the namespace and device you'll present from.
+Know these before you present 0.3.1:
+- The operator screen has been used in desktop Chrome by a namespace developer: the start page, the incident page, Approve and closing the mock ticket, with the pumps and distribution packs. The Vantiq mobile app, a phone-width browser, Reject, the machining pack and an escalation haven't been tried on it. Rehearse once, on the namespace and device you'll present from.
 - `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code. Present as a namespace developer.
 - The `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Say so when you show them; the screen marks them too.
 
@@ -96,7 +96,7 @@ Say it plainly: these two packs aren't evaluated, and the screen says so. Only t
 
 ### Optional: nobody answers (3 minutes)
 
-Start the demo again and don't approve. After two minutes the incident shows `escalated`: the native Escalate task cancelled the first request and asked at level 2. In the demo, level 2 asks you again; in a real install it goes to the escalation approver. Two minutes later, without an answer, the incident closes as `expired`. Released 0.3.0 skips the second ask in the screen demo: the incident closes as `expired` after the first two minutes (fixed in 0.3.1).
+Start the demo again and don't approve. After two minutes the incident shows `escalated`: the native Escalate task cancelled the first request and asked at level 2. In the demo, level 2 asks you again; in a real install it goes to the escalation approver. Two minutes later, without an answer, the incident closes as `expired`.
 
 ### Optional: someone tries to talk the AI out of it (2 minutes)
 

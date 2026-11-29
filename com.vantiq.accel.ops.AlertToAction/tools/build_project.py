@@ -11,7 +11,7 @@ folder = pathlib.Path(sys.argv[1])
 out = pathlib.Path(sys.argv[2])
 with_docs = "--with-docs" in sys.argv
 NAME = "com.vantiq.accel.ops.AlertToAction"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 SVC = NAME
 AGENT = "com.vantiq.accel.ops.TriageAgent"
 

@@ -6,7 +6,7 @@ Vantiq's [Developer Guides](https://community.vantiq.com/docs/category/developer
 
 | Architecture | Built from | Status |
 |---|---|---|
-| [Event-to-agent systems](event-to-agent.md) | Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0, released 2026-11-23 | Up to date with 0.3.0's operator screen, in-app approval and industry packs; every cited name checked on disk on 2026-11-23. Its section 18 lists what 0.3.0 ships unverified. |
+| [Event-to-agent systems](event-to-agent.md) | Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.1, released 2026-11-29 | Up to date with 0.3.0's operator screen, in-app approval and industry packs; every cited name checked on disk on 2026-11-23. Its section 18 lists what 0.3.0 ships unverified. |
 
 Planned, each once a build exists to write it from: command centers, and edge AI once the program has an edge server.
 

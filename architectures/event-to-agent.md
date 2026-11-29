@@ -5,7 +5,7 @@ A reference architecture, written from the build of Alert-to-Action (`com.vantiq
 | | |
 |---|---|
 | Class | Playbook: read it and follow it. Nothing here installs. |
-| Built from | Alert-to-Action 0.3.0, released 2026-11-23 on build `55f6b15` (catalog version 17 in `AssetReusability_Catalog` since 2026-11-24: version 15's loop, with corrected documents and a tidied operator screen). Its pump triage is 0.2.0's, released 2026-11-16 on build `3aff8d0`, and unchanged in 0.3.0. |
+| Built from | Alert-to-Action 0.3.1, released 2026-11-29 on build `55f6b15` (catalog version 18 in `AssetReusability_Catalog`). 0.3.0, of 2026-11-23, added the operator screen, in-app approval and packs; 0.3.1 makes a screen demo's escalation ask the presenter again and stops a failed repeat-alarm send to an on-screen approver. Its pump triage is 0.2.0's, released 2026-11-16 on build `3aff8d0`, and unchanged since. |
 | Platform | Vantiq 1.45.0-SNAPSHOT on test.vantiq.com, from build `59dfc4d` (22 October 2026) to `55f6b15` |
 | Written | 2026-11-15, and brought up to date for 0.3.0 on 2026-11-23. Every name in `code` was checked against the asset folders that day. Nothing was run on a server for this document. |
 | Not verified | 0.3.0 ships some parts nobody has tried yet: the operator screen in the Vantiq mobile app or at phone width (it ran in desktop Chrome on 2026-11-24), callers with only the `user` profile, and the severities of the two new industry packs. [Section 18](#18-what-isnt-verified-yet) lists them, and each section that describes one says so. |

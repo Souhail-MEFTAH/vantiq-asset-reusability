@@ -3,7 +3,7 @@
     "name": "com.vantiq.accel.ops.AlertToAction",
     "title": "Alert-to-Action",
     "formerTitle": null,
-    "version": "0.3.0",
+    "version": "0.3.1",
     "class": "Solution accelerator",
     "stage": "Validation",
     "wave": "1 Differentiate",
@@ -30,6 +30,31 @@
     "notes": "NOTES.md",
     "assistantContext": "AGENTS.md",
     "verifications": [
+        {
+            "version": "0.3.1",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test2",
+            "date": "2026-11-29",
+            "checks": [
+                "install",
+                "healthCheck",
+                "release suite",
+                "sample run"
+            ],
+            "result": "pass",
+            "evidence": "NOTES.md, 0.3.1 released (2026-11-29): catalog version 18, plain reinstall keeping Test2's final configuration; triageFlow and triageFlowPack compiled scripts, every configuration and the four packs unchanged; healthCheck healthy at 0.3.1; release window 87 of 87, r45 and r65 included; the escalation scene through the screen's procedures: level 2 asked of the same person 121 s after the first request, approved, mock ticket raised and closed."
+        },
+        {
+            "version": "0.3.1",
+            "build": "1.45.0-SNAPSHOT 55f6b15",
+            "namespace": "AssetReusability_Test",
+            "date": "2026-11-29",
+            "checks": [
+                "release suite"
+            ],
+            "result": "partial",
+            "evidence": "NOTES.md, 0.3.1 build, Runs in Test (2026-11-29): 85 of 87. r45 and r65 need a real model key, which Test doesn't have; they failed the same way on 0.3.0's code there and passed in the Test2 release window. Prompt-hash proof 0 of 62 cases differ from 0.2.0."
+        },
         {
             "version": "0.3.0",
             "build": "1.45.0-SNAPSHOT 55f6b15",
