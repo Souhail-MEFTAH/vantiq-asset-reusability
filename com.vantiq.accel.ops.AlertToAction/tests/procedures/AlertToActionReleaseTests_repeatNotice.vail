@@ -1,0 +1,16 @@
+// Release-suite target (test material, not shipped): the repeat-alarm notice recorded on the asset's open
+// incident, as {approver, failed}. approver is what became of the approver's notice ("screen" with app
+// approvals, where nothing is sent), and failed says whether any send failed.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.repeatNotice(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-APP3."
+): Object
+
+var incident = com.vantiq.accel.ops.AlertToAction.getIncident(asset)
+var notice = {}
+if (incident.repeatAlerts != null && incident.repeatAlerts.notification != null) {
+    notice = incident.repeatAlerts.notification
+}
+var result = {approver: notice.approver, failed: notice.status == "failed"}
+return result

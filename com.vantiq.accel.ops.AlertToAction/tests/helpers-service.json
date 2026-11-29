@@ -224,6 +224,47 @@
     "type": "Object",
     "multi": false
    }
+  },
+  {
+   "name": "repeatNotice",
+   "description": "The repeat-alarm notice recorded on the asset's open incident: what became of the approver's notice, and whether any send failed.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "approvalHistory",
+   "description": "How the asset's newest incident ended: its status, how many approvals were requested, and the last history entry.",
+   "parameters": [
+    {
+     "name": "asset",
+     "type": "String",
+     "multi": false,
+     "required": true
+    }
+   ],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
+  },
+  {
+   "name": "escalationWarning",
+   "description": "Whether healthCheck warns that no escalationApprover is set, under the configuration the suite runs with.",
+   "parameters": [],
+   "returnType": {
+    "type": "Object",
+    "multi": false
+   }
   }
  ]
 }

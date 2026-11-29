@@ -4,6 +4,12 @@ A live demo on the operator screen in `AssetReusability_Test2` on test.vantiq.co
 
 ## Before the audience (5 minutes)
 
+Test2 is no longer in demo mode. Its configuration was restored on 2026-11-29, after the presentation; see NOTES, "Test2 configuration restored (2026-11-29)". To present again:
+- Take the Test2 lock in its own step.
+- Set Alert-to-Action's configuration to `{"demoMode": true}` by name.
+- Run `healthCheck`, and run `loadPack(name)` for any pack it reports as differing from its shipped version.
+- Release the lock.
+
 1. Open `https://test.vantiq.com/ui/rtc/index.html?run=com.vantiq.accel.ops.OperatorScreen&targetNS=AssetReusability_Test2` and sign in.
 2. Check the start page: the title "Pump station", your name and id under it, the pack list next to Start demo, "Waiting for your decision: 0", and no open incidents. If an incident is open, reset (below).
 3. Assets lists P-101 and T-14 only; S-3 appears once the machining demo has run. If release-test assets ("Release test pump…") are back, a release window has run since 2026-11-24: remove them as NOTES describes, under "Release-test assets removed from Test2 (2026-11-24)".
@@ -16,7 +22,7 @@ Since catalog version 17 (2026-11-24), the screen works like this:
 
 If the text shows centred again, the runtime has renamed the class the screen's style rule uses. It's cosmetic: carry on.
 
-If you run `healthCheck` in the IDE: in an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
+In catalog version 17 (released 0.3.0), an approval you leave for two minutes doesn't ask you again: the incident closes as `expired` (found 2026-11-29). `healthCheck`'s warning that no escalationApprover is set is accurate there. The next patch, 0.3.1, asks you again at level 2.
 
 ## The run (about 3 minutes)
 
@@ -28,7 +34,7 @@ If you run `healthCheck` in the IDE: in an `app` demo, `healthCheck` warns that 
 | before 2:00 | Type a comment, tap **Approve**, then **Yes** | "Decision: recorded", then status ticketRaised with the mock ticket's number |
 | then | Tap **Close the mock ticket (demo)** | Status closed; the history lists every step. The rehearsal ended 73 s after the start |
 
-Approve within two minutes of the incident, or it escalates and asks you again at level 2. That can be a scene of its own.
+Approve within two minutes of the incident. In version 17 an unanswered approval closes the incident as `expired`. From 0.3.1 it asks you again at level 2, which can be a scene of its own.
 
 The other packs, both marked "not evaluated" on the screen; say so. The title changes to the pack you pick.
 - **Distribution network:** transformer T-14 on a summer peak with a cooling fan down. The incident appears at about 0:45 and waits for you 5 to 15 seconds later, with no second alarm.
@@ -38,7 +44,7 @@ The other packs, both marked "not evaluated" on the screen; say so. The title ch
 
 - A run that ends with the mock ticket closed needs no reset. Wait one minute before starting the same pack again: its generator runs for a minute.
 - If an incident is still open (not approved, rejected or closed), Start demo says so. In the IDE, run `com.vantiq.accel.ops.AlertToAction.closeIncident("P-101", "demo reset")`, with `T-14` or `S-3` for the other packs.
-- After the presentation, Test2's earlier configuration is restored from the record in NOTES, under "Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)".
+- After the presentation, the coordinator restored Test2's earlier configuration on 2026-11-29, from the record in NOTES under "Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)".
 
 ## If a triage falls back
 

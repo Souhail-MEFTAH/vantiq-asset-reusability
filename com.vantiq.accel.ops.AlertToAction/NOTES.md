@@ -1010,6 +1010,110 @@ Run through the Client's code, its five steps came out one per line, and the loc
 
 **If Test2 shows a problem,** the fallback is reinstalling catalog version 16, then `loadPack("en")` again, since the shipped `en` goes back to the old labels.
 
+## Test2 configuration restored (2026-11-29)
+
+The user confirmed the presentation was over, and the coordinator restored Alert-to-Action's Test2 configuration:
+- `tests/test2_window.py final` set `{"approver": "approver@example.com", "escalationApprover": "supervisor@example.com", "technicians": ["technician@example.com"]}`. It ran under the Test2 lock, taken at 20:44:31Z and released straight after. No incident was open beforehand.
+- `healthCheck` afterwards:
+  - healthy, 0.3.0, demo off, `approvalChannel` email;
+  - the four packs loaded and identical to the shipped ones;
+  - 2 monitored assets, 0 open incidents, no issues.
+
+  One warning: the hub's email channel isn't active, so approval requests would be undeliverable. That's expected with the hub's four channels off.
+- `system.assemblyconfigs` has one record per asset, and Alert-to-Action's is at `ars_version` 52. No other asset's configuration changed.
+
+To present again, see `tests/PRESENTATION-RUN.md`, "Before the audience".
+
+## 0.3.1 (in development, not released, 2026-11-29)
+
+The next patch fixes the two defects left open at the presentation release. It's built and tested in `AssetReusability_Test` only. Nothing is published, and Test2 still runs 0.3.0, catalog version 17.
+
+**Version:**
+- The code reports 0.3.1 (`settings().assetVersion`).
+- `asset.json` and the project stay at 0.3.0 until the release, because `check_assets` ties them to the published catalog entry.
+- At release:
+  - set `VERSION` in `tools/build_project.py` and regenerate the project;
+  - set `asset.json` to 0.3.1;
+  - take the "not yet released" lines out of AGENTS.md and the README.
+
+### Escalation in an app demo
+
+**What the report said:** `healthCheck`'s warning "No escalationApprover is set" is wrong in an `app` demo, because the escalation asks the presenter again.
+
+**What running it showed:** the opposite. A real app-demo incident in Test (RT-APP2, INC-02DF8C30EC, 2026-11-29) was left without a decision. It closed as `expired` at 120 s, with "No decision within 120 seconds, and no escalation approver is set."
+- `settings()` empties `escalationApprover` in an app demo.
+- `escalateIncident` expired every incident whose `escalationApprover` was empty.
+- So `requestDecision`'s level 2 branch for the presenter never ran.
+
+The warning was accurate. The README, AGENTS.md, the field kit's escalation scene and the run sheet promised a second ask that 0.3.0 doesn't make.
+
+**The fix, the coordinator's option A:** the code now does what the docs said.
+- **`escalateIncident`:** in an `app` demo the level 2 approver is the presenter recorded on the asset at Start demo. It's read from `MonitoredAsset` on the server, as `requestDecision` reads it. An app-demo asset with no approver still expires, and nothing changed outside an app demo.
+- **Level 2:** an approval nobody answers still expires the incident, with history step `decided` and status `expired`. There's no third ask, because `escalateIncident` acts only on an incident in `awaitingApproval`.
+- **`healthCheck`:** there's no escalationApprover warning in an `app` demo. It stays everywhere else.
+
+**Released 0.3.0 stays wrong on this until the patch ships.** The README's Limits, the field kit and `tests/PRESENTATION-RUN.md` now carry a line dated 2026-11-29: in 0.3.0 an unanswered app-demo approval expires after 120 seconds, and 0.3.1 fixes it.
+
+### Repeated alarms with app approvals
+
+**Confirmed by running it.**
+- A temporary public procedure in Test's AlertToAction service called the real `notifyRepeat` with the settings of an `app` deployment outside demo mode. It was then removed.
+- The service was restored from its live definition: its interface, event handlers, scheduled procedures and collaboration settings were all identical afterwards.
+- On 0.3.0's code it returned `{status: "failed", recipients: 0}`, and the hub's `notify` threw `invalidRequest`: "Unknown channel 'app'". The failure was logged as a warning, and the incident would have recorded the notice as `failed`.
+
+**The fix.** With `approvalChannel: "app"`, `notifyRepeat` sends nothing to the approver: the hub has no app channel, and the operator screen shows the repeated alarm on the incident page, refreshed by `IncidentChanged`. Technicians are still told on their channel.
+
+The notice has a new field, `approver`:
+- the hub's status for the approver's notice;
+- `skipped` when there's nobody to tell;
+- `screen` for `app`;
+- null when no decision is pending.
+
+The same probe on 0.3.1's code returned `{status: "skipped", recipients: 0, approver: "screen"}`, and made no call to the hub for the approver. The approver isn't told any other way, because the screen already shows the repeat.
+
+### Tests
+
+`tests/build_release_suite.py` now has 29 suites and 87 tests.
+- **`release_app_repeat`** (app demo), r78 to r81: a repeat on a waiting RT-APP3 incident records `approver: "screen"` and no failed send. 0.3.0 sent nothing in an app demo either, because the demo's approver setting is empty. So this test checks the new record, and the probe above covers the non-demo failure.
+- **`release_app_escalation`** (app demo), r82 to r85:
+  - an unanswered RT-APP4 approval escalates to level 2;
+  - the caller finds it in `listMyApprovals` and approves it, and the ticket is raised and closed;
+  - `healthCheck` doesn't warn.
+- **`release_app_escalation_expire`** (app demo), r86 to r88: RT-APP5's level 2 approval is left unanswered too. It expires after two asks, and the history ends `decided:expired`.
+- **`release_demo_off`** (demoMode false, `escalateAfterSeconds` 60), r89 to r91: an RT-NODEMO approval with no escalationApprover expires at the first escalation, after one ask, and the history ends `escalated:expired`. `healthCheck` still warns.
+- **Helpers:** new `repeatNotice`, `approvalHistory` and `escalationWarning`. `decideMine` now also finds an escalated approval. The reset also writes RT-APP3 to RT-APP5 and RT-NODEMO, 25 rows in all.
+- **`tests/test2_window.py`:** the app suites include the three new ones, and demo_off runs with a 60-second escalation.
+
+### Runs in Test (2026-11-29)
+
+The window followed the Test2 release window, in Test and with no lock:
+1. the hub's `testMode` on (Test's hub configuration is `{}`);
+2. the email demo's regression suites, then the app suites, then demo_off;
+3. the hub restored, identical;
+4. the offline checks;
+5. Alert-to-Action back to `{"demoMode": true}`.
+
+| Configuration | Result |
+|---|---|
+| Email demo, the 0.2.0 regression suites and the 0.3.0 ones | 64 of 66 |
+| App demo, with the new suites | 14 of 14 |
+| demoMode false, 60 s escalation | 4 of 4 |
+| Offline checks, email and app demo | 3 of 3 |
+
+**The two misses depend on a real model.** In Test the key is a placeholder, so triage fails with 401 at once.
+- **r45**, a detector label carrying an instruction: the label screen inside triage never runs.
+- **r65**, a repeat while the incident is still opening: the incident reaches `awaitingApproval` in about a second, before the second alarm arrives.
+
+Run on 0.3.0's code in Test, both fail the same way (2 of 4), so they aren't from this patch. They passed in Test2's release window on 0.3.0, and rerunning them needs a Test2 window.
+
+**Prompt-hash proof `0.3.1`:** 0 of 62 cases differ from 0.2.0, and `triageFlow`'s compiled script is unchanged. `triageFlow`, `TriageResult` and the pump prompt weren't touched.
+
+### Before releasing 0.3.1
+
+- The Test2 release window under the lock. It covers r45 and r65 with the real key.
+- The version in the project and `asset.json`, and the docs' "not released" lines.
+- A click-through of an app-demo escalation on the screen.
+
 ## Status
 
 - **Released:** 0.2.0 in `AssetReusability_Catalog`. Catalog version 13 is the code (candidate 5); version 14 is the same code with the final docs. It's installed in `AssetReusability_Test2` by plain reinstall. 0.1.0 is the release before it.
@@ -1023,4 +1127,5 @@ Run through the Client's code, its five steps came out one per line, and the loc
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
 - **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16 and the screen fixes as version 17 on 2026-11-24, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. The screen has been used in desktop Chrome (2026-11-24, see *Operator screen in a browser*). Fixes for what that run found are released as catalog version 17 (see *Screen fixes released*). Still unverified, as the docs say: the mobile app and a phone-width browser, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
+- **0.3.1:** in development in Test, not released (see *0.3.1*). It fixes the app-demo escalation, which 0.3.0 expires instead of asking the presenter again, and the repeat-alarm notice to an `app` approver. Test2's configuration was restored on 2026-11-29, so Test2 is no longer in demo mode.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

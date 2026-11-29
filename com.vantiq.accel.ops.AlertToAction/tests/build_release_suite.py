@@ -11,7 +11,7 @@ error outputs, because a native report fails on any error raised in the namespac
 
 Configurations: every suite except demo_off and demo_offline runs with Alert-to-Action in demoMode,
 Reliable outbound delivery in testMode and ITSM ticket actions on mock or testMode. demo_off runs with
-demoMode false; demo_offline runs with demoMode true and the hub's testMode false.
+demoMode false and a 60-second escalateAfterSeconds; demo_offline runs with demoMode true and the hub's testMode false.
 """
 import json
 import pathlib
@@ -375,6 +375,46 @@ SUITES = {
         proc_test("r77_app_offline_withdraw", SVC + ".closeIncident", {"incident": "RT-APP2", "reason": "release test"},
                   [changed("RT-APP2", "withdrawn")], "30 seconds", "Clean-up."),
     ],
+    "release_app_repeat": [
+        event_test("r78_app_repeat_alert", "Alert", [alert("RT-APP3", "vibrationHigh", {"vibration": 6.1})],
+                   [changed("RT-APP3", "awaitingApproval")], "90 seconds",
+                   "An app demo incident waits for the caller's decision on the operator screen.", setup=True),
+        event_test("r79_app_repeat_again", "Alert", [alert("RT-APP3", "temperatureHigh", {"temperature": 88.0})],
+                   [changed("RT-APP3", "awaitingApproval", step="repeatAlert", repeatAlerts={"conditions": ["temperatureHigh"]})], "30 seconds",
+                   "A second alarm with a new condition joins the waiting incident and is recorded on it."),
+        proc_test("r80_app_repeat_screen", HELPERS + ".repeatNotice", {"asset": "RT-APP3"}, [], "30 seconds",
+                  "With app approvals nothing is sent to the approver, who sees the repeated alarm on the operator screen; no send failed (0.3.0 called the hub with channel app, which it rejects).",
+                  returns={"approver": "screen", "failed": False}),
+        proc_test("r81_app_repeat_withdraw", SVC + ".closeIncident", {"incident": "RT-APP3", "reason": "release test"},
+                  [changed("RT-APP3", "withdrawn")], "30 seconds", "Clean-up."),
+    ],
+    "release_app_escalation": [
+        event_test("r82_app_escalate_alert", "Alert", [alert("RT-APP4", "vibrationHigh", {"vibration": 6.1})],
+                   [changed("RT-APP4", "awaitingApproval", approval={"level": 1, "status": "pending"}),
+                    changed("RT-APP4", "escalated", approval={"level": 2, "status": "pending"})], "220 seconds",
+                   "An app demo approval left for 120 s escalates: the presenter recorded on the asset is asked again at level 2 (0.3.0 closed it as expired).",
+                   setup=True),
+        proc_test("r83_app_escalate_decide", HELPERS + ".decideMine", {"asset": "RT-APP4", "decision": "approve"},
+                  [changed("RT-APP4", "ticketRaised")], "60 seconds",
+                  "The level 2 approval is in the caller's listMyApprovals, so it was asked of the presenter; approving it raises the ticket.",
+                  returns={"listed": True, "accepted": True}),
+        proc_test("r84_app_escalate_close", SVC + ".demoCloseTicket", {"incident": "RT-APP4"},
+                  [changed("RT-APP4", "closed")], "60 seconds", "Clean-up: the ticket closes the incident."),
+        proc_test("r85_app_escalation_warning", HELPERS + ".escalationWarning", {}, [], "60 seconds",
+                  "In an app demo healthCheck doesn't warn that no escalationApprover is set, since the presenter is asked at level 2.",
+                  returns={"warned": False}),
+    ],
+    "release_app_escalation_expire": [
+        event_test("r86_app_level2_alert", "Alert", [alert("RT-APP5", "vibrationHigh", {"vibration": 6.1})],
+                   [changed("RT-APP5", "awaitingApproval"), changed("RT-APP5", "escalated", approval={"level": 2, "status": "pending"})], "220 seconds",
+                   "An app demo approval left unanswered escalates to the presenter.", setup=True),
+        proc_test("r87_app_level2_expire", SVC + ".getIncident", {"incident": "RT-APP5"},
+                  [changed("RT-APP5", "expired")], "200 seconds",
+                  "The level 2 approval is left unanswered too: it expires, and the incident closes as expired."),
+        proc_test("r88_app_level2_history", HELPERS + ".approvalHistory", {"asset": "RT-APP5"}, [], "30 seconds",
+                  "Two approvals were asked, no third: the history ends with the level 2 approval's expiry.",
+                  returns={"status": "expired", "asks": 2, "last": "decided:expired"}),
+    ],
     "release_demo_off": [
         proc_test("r21_demo_guards", HELPERS + ".demoGuards", {},
                   [error(SVC + ".demoDecide", "com.vantiq.accel.ops.demoModeOff"),
@@ -384,6 +424,16 @@ SUITES = {
                   "Outside demo mode, demoDecide, startDemo and demoCloseTicket all refuse with demoModeOff.",
                   returns={"demoDecide": "com.vantiq.accel.ops.demoModeOff", "startDemo": "com.vantiq.accel.ops.demoModeOff",
                            "demoCloseTicket": "com.vantiq.accel.ops.demoModeOff"}),
+        event_test("r89_nondemo_escalate", "Alert", [alert("RT-NODEMO", "vibrationHigh", {"vibration": 6.1})],
+                   [changed("RT-NODEMO", "awaitingApproval"), changed("RT-NODEMO", "expired")], "180 seconds",
+                   "Outside demo mode, with no escalationApprover, an approval left past escalateAfterSeconds (60 s in this window) closes the incident as expired, as in 0.3.0.",
+                   setup=True),
+        proc_test("r90_nondemo_history", HELPERS + ".approvalHistory", {"asset": "RT-NODEMO"}, [], "30 seconds",
+                  "One approval was asked, and the escalation closed the incident without asking anyone else.",
+                  returns={"status": "expired", "asks": 1, "last": "escalated:expired"}),
+        proc_test("r91_nondemo_warning", HELPERS + ".escalationWarning", {}, [], "60 seconds",
+                  "Outside an app demo, healthCheck still warns that no escalationApprover is set.",
+                  returns={"warned": True}),
     ],
     "release_demo_offline": [
         event_test("r22_demo_not_offline", "Alert", [alert("RT-OFFLINE", "temperatureHigh", {"temperature": 88.0})],

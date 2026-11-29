@@ -34,7 +34,7 @@ DEMO_SUITES = ["release_rules", "release_invalid", "release_happy", "release_rej
                "release_stop_limit", "release_opening_race", "release_triage_health", "release_pack_guards",
                "release_pack_triage", "release_screen"]
 # Suites for the app approval path: they need Reliable outbound delivery 0.3.0 (the app channel).
-APP_SUITES = ["release_app_approval"]
+APP_SUITES = ["release_app_approval", "release_app_repeat", "release_app_escalation", "release_app_escalation_expire"]
 EMAIL_DEMO = {"demoMode": True, "demoApprovalChannel": "email"}
 APP_DEMO = {"demoMode": True}
 FINAL_CONFIG = {"approver": "approver@example.com", "escalationApprover": "supervisor@example.com",
@@ -106,7 +106,7 @@ def main():
             elif not sys.argv[2:]:
                 log("app suites skipped: the installed Reliable outbound delivery has no app channel")
             if not sys.argv[2:]:
-                set_config(mcp, OPS, {"demoMode": False, "approver": "approver@example.com"})
+                set_config(mcp, OPS, {"demoMode": False, "approver": "approver@example.com", "escalateAfterSeconds": 60})
                 suites(["release_demo_off"])
         finally:
             # Restored whatever happened above, so the hub never stays in testMode after this window.

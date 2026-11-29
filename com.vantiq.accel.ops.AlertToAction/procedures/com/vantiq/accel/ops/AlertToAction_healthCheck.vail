@@ -268,7 +268,9 @@ try {
 if (orphans.size() > 0) {
     warnings.push(orphans.size() + " open collaborations have no open incident, usually because the incident passed its 90 days. The asset's next alert closes them and opens a new incident: " + orphans.join(", "))
 }
-if (cfg.escalationApprover == "") {
+// In an app demo nobody is configured for escalation, yet the presenter recorded on the asset is asked again
+// at level 2 (AlertToAction.escalateIncident), so there's nothing to warn about.
+if (cfg.escalationApprover == "" && !(cfg.demoMode && cfg.approvalChannel == "app")) {
     warnings.push("No escalationApprover is set: an approval that times out closes its incident as expired.")
 }
 if (cfg.technicians.size() == 0) {

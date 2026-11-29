@@ -3,9 +3,12 @@
 // moment, the cancel finds the approval decided, and that decision is delivered into the loop again
 // (applyDecision ignores a second copy), so a lost ApprovalDecided event can't leave the incident
 // waiting. Otherwise the escalation approver is asked (level 2), or, with no escalation approver set, the
-// incident closes as expired. A cancel that fails twice doesn't stop the escalation, because asking the
-// next person matters more: a late decision on the old approval is ignored, since applyDecision accepts
-// only the current approval. A level 2 request whose incident changed meanwhile is cancelled again.
+// incident closes as expired. In an app demo the escalation approver is the presenter startDemo recorded
+// on the asset, as AlertToAction.requestDecision asks at level 2, so an unanswered demo approval asks them
+// again instead of expiring. A level 2 approval nobody answers expires, and there is no third ask.
+// A cancel that fails twice doesn't stop the escalation, because asking the next person matters more: a
+// late decision on the old approval is ignored, since applyDecision accepts only the current approval. A
+// level 2 request whose incident changed meanwhile is cancelled again.
 // Returns {incidentId, outcome, closeAs}.
 package com.vantiq.accel.ops
 
@@ -39,7 +42,16 @@ if (incident != null && incident.status == "awaitingApproval") {
     } else {
         var approval = incident.approval
         approval.status = cancelled.status
-        if (cfg.escalationApprover == "") {
+        var escalateTo = cfg.escalationApprover
+        if (cfg.demoMode && cfg.approvalChannel == "app") {
+            // Read from the asset on the server, never from the screen, as requestDecision does.
+            escalateTo = ""
+            var asset = SELECT ONE FROM com.vantiq.accel.ops.MonitoredAsset WHERE assetId == incident.assetId
+            if (asset != null && asset.approver != null) {
+                escalateTo = asset.approver.trim()
+            }
+        }
+        if (escalateTo == "") {
             var expired = AlertToAction.update(incident, {status: "expired", approval: approval, closedAt: now(), closeReason: "No decision within " + cfg.escalateAfterSeconds + " seconds, and no escalation approver is set."}, "escalated", {approvalId: incident.approvalId, level: 1})
             if (expired.applied) {
                 AlertToAction.writeAudit("escalated", "noEscalationApprover", incidentId, {approvalId: incident.approvalId, cancelStatus: cancelled.status}, cfg)

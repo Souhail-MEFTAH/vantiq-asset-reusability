@@ -1,0 +1,15 @@
+// Release-suite target (test material, not shipped): whether healthCheck warns that no escalationApprover
+// is set, under the configuration the suite runs with, as {warned}.
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.escalationWarning(): Object
+
+var health = com.vantiq.accel.ops.AlertToAction.healthCheck()
+var warned = false
+for (warning in health.warnings) {
+    if (warning.startsWith("No escalationApprover is set")) {
+        warned = true
+    }
+}
+var result = {warned: warned}
+return result

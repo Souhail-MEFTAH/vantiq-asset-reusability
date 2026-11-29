@@ -1,6 +1,8 @@
-# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.0
+# Alert-to-Action (`com.vantiq.accel.ops.AlertToAction`) 0.3.1, not yet released
 
 Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/ops/AlertToAction/README.md`, and `com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md` has the demo script and customization examples. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the released 0.3.0 files on 2026-11-24.
+
+0.3.1 is in development in the author namespace: 0.3.0 is the release. Lines marked "(0.3.1, not released)" describe what changes in it.
 
 ## What it does
 
@@ -54,7 +56,7 @@ Set these in the `configuration` object at install. To change them later, update
 | `approvalChannel` | String | email | `app` (the operator screen; needs Reliable outbound delivery 0.3.0), `email`, `teams` or `slack` |
 | `approver` | String | "" | For `app` a Vantiq username id, which people read on the screen; else an email address, or a Teams or Slack user id (never a display name). Required outside demo mode |
 | `approvalTarget` | String | "" | Channel or conversation for `teams` and `slack` |
-| `escalationApprover` | String | "" | Asked after `escalateAfterSeconds`; empty closes the incident as `expired` |
+| `escalationApprover` | String | "" | Asked after `escalateAfterSeconds`; empty closes the incident as `expired`, except in an `app` demo, where the presenter is asked again (0.3.1, not released) |
 | `escalateAfterSeconds` | Integer | 900 | 60 to 86400 |
 | `technicianChannel` | String | email | `email`, `teams`, `slack`, `sms`, `chatbot` or `push` |
 | `technicians` | String[] | [] | Told when a ticket is raised |
@@ -85,13 +87,14 @@ Dependencies: `com.vantiq.accel.ai.Foundation`, `com.vantiq.accel.guardrails.Gua
 - A plain reinstall keeps `triageFlow`'s old compiled output schema when `TriageResult` changes (A15, I22). A version that changes the type renames the flow's task; after upgrading, check `triageFlow`'s `script` for the new fields. After upgrading from 0.1.0, call `addStopCriteria` for your classes.
 - The compiled schema doesn't keep the type's property order, so field order can't make the model reason first (A16). Rules belong in code.
 - One open incident per asset. A different condition on the same asset is recorded in `repeatAlerts`, not opened as a new incident. Limits are cached for a minute.
+- With `app` approvals a repeated alarm isn't sent to the approver; the operator screen shows it, and `repeatAlerts.notification.approver` is `screen`. In 0.3.0 the send failed with a logged warning, because the hub has no app channel. (0.3.1, not released)
 - `retryTicket` fails once the approval has expired (by default 20 minutes after a level 1 request, 15 after level 2) or is older than the ITSM asset's `approvalMaxAgeSeconds`. Then withdraw the incident and let the next alert ask again.
 - A raise that another raise is still creating returns status `creating` with no number; this version doesn't read `TicketRaised`.
 - ITSM ticket actions' `TicketChanged` isn't reliable. A missed one leaves the incident in `ticketRaised` until the asset's next alert, which reads the ticket's status, closes the incident and opens a new one; `healthCheck` counts the incidents still waiting.
 - A resolved ticket keeps its key until it closes, so a condition that comes back in between gets a new incident whose raise returns the resolved ticket (`created: false`).
 - Not verified in 0.3.0: the operator screen has been used only in desktop Chrome by a namespace developer (start page, incident page, Approve and closing the mock ticket, with the pumps and distribution packs), not in the Vantiq mobile app, at phone width, with Reject or with the machining pack; `user`-profile callers haven't been tested: the refusal of pack writes, reading the screen as an operator, and deciding only your own approval rest on reading the code; and the `utility-distribution` and `discrete-manufacturing` packs aren't evaluated. Don't describe these as tested.
 - A reinstall replaces the shipped packs but not the copies `loadPack` stored. When `healthCheck` says a loaded pack you never edited differs from its shipped version, run `loadPack(name)` to take the new copy. The 2026-11-24 republish of 0.3.0 added screen labels to `en`.
-- In an `app` demo, `healthCheck` warns that no escalationApprover is set. Ignore it there: the escalation asks the person who pressed Start demo again.
+- In an `app` demo an unanswered approval asks the presenter again at level 2, and `healthCheck` doesn't warn about the missing escalationApprover there. A level 2 approval nobody answers closes the incident as `expired`. Released 0.3.0 instead expires the incident after the first 120 seconds, and its warning is accurate. (0.3.1, not released)
 - Stop-at-once cases worded in ways no pattern covers can still get a severity below 5. Treat severity as a proposal and keep the plant's own trip protection. The AI evaluation doesn't pass: 0.2.0's run missed one threshold by one case, and a fast rise an operator reported in a note got severity 3 (README, Evaluation).
 
 ## Don't

@@ -2,7 +2,11 @@
 // decision is pending, the approver. The message holds facts only: labels this asset's own detectors use
 // and numbers, so an outside system's words can't reach anyone this way. It is screened with the pattern
 // engine (no model call), like the facts-only summary. Nothing is sent if the screen doesn't pass it. A
-// failed send is recorded and changes nothing else. Returns {status, recipients, error}.
+// failed send is recorded and changes nothing else. With approvalChannel app nothing is sent to the
+// approver: the hub has no app channel to notify on, and the operator screen shows the repeated alarm on
+// the incident page, refreshed by IncidentChanged. Returns {status, recipients, error, approver}, where
+// approver is the hub's status for the approver's notice, "skipped" when there's nobody to tell, "screen"
+// for app, or null when no decision is pending.
 package com.vantiq.accel.ops
 
 PRIVATE STATELESS PROCEDURE AlertToAction.notifyRepeat(
@@ -38,7 +42,7 @@ if (newReasons.size() > 0) {
     lines.push("Stop criteria met: " + newReasons.join("; ") + ". If that is confirmed, stop the asset and lock it out.")
 }
 var title = "Another alarm on " + incident.assetId
-var result = {status: "skipped", recipients: 0, error: null}
+var result = {status: "skipped", recipients: 0, error: null, approver: null}
 try {
     var check = com.vantiq.accel.guardrails.Guardrails.screenOutput(text: title + "\n" + lines.join("\n"), context: {engine: "patterns"}, contextId: incident.incidentId)
     if (!check.allowed) {
@@ -79,15 +83,21 @@ try {
                     approverRecipients = [service + ":" + cfg.approvalTarget]
                 }
             }
-            if (approverRecipients.size() > 0) {
+            if (cfg.approvalChannel == "app") {
+                result.approver = "screen"
+            } else if (approverRecipients.size() > 0) {
                 try {
                     var toApprover = com.vantiq.accel.notify.Hub.notify(channel: approverChannel, recipients: approverRecipients, subject: title, message: check.redactedText, data: {incidentId: incident.incidentId})
                     sent.push(toApprover.status)
+                    result.approver = toApprover.status
                     result.recipients = result.recipients + 1
                 } catch (approverError) {
                     sent.push("failed")
+                    result.approver = "failed"
                     log.warn("AlertToAction: the approver wasn't told about a repeated alert on {}: {}", [incident.incidentId, approverError.code])
                 }
+            } else {
+                result.approver = "skipped"
             }
         }
         if (sent.size() > 0) {

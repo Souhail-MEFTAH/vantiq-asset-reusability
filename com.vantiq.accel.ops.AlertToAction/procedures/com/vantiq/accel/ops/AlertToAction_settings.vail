@@ -96,7 +96,7 @@ var result = {
     assignmentGroup: assignmentGroup.trim(),
     auditRecords: audits,
     acceptUnknownAssets: acceptUnknownAssets,
-    assetVersion: "0.3.0",
+    assetVersion: "0.3.1",
     screenTopics: "Industrial equipment maintenance: equipment alarms, sensor readings, fault diagnoses, repair steps and maintenance tickets",
     ticketSource: "alert-to-action",
     openStatuses: ["open", "awaitingApproval", "escalated", "approved", "ticketRaised", "ticketFailed"],

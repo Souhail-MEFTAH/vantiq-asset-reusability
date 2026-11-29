@@ -1,7 +1,8 @@
 // Release-suite step (test material, not shipped): decides the asset's waiting approval the way the operator
 // screen does, as whoever runs the suite: it finds the approval in Hub.listMyApprovals and calls
-// Hub.decideApproval, which takes no identity. The Hub's procedures are called by name, so this helper
-// compiles against a Hub without the app channel too. Returns {listed, accepted}.
+// Hub.decideApproval, which takes no identity. It finds a first approval (awaitingApproval) or an escalated
+// one (level 2). The Hub's procedures are called by name, so this helper compiles against a Hub without
+// the app channel too. Returns {listed, accepted}.
 package com.vantiq.accel.ops
 
 STATELESS PROCEDURE AlertToActionReleaseTests.decideMine(
@@ -9,7 +10,8 @@ STATELESS PROCEDURE AlertToActionReleaseTests.decideMine(
     decision String REQUIRED DESCRIPTION "approve or reject."
 ): Object
 
-var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset AND status == "awaitingApproval"
+var waitingWhere = {assetId: asset, status: {"$in": ["awaitingApproval", "escalated"]}}
+var waiting = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE waitingWhere
 if (waiting.size() == 0) {
     exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + " is waiting for approval.", [])
 }

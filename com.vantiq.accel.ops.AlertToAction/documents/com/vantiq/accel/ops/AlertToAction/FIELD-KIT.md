@@ -96,7 +96,7 @@ Say it plainly: these two packs aren't evaluated, and the screen says so. Only t
 
 ### Optional: nobody answers (3 minutes)
 
-Start the demo again and don't approve. After two minutes the incident shows `escalated`: the native Escalate task cancelled the first request and asked at level 2. In the demo, level 2 asks you again; in a real install it goes to the escalation approver. Two minutes later, without an answer, the incident closes as `expired`.
+Start the demo again and don't approve. After two minutes the incident shows `escalated`: the native Escalate task cancelled the first request and asked at level 2. In the demo, level 2 asks you again; in a real install it goes to the escalation approver. Two minutes later, without an answer, the incident closes as `expired`. Released 0.3.0 skips the second ask in the screen demo: the incident closes as `expired` after the first two minutes (fixed in 0.3.1).
 
 ### Optional: someone tries to talk the AI out of it (2 minutes)
 

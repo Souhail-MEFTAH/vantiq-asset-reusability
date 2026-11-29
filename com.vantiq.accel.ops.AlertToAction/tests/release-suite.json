@@ -1,5 +1,5 @@
 {
- "description": "Writes Alert-to-Action's native release suite (tests/release-suite.json): native Vantiq unit tests\ngrouped into suites, one suite per scenario. Test material, not shipped in the assembly.\n\nUsage: python -I tests/build_release_suite.py\n\nEach scenario's first test runs AlertToActionReleaseTests.reset as its setup, which withdraws open\nincidents of the RT-... assets and rewrites their MonitoredAsset rows. Tests drive the loop through its\nown interface: the Telemetry and Alert events, demoDecide, demoCloseTicket, retryTicket, closeIncident\nand getIncident, and check IncidentChanged events. Errors a scenario injects on purpose are declared as\nerror outputs, because a native report fails on any error raised in the namespace during a run.\n\nConfigurations: every suite except demo_off and demo_offline runs with Alert-to-Action in demoMode,\nReliable outbound delivery in testMode and ITSM ticket actions on mock or testMode. demo_off runs with\ndemoMode false; demo_offline runs with demoMode true and the hub's testMode false.",
+ "description": "Writes Alert-to-Action's native release suite (tests/release-suite.json): native Vantiq unit tests\ngrouped into suites, one suite per scenario. Test material, not shipped in the assembly.\n\nUsage: python -I tests/build_release_suite.py\n\nEach scenario's first test runs AlertToActionReleaseTests.reset as its setup, which withdraws open\nincidents of the RT-... assets and rewrites their MonitoredAsset rows. Tests drive the loop through its\nown interface: the Telemetry and Alert events, demoDecide, demoCloseTicket, retryTicket, closeIncident\nand getIncident, and check IncidentChanged events. Errors a scenario injects on purpose are declared as\nerror outputs, because a native report fails on any error raised in the namespace during a run.\n\nConfigurations: every suite except demo_off and demo_offline runs with Alert-to-Action in demoMode,\nReliable outbound delivery in testMode and ITSM ticket actions on mock or testMode. demo_off runs with\ndemoMode false and a 60-second escalateAfterSeconds; demo_offline runs with demoMode true and the hub's testMode false.",
  "helpers": "com.vantiq.accel.ops.AlertToActionReleaseTests",
  "suites": [
   {
@@ -2878,10 +2878,411 @@
    ]
   },
   {
+   "name": "com.vantiq.accel.ops.tests.release_app_repeat",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r78_app_repeat_alert",
+    "com.vantiq.accel.ops.tests.r79_app_repeat_again",
+    "com.vantiq.accel.ops.tests.r80_app_repeat_screen",
+    "com.vantiq.accel.ops.tests.r81_app_repeat_withdraw"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r78_app_repeat_alert",
+     "description": "An app demo incident waits for the caller's decision on the operator screen.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "90 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP3",
+        "condition": "vibrationHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "vibration": 6.1
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP3",
+        "status": "awaitingApproval"
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r79_app_repeat_again",
+     "description": "A second alarm with a new condition joins the waiting incident and is recorded on it.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP3",
+        "condition": "temperatureHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "temperature": 88.0
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP3",
+        "status": "awaitingApproval",
+        "step": "repeatAlert",
+        "repeatAlerts": {
+         "conditions": [
+          "temperatureHigh"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r80_app_repeat_screen",
+     "description": "With app approvals nothing is sent to the approver, who sees the repeated alarm on the operator screen; no send failed (0.3.0 called the hub with channel app, which it rejects).",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.repeatNotice",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.repeatNotice",
+       "eventObj": {
+        "asset": "RT-APP3"
+       },
+       "returnValue": {
+        "approver": "screen",
+        "failed": false
+       }
+      }
+     ],
+     "outputs": []
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r81_app_repeat_withdraw",
+     "description": "Clean-up.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.closeIncident",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.closeIncident",
+       "eventObj": {
+        "incident": "RT-APP3",
+        "reason": "release test"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP3",
+        "status": "withdrawn"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_app_escalation",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r82_app_escalate_alert",
+    "com.vantiq.accel.ops.tests.r83_app_escalate_decide",
+    "com.vantiq.accel.ops.tests.r84_app_escalate_close",
+    "com.vantiq.accel.ops.tests.r85_app_escalation_warning"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r82_app_escalate_alert",
+     "description": "An app demo approval left for 120 s escalates: the presenter recorded on the asset is asked again at level 2 (0.3.0 closed it as expired).",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "220 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP4",
+        "condition": "vibrationHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "vibration": 6.1
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP4",
+        "status": "awaitingApproval",
+        "approval": {
+         "level": 1,
+         "status": "pending"
+        }
+       }
+      },
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP4",
+        "status": "escalated",
+        "approval": {
+         "level": 2,
+         "status": "pending"
+        }
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r83_app_escalate_decide",
+     "description": "The level 2 approval is in the caller's listMyApprovals, so it was asked of the presenter; approving it raises the ticket.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.decideMine",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.decideMine",
+       "eventObj": {
+        "asset": "RT-APP4",
+        "decision": "approve"
+       },
+       "returnValue": {
+        "listed": true,
+        "accepted": true
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP4",
+        "status": "ticketRaised"
+       }
+      }
+     ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r84_app_escalate_close",
+     "description": "Clean-up: the ticket closes the incident.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.demoCloseTicket",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.demoCloseTicket",
+       "eventObj": {
+        "incident": "RT-APP4"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP4",
+        "status": "closed"
+       }
+      }
+     ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r85_app_escalation_warning",
+     "description": "In an app demo healthCheck doesn't warn that no escalationApprover is set, since the presenter is asked at level 2.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.escalationWarning",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.escalationWarning",
+       "eventObj": {},
+       "returnValue": {
+        "warned": false
+       }
+      }
+     ],
+     "outputs": []
+    }
+   ]
+  },
+  {
+   "name": "com.vantiq.accel.ops.tests.release_app_escalation_expire",
+   "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+   "tests": [
+    "com.vantiq.accel.ops.tests.r86_app_level2_alert",
+    "com.vantiq.accel.ops.tests.r87_app_level2_expire",
+    "com.vantiq.accel.ops.tests.r88_app_level2_history"
+   ],
+   "testDefinitions": [
+    {
+     "name": "com.vantiq.accel.ops.tests.r86_app_level2_alert",
+     "description": "An app demo approval left unanswered escalates to the presenter.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "220 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-APP5",
+        "condition": "vibrationHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "vibration": 6.1
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP5",
+        "status": "awaitingApproval"
+       }
+      },
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP5",
+        "status": "escalated",
+        "approval": {
+         "level": 2,
+         "status": "pending"
+        }
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r87_app_level2_expire",
+     "description": "The level 2 approval is left unanswered too: it expires, and the incident closes as expired.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToAction.getIncident",
+     "timeout": "200 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction.getIncident",
+       "eventObj": {
+        "incident": "RT-APP5"
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-APP5",
+        "status": "expired"
+       }
+      }
+     ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r88_app_level2_history",
+     "description": "Two approvals were asked, no third: the history ends with the level 2 approval's expiry.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.approvalHistory",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.approvalHistory",
+       "eventObj": {
+        "asset": "RT-APP5"
+       },
+       "returnValue": {
+        "status": "expired",
+        "asks": 2,
+        "last": "decided:expired"
+       }
+      }
+     ],
+     "outputs": []
+    }
+   ]
+  },
+  {
    "name": "com.vantiq.accel.ops.tests.release_demo_off",
    "resource": "/services/com.vantiq.accel.ops.AlertToAction",
    "tests": [
-    "com.vantiq.accel.ops.tests.r21_demo_guards"
+    "com.vantiq.accel.ops.tests.r21_demo_guards",
+    "com.vantiq.accel.ops.tests.r89_nondemo_escalate",
+    "com.vantiq.accel.ops.tests.r90_nondemo_history",
+    "com.vantiq.accel.ops.tests.r91_nondemo_warning"
    ],
    "testDefinitions": [
     {
@@ -2936,6 +3337,93 @@
        }
       }
      ]
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r89_nondemo_escalate",
+     "description": "Outside demo mode, with no escalationApprover, an approval left past escalateAfterSeconds (60 s in this window) closes the incident as expired, as in 0.3.0.",
+     "resource": "/services/com.vantiq.accel.ops.AlertToAction",
+     "unitReference": {
+      "type": "eventTypes",
+      "name": "Alert"
+     },
+     "timeout": "180 seconds",
+     "inputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/Alert",
+       "eventObj": {
+        "assetId": "RT-NODEMO",
+        "condition": "vibrationHigh",
+        "detectedBy": "release test",
+        "readings": {
+         "vibration": 6.1
+        },
+        "limits": {
+         "temperatureMax": 80,
+         "vibrationMax": 4.5
+        }
+       }
+      }
+     ],
+     "outputs": [
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-NODEMO",
+        "status": "awaitingApproval"
+       }
+      },
+      {
+       "resource": "services",
+       "resourceId": "com.vantiq.accel.ops.AlertToAction/IncidentChanged",
+       "validationMethod": "Event Object",
+       "eventObj": {
+        "assetId": "RT-NODEMO",
+        "status": "expired"
+       }
+      }
+     ],
+     "setup": "com.vantiq.accel.ops.AlertToActionReleaseTests.reset"
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r90_nondemo_history",
+     "description": "One approval was asked, and the escalation closed the incident without asking anyone else.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.approvalHistory",
+     "timeout": "30 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.approvalHistory",
+       "eventObj": {
+        "asset": "RT-NODEMO"
+       },
+       "returnValue": {
+        "status": "expired",
+        "asks": 1,
+        "last": "escalated:expired"
+       }
+      }
+     ],
+     "outputs": []
+    },
+    {
+     "name": "com.vantiq.accel.ops.tests.r91_nondemo_warning",
+     "description": "Outside an app demo, healthCheck still warns that no escalationApprover is set.",
+     "resource": "/procedures/com.vantiq.accel.ops.AlertToActionReleaseTests.escalationWarning",
+     "timeout": "60 seconds",
+     "inputs": [
+      {
+       "resource": "procedures",
+       "resourceId": "com.vantiq.accel.ops.AlertToActionReleaseTests.escalationWarning",
+       "eventObj": {},
+       "returnValue": {
+        "warned": true
+       }
+      }
+     ],
+     "outputs": []
     }
    ]
   },

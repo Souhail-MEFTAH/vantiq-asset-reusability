@@ -1,0 +1,24 @@
+// Release-suite target (test material, not shipped): how the asset's newest incident ended, whatever its
+// status, as {status, asks, last}. asks counts the approvals requested (the first request and each
+// escalation that asked someone), and last is the final history entry as "step:status".
+package com.vantiq.accel.ops
+
+STATELESS PROCEDURE AlertToActionReleaseTests.approvalHistory(
+    asset String REQUIRED DESCRIPTION "The release-test asset, for example RT-APP5."
+): Object
+
+var newest = SELECT FROM com.vantiq.accel.ops.Incident WITH LIMIT = 1 WHERE assetId == asset ORDER BY detectedAt DESC
+if (newest.size() == 0) {
+    exception("com.vantiq.accel.ops.tests.noIncident", "No incident of " + asset + ".", [])
+}
+var incident = newest[0]
+var asks = 0
+var last = null
+for (entry in incident.history) {
+    if (entry.step == "approvalRequested" || (entry.step == "escalated" && entry.status == "escalated")) {
+        asks = asks + 1
+    }
+    last = entry.step + ":" + entry.status
+}
+var result = {status: incident.status, asks: asks, last: last}
+return result
