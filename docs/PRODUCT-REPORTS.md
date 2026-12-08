@@ -4,13 +4,13 @@ Platform bugs, documentation errors and product requests from the reusable-asset
 
 We found these while building accelerator assemblies on test.vantiq.com (`1.45.0-SNAPSHOT`), in the namespaces `AssetReusability_Test` (author), `AssetReusability_Test2` (consumer) and `AssetReusability_Catalog`. Each report below is meant to stand alone: an engineer should be able to reproduce it, or a product manager weigh it, without our notes. The evidence links point into this repository for anyone who wants the history.
 
-74 items: 49 bugs, 21 requests and 4 documentation items. Recheck on `11bf5b9`: 17 still reproduce (or, for a request, are still missing), 1 fixed, 2 not reproduced, 54 not rechecked. [product-reports.csv](product-reports.csv) has the same rows for a bulk import into a tracker. One item changed after the recheck: B24, ranked first, was fixed on build `3aff8d0` the same day.
+76 items: 51 bugs, 21 requests and 4 documentation items. The last two, D10 and D12, were added on 2026-12-08 from the first runs on release 1.45.0 (`82eef0d`) on dev.vantiq.com. They sit at the end and weren't ranked with the rest; D10 belongs among the first ten. Recheck on `11bf5b9`: 17 still reproduce (or, for a request, are still missing), 1 fixed, 2 not reproduced, 54 not rechecked. [product-reports.csv](product-reports.csv) has the same rows for a bulk import into a tracker. One item changed after the recheck: B24, ranked first, was fixed on build `3aff8d0` the same day.
 
 ## How to read this
 
 The list is ranked by what each item costs the program: blockers first, then bugs with costly workarounds, then requests that would retire or shrink one of our kits, then documentation and minor items. Severity is our estimate of the effect on a customer, which for most items is close to the effect on us.
 
-We kept the program's ids so our notes and the tracker stay linked. B1 to B24 are the bugs in [FINDINGS-1.45.md](FINDINGS-1.45.md). The other codes name the asset that found the issue: A for Alert-to-Action, C for the MCP tool policy, E for AI evaluators for Vantiq Tests, G for PII Redaction and Safety Screen, I for the Extraction Review Queue, N for Reliable outbound delivery, R for the retired Document Q&A, TA for governed ITSM ticket actions and A-F for the retired Agent Starter Kit. F and O mark checks made outside any asset, and F-T an earlier demo kit. PR1 to PR10 are the ten product requests from the out-of-the-box audit of 2026-10-24. Five ids are new here: D1 and D2 for documentation, AT1 from the agent audit trail recipe, CQ1 from the cited Q&A recipe and OA1 from the outside-agents recipe. Where duplicates were merged, file under the first id; the others are listed with it.
+We kept the program's ids so our notes and the tracker stay linked. B1 to B24 are the bugs in [FINDINGS-1.45.md](FINDINGS-1.45.md). The other codes name the asset that found the issue: A for Alert-to-Action, C for the MCP tool policy, E for AI evaluators for Vantiq Tests, G for PII Redaction and Safety Screen, I for the Extraction Review Queue, N for Reliable outbound delivery, R for the retired Document Q&A, TA for governed ITSM ticket actions and A-F for the retired Agent Starter Kit. F and O mark checks made outside any asset, D the checks on dev.vantiq.com, and F-T an earlier demo kit. PR1 to PR10 are the ten product requests from the out-of-the-box audit of 2026-10-24. Five ids are new here: D1 and D2 for documentation, AT1 from the agent audit trail recipe, CQ1 from the cited Q&A recipe and OA1 from the outside-agents recipe. Where duplicates were merged, file under the first id; the others are listed with it.
 
 Findings from 2026-10-18 and 19 were made on build `fefd558`. From about 22 October to 2 November the server ran `59dfc4d`, `df21f4c` was seen on 11 November, and `11bf5b9` (built 2026-11-10) runs today.
 
@@ -103,6 +103,8 @@ Request sections use the same fields under other names. "Today" says how to see 
 | 72 | [E11](#72-e11) | No way to wait until a new semantic index entry is searchable | request | Low | Checks that embed and search at once fail and ask for a rerun | Not rechecked; needs an embedding model call |
 | 73 | [B20 (N18)](#73-b20) | A `match()` call with `regExp()` broke a whole service's generated code | bug | Low | Standards §6 bans `match()` | Not reproduced; two match() forms run; original code lost |
 | 74 | [C5](#74-c5) | Dynamic `EXECUTE * ... WHERE name == "<service>.<procedure>"` threw | bug | Low | Nothing now | Fixed; the full-id form works |
+| 75 | [D10](#75-d10) | A service's global state is null in a newly installed assembly | bug | High | Any installed service that keeps state for a scheduled procedure; ticket actions 0.1.2 moved its state to a type | Found on `82eef0d`; not seen on the earlier builds |
+| 76 | [D12](#76-d12) | One scheduled procedure runs twice a minute, from two server nodes | bug | Medium | A scheduled procedure must claim its turn in the database | Found on `82eef0d` |
 
 ## Reports
 
@@ -1769,6 +1771,49 @@ Two bugs found on the way (N24): inside a task, an Object `requestData` fails th
 **Impact:** none; listed so the program can close it.
 
 **Evidence:** [FINDINGS C5](FINDINGS-1.45.md#L258)
+
+<a id="75-d10"></a>
+### 75. D10: A service's global state is null in a newly installed assembly
+
+- **Kind and severity:** bug, high.
+- **Component:** Services, global state; assembly install
+- **Found:** 2026-12-08 on release 1.45.0, `82eef0d`, on dev.vantiq.com (governed ITSM ticket actions 0.1.1)
+- **Recheck:** added after the 2026-11-15 recheck. The same assembly, installed on earlier builds, ran its scheduled procedure for weeks in `AssetReusability_Test2` without this error.
+
+**Steps:**
+1. A service has `globalType` set to a schema type with one `Value` property, `lastSyncAt`, and a `PRIVATE GLOBAL` procedure in `scheduledProcedures` (interval 60000) that calls `lastSyncAt.getValue()`. Ours is `com.vantiq.accel.itsm.Tickets.scheduledSync` in `com.vantiq.accel.itsm.TicketActions` 0.1.1.
+2. Publish the assembly to a catalog and install it with `Subscriber.installAssembly` into a namespace that has never held it.
+3. Watch the namespace's errors.
+
+**Expected:** the state exists and the `Value` property is a `Concurrent.Value`, as the service-state documentation says of default initialization.
+
+**Actual:** every tick fails with `Cannot get property 'lastSyncAt' on null object`, at the first statement that touches the state. We saw it in both namespaces that installed from the catalog (`VantiqAccelerators_Verify` and `VantiqAccelerators_Demo`), from the first tick on record, for 16 hours. Installing the assembly again, and setting the service's `active` to false and back to true, changed nothing. The same service definition works in the author namespace and in a second namespace where a copy of the source was loaded directly, both on the same server.
+
+**Workaround:** keep the value in a standard type instead of service state. The procedure can stay `GLOBAL`: it runs as long as it doesn't touch the state.
+
+**Impact:** an installed assembly can't rely on global state on this release. Ours failed silently for a consumer: the asset's `healthCheck` doesn't touch the state and stayed healthy, while ticket status changes were never read back. We don't know whether partitioned state is affected, or whether a first install on test.vantiq.com fails the same way.
+
+**Evidence:** [FINDINGS D10](FINDINGS-1.45.md#L451), [ticket actions notes, 0.1.1 on the released build](../com.vantiq.accel.itsm.TicketActions/NOTES.md)
+
+<a id="76-d12"></a>
+### 76. D12: One scheduled procedure runs twice a minute, from two server nodes
+
+- **Kind and severity:** bug, medium.
+- **Component:** Services, scheduled procedures
+- **Found:** 2026-12-08 on release 1.45.0, `82eef0d`, on dev.vantiq.com
+- **Recheck:** added after the 2026-11-15 recheck.
+
+**Steps:** the service of report 75, installed in `VantiqAccelerators_Verify` on its own and then again as a dependency of `com.vantiq.accel.ops.AlertToAction`. Read the error records the failing procedure writes.
+
+**Expected:** one invocation per interval for the namespace.
+
+**Actual:** one invocation at 03:44Z, then two a minute from 03:45Z for 14 hours, about 0.6 s apart. The two invocation ids carry different node parts, so two nodes each fired it. A namespace that installed the assembly once, as a dependency, shows one invocation a minute from one node. We don't know which of the differences between the two namespaces matters.
+
+**Workaround:** the scheduled procedure claims its turn in the database, with a unique index on insert or the row's `ars_version` on update, so one of the two does the work.
+
+**Impact:** a scheduled procedure that calls an outside system does it twice. With working global state the second run would usually see the first one's timestamp, which hides the problem and doesn't close it: the check and the write aren't atomic.
+
+**Evidence:** [FINDINGS D12](FINDINGS-1.45.md#L453), [ticket actions notes, 0.1.2](../com.vantiq.accel.itsm.TicketActions/NOTES.md)
 
 ## Questions for product
 
