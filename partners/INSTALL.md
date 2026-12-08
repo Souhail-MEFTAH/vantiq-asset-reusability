@@ -5,7 +5,7 @@ About fifteen minutes for the Alert-to-Action demo, less for a single building b
 ## What you need
 
 - An account on dev.vantiq.com and a namespace there where you are a developer or an admin. Use a new namespace for your first install.
-- An OpenAI API key, for any asset that calls a model. Five of the nine do, and so does the demo.
+- Your own OpenAI API key, for any asset that calls a model. Five of the nine do, and so does the demo. Nothing in the catalog carries a key, and we don't supply one.
 - A join token for the catalog. Ask Souhail Meftah or your Vantiq contact. It works once and is sent to you privately.
 
 ## 1. Join the catalog
@@ -23,6 +23,8 @@ Members can install and subscribe. Publishing into this catalog is reserved for 
 ## 2. Store your OpenAI key
 
 In the IDE, go to Administer > Advanced > Secrets and create a Secret named `OpenAIKey` holding your key. Don't put the key anywhere else: not in a procedure, a document or a chat.
+
+The key stays in your namespace. We never see it, and every model call the assets make there is billed to your OpenAI account. Anyone who can run procedures in the namespace spends on it, so use a key with a spending limit. For scale, building and testing all nine assets cost us about $2.25 in OpenAI calls.
 
 Skip this step if you only want the blocks that don't call a model: Reliable outbound delivery, Governed ITSM ticket actions and the MCP short-name shim.
 
@@ -75,6 +77,7 @@ Press Start demo yourself, signed in as a developer of the namespace. Only the p
 
 - **Installing a dependent asset before the LLM bindings.** The install fails with `io.vantiq.assembly.dependents.install.failed`, and it leaves an empty project of that name behind. Install `com.vantiq.accel.ai.Foundation` with its Secret, then run the same install again. We checked that recovery on 8 December.
 - **A 504 from the Alert-to-Action install.** That install takes longer than the server's gateway waits. The install carries on and finishes. Wait a minute and run `healthCheck()` before you try again.
+- **A health check that can't find the Secret.** With no key in the namespace, the checks of the five model-calling assets return `healthy: false` and an error saying the `secrets` resource `OpenAIKey` could not be found. Create the Secret, then install `com.vantiq.accel.ai.Foundation` again, in case the model definitions read the Secret before it existed.
 - **Changing the OpenAI key later.** The model definitions keep the value they first read. After you change the Secret, install `com.vantiq.accel.ai.Foundation` again.
 - **Uninstalling.** Uninstalling an asset also removes the assets it depends on if nothing else uses them, with their data and settings. Installing over the top is safe; uninstalling in a namespace you care about isn't.
 - **Updates.** When we publish a new version, install the asset again with the same configuration.

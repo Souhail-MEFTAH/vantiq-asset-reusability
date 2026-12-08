@@ -44,7 +44,7 @@ Checked on dev.vantiq.com, release 1.45.0 (build `82eef0d`), on 8 December 2026:
 
 Not checked on dev.vantiq.com yet:
 
-- **Anything that calls a model.** The five assets that use OpenAI have been installed there and not run, because the test namespaces have no key yet. Their tests and the Alert-to-Action demo were run on a 1.45 pre-release server (87 of 87 for Alert-to-Action 0.3.1 on 29 November) and have to be repeated on 1.45.0.
+- **Anything that calls a model.** We keep no OpenAI key on dev.vantiq.com: every namespace uses its owner's key, and ours there have none. So the five assets that use OpenAI are installed in our namespaces on dev and have never run there. Their tests and the Alert-to-Action demo passed on a 1.45 pre-release server (87 of 87 for Alert-to-Action 0.3.1 on 29 November), and that's the evidence we have. On 1.45.0 your install may be the first to make a model call, so run the health checks before anything else and tell us what they say.
 - The operator screen in a browser on dev, in the Vantiq mobile app, or at phone width anywhere.
 - Any real integration: ServiceNow, Jira, SMTP, Teams, Slack and Twilio have only run against mocks.
 - Callers with the `user` profile. Everything was run as a namespace developer.

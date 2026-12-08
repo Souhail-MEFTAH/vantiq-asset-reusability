@@ -2,7 +2,7 @@
 
 A working accelerator, the building blocks behind it, and how-to guides for agentic applications on Vantiq 1.45.
 
-Nothing here is supported, and none of it has been used with a customer yet. Since 8 December 2026 the assets are hosted on dev.vantiq.com (release 1.45.0), in the catalog `VantiqAccelerators_Catalog`. They were built and tested on a 1.45 pre-release build on test.vantiq.com, and the tests that call a model haven't been repeated on dev yet. Souhail Meftah owns the program: ask Souhail for access, and say what you need that isn't here.
+Nothing here is supported, and none of it has been used with a customer yet. Since 8 December 2026 the assets are hosted on dev.vantiq.com (release 1.45.0), in the catalog `VantiqAccelerators_Catalog`. They were built and tested on a 1.45 pre-release build on test.vantiq.com. On dev you bring your own OpenAI key: we keep none there, so nothing that calls a model has been run on dev by us. Souhail Meftah owns the program: ask Souhail for access, and say what you need that isn't here.
 
 ## Pick your situation
 

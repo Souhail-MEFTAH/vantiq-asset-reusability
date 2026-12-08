@@ -5,7 +5,7 @@ For a field engineer who wants to install the assets. It takes about five minute
 ## What you need
 
 - An account on dev.vantiq.com, and a namespace there where you are a developer or an admin. A new namespace is best for a first install.
-- An OpenAI key, which you'll put in a Secret in that namespace. The assets call OpenAI for the AI steps, in demo mode too.
+- Your own OpenAI key, which you'll put in a Secret in that namespace. The assets call OpenAI for the AI steps, in demo mode too, and the calls are billed to that key. The program doesn't supply one.
 
 ## Steps
 
@@ -16,7 +16,7 @@ For a field engineer who wants to install the assets. It takes about five minute
 
 ## Good to know
 
-- dev.vantiq.com runs release 1.45.0. The assets were built on a pre-release server, and on dev we've checked that all nine install and that the four with no model calls report healthy. Nothing that calls a model has been run there yet. If something fails, tell us before you debug it.
+- dev.vantiq.com runs release 1.45.0. The assets were built on a pre-release server, and on dev we've checked that all nine install and that the four with no model calls report healthy. We keep no key of our own on dev, so nothing that calls a model has been run there by us: yours may be the first. If something fails, tell us before you debug it.
 - You can publish nothing into this catalog: members install and subscribe only.
 - The Alert-to-Action install can come back with a 504 while it carries on and finishes on the server. Wait a minute and run its `healthCheck()` before trying again.
 - You'd be among the first to install into a namespace that has never had the assets. Apart from one scratch namespace, we've only installed into our own, so tell us what happens.
