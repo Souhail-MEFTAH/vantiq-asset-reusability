@@ -33,8 +33,9 @@ SERVICE = "com.vantiq.accel.itsm.tests.ReleaseTests"
 SUITE = "com.vantiq.accel.itsm.tests.ReleaseSuite"
 TICKETS = "com.vantiq.accel.itsm.Tickets"
 
-# Every test is a unit test of one ReleaseTests procedure that returns {passed, failures}. Two also wait
-# for events: the concurrent raise for both RaiseResult outcomes, the state change for the ticket events.
+# Every test is a unit test of one ReleaseTests procedure that returns {passed, failures}. Three also wait
+# for events: the concurrent raise for both RaiseResult outcomes, the state change for the ticket events,
+# and the scheduled sync for the TicketChanged that the next one-minute tick publishes.
 OUTPUTS = {
     "concurrentRaise": [
         {"resource": "services", "resourceId": SERVICE + "/RaiseResult", "validationMethod": "Event Object",
@@ -51,12 +52,18 @@ OUTPUTS = {
         {"resource": "services", "resourceId": TICKETS + "/TicketChanged", "validationMethod": "Event Object",
          "eventObj": {"key": "RT-STATE-CHANGE", "status": "closed", "previousStatus": "resolved", "closed": True}},
     ],
+    "scheduledSync": [
+        {"resource": "services", "resourceId": TICKETS + "/TicketChanged", "validationMethod": "Event Object",
+         "eventObj": {"key": "RT-SCHEDULED-SYNC", "status": "resolved", "previousStatus": "open", "closed": False}},
+    ],
 }
+# A test ends at its timeout when an output hasn't arrived. The scheduled sync's tick can be a minute away.
+TIMEOUTS = {"scheduledSync": "120 seconds"}
 # concurrentOutcome counts what concurrentRaise left, so it must run right after it.
 TESTS = ["keyDeterminism", "approvalMissing", "approvalNotApproved", "approvalExpired", "approvalWrongKey",
          "approvalReused", "idempotentRepeat", "concurrentRaise", "concurrentOutcome", "claimedKey", "foreignTicket",
          "foundInTarget", "stateChange", "syncReadsChanges", "syncRecovers", "adapterMapping", "targetErrors",
-         "invalidRequests", "auditTagged", "notesAndQueries", "health"]
+         "invalidRequests", "auditTagged", "notesAndQueries", "scheduledSync", "health"]
 
 
 def test_name(proc):
@@ -84,7 +91,8 @@ def load(mcp, ns):
         resource_id = SERVICE + "." + proc
         outputs = [dict(o, outputNum=i) for i, o in enumerate(OUTPUTS.get(proc, []))]
         mcp.call("upsert", {"resource": "system.tests", "namespace": ns, "instance": {
-            "name": test_name(proc), "resource": "/procedures/" + resource_id, "timeout": "60 seconds",
+            "name": test_name(proc), "resource": "/procedures/" + resource_id,
+            "timeout": TIMEOUTS.get(proc, "60 seconds"),
             "description": "ITSM ticket actions release test: ReleaseTests." + proc + " returns passed true.",
             "inputs": [{"resource": "procedures", "resourceId": resource_id, "eventObj": {},
                         "returnValue": {"passed": True}, "inputNum": 0}],

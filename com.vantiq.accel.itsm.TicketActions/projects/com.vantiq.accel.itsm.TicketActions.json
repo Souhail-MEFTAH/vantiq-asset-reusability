@@ -3,7 +3,7 @@
   "type": "dev",
   "isAssembly": true,
   "options": {
-    "description": "**Governed ITSM ticket actions**: opens and tracks tickets in ServiceNow, Jira Service Management, a mock or a custom adapter from Vantiq alerts, with no LLM in the write path and only after a server-verified, single-use approval bound to the ticket key (Reliable outbound delivery's approvals by default, or your own). The interface service `com.vantiq.accel.itsm.Tickets` has `ticketKey`, `raise`, `tryRaise`, `addNote`, `getTicket`, `listTickets`, `syncNow` and `healthCheck`, and publishes `TicketRaised` and `TicketChanged`; repeated and concurrent raises with one key never open a second ticket, and a scheduled sync brings status changes back. `com.vantiq.accel.itsm.MockItsm` is the mock target, the reference custom adapter and the testMode emulator. Settings: `target`, `testMode`, `requireApproval`, `approvalProcedure`, the ServiceNow or Jira connection, `allowedFields`, `syncIntervalSeconds`, `auditRecords`. See `com/vantiq/accel/itsm/TicketActions/README.md`. Version 0.1.1."
+    "description": "**Governed ITSM ticket actions**: opens and tracks tickets in ServiceNow, Jira Service Management, a mock or a custom adapter from Vantiq alerts, with no LLM in the write path and only after a server-verified, single-use approval bound to the ticket key (Reliable outbound delivery's approvals by default, or your own). The interface service `com.vantiq.accel.itsm.Tickets` has `ticketKey`, `raise`, `tryRaise`, `addNote`, `getTicket`, `listTickets`, `syncNow` and `healthCheck`, and publishes `TicketRaised` and `TicketChanged`; repeated and concurrent raises with one key never open a second ticket, and a scheduled sync brings status changes back. `com.vantiq.accel.itsm.MockItsm` is the mock target, the reference custom adapter and the testMode emulator. Settings: `target`, `testMode`, `requireApproval`, `approvalProcedure`, the ServiceNow or Jira connection, `allowedFields`, `syncIntervalSeconds`, `auditRecords`. See `com/vantiq/accel/itsm/TicketActions/README.md`. Version 0.1.2."
   },
   "resources": [
     {
@@ -20,6 +20,9 @@
     },
     {
       "resourceReference": "/types/com.vantiq.accel.itsm.TicketsState"
+    },
+    {
+      "resourceReference": "/types/com.vantiq.accel.itsm.SyncRun"
     },
     {
       "resourceReference": "/sources/com.vantiq.accel.itsm.ServiceNow"
@@ -161,6 +164,9 @@
     },
     {
       "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.syncNow"
+    },
+    {
+      "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.takeSyncTurn"
     },
     {
       "resourceReference": "/procedures/com.vantiq.accel.itsm.Tickets.text"
@@ -485,7 +491,7 @@
   "customGenerationProcedure": "com.vantiq.accel.itsm.TicketsAssembly.generateResourceConfigs",
   "ars_properties": {
     "importedProject": true,
-    "accelVersion": "0.1.1",
+    "accelVersion": "0.1.2",
     "tags": "#accelerator\n#itsm\n#servicenow\n#jira\n#tickets\n#approvals\n#idempotency"
   },
   "ars_relationships": []

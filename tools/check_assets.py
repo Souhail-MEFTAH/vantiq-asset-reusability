@@ -208,7 +208,7 @@ def check_rules(folder, meta, errors, warnings):
                 warnings.append("calls models but has no eval/*.json dataset (standards section 15)")
 
 
-def check_catalog(metas, errors_by_asset):
+def check_catalog(metas, errors_by_asset, whole_catalog=True):
     sys.path.insert(0, str(WORKSPACE / "tools"))
     from sync_project import Mcp, load_endpoint
 
@@ -227,6 +227,8 @@ def check_catalog(metas, errors_by_asset):
             errs.append(f"not published in {CATALOG}")
         elif not (entry.get("description") or "").rstrip().endswith(f"Version {meta['version']}."):
             errs.append(f"the catalog description doesn't end with 'Version {meta['version']}.' (republish)")
+    if not whole_catalog:  # only some folders were checked, so the others' entries say nothing
+        return
     known = {m["name"] for m in metas} | FIXTURES
     for name in sorted(set(entries) - known):
         errors_by_asset.setdefault(name, ([], []))[1].append("published in the catalog but has no asset.json")
@@ -278,7 +280,7 @@ def main():
             metas.append(meta)
     check_ga_currency(metas, results, datetime.date.today())
     if args.catalog:
-        check_catalog(metas, results)
+        check_catalog(metas, results, whole_catalog=not args.folders)
 
     failed = False
     for name, (errors, warnings) in sorted(results.items()):

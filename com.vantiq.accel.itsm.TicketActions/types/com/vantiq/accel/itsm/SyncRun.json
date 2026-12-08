@@ -1,0 +1,32 @@
+{
+  "name": "com.vantiq.accel.itsm.SyncRun",
+  "role": "standard",
+  "properties": {
+    "name": {
+      "type": "String",
+      "required": true,
+      "description": "Which sync the row is for. There is one row, named scheduled."
+    },
+    "lastRunAt": {
+      "type": "DateTime",
+      "required": true,
+      "description": "When the scheduled sync last took its turn. The next turn is due syncIntervalSeconds later."
+    }
+  },
+  "naturalKey": [
+    "name"
+  ],
+  "indexes": [
+    {
+      "keys": [
+        "name"
+      ],
+      "options": {
+        "unique": true
+      }
+    }
+  ],
+  "userAccessLevel": "ars_readOnly",
+  "adminAccessLevel": "ars_readWrite",
+  "ars_relationships": []
+}

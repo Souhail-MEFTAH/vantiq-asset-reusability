@@ -1,16 +1,16 @@
 // Runs every minute (the service's scheduledProcedures) and starts syncNow once syncIntervalSeconds have
-// passed since the last run, or never when the setting is 0. The interval is an ordinary setting rather
-// than the schedule itself, so it is clamped like the others and 0 can turn the sync off.
+// passed since the last scheduled run, or never when the setting is 0. The interval is an ordinary
+// setting rather than the schedule itself, so it is clamped like the others and 0 can turn the sync off.
+// The procedure is GLOBAL because a scheduled procedure must be stateful, but it reads no service state:
+// takeSyncTurn keeps the time of the last run in a type (FINDINGS D10).
 package com.vantiq.accel.itsm
 
 PRIVATE GLOBAL PROCEDURE Tickets.scheduledSync()
 
 var cfg = Tickets.settings()
 if (cfg.syncIntervalSeconds > 0) {
-    var last = lastSyncAt.getValue()
-    // Five seconds of slack keep a whole-minute interval from slipping to the next tick.
-    if (last == null || last.plusMillis(cfg.syncIntervalSeconds * 1000 - 5000) <= now()) {
-        lastSyncAt.setValue(now())
+    var due = Tickets.takeSyncTurn(cfg.syncIntervalSeconds)
+    if (due) {
         Tickets.syncNow()
     }
 }

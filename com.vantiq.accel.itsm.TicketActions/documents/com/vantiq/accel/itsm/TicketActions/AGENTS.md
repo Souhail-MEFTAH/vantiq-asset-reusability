@@ -1,4 +1,4 @@
-# Governed ITSM ticket actions (`com.vantiq.accel.itsm.TicketActions`) 0.1.1
+# Governed ITSM ticket actions (`com.vantiq.accel.itsm.TicketActions`) 0.1.2
 
 Context for AI assistants that build with or adapt this asset. The full guide is the README document `com/vantiq/accel/itsm/TicketActions/README.md`. For platform rules (VAIL, resource formats, assemblies, catalogs) use the VIA resources the Vantiq MCP server lists; this file covers only this asset. Checked against the 0.1.1 files on 2026-11-15.
 
@@ -23,7 +23,7 @@ Service `com.vantiq.accel.itsm.Tickets`:
 - `getTicket(key: String, refresh?: Boolean): Object`: the ticket holding the key, else the latest that had it, else null. With `refresh` true it reads the target first and may publish `TicketChanged`; a failed read comes back in `syncError`. Throws `invalidRequest` for a blank key.
 - `listTickets(status?: String, limit?: Integer): Object[]`: newest first, filtered by `creating`, `open`, `resolved` or `closed`; 50 by default, 500 at most. Throws `invalidRequest` for any other status.
 - `syncNow(): Object`: reads up to 100 open and resolved tickets of the current configuration, publishes `TicketChanged` for each move, and finishes raises stopped past `claimTimeoutSeconds`. Returns `{checked, changed, failed, skipped, recovered, halted, errors, syncedAt}`; `halted` means three retryable failures in a row.
-- `healthCheck(): Object`: returns `{healthy, version, target, testMode, requireApproval, approvalProcedure, adapter, tickets, issues, warnings}` and more. Checks the target, the approval procedure and the ticket store, and for ServiceNow and Jira sends one read request (to the emulator in testMode). Run it after install and after any configuration change.
+- `healthCheck(): Object`: returns `{healthy, version, target, testMode, requireApproval, approvalProcedure, adapter, tickets, scheduledSync, issues, warnings}` and more. Checks the target, the approval procedure and the ticket store, and for ServiceNow and Jira sends one read request (to the emulator in testMode). `scheduledSync` is `{lastRunAt, overdue}`; a warning says when the scheduled sync hasn't run or has stopped. Run it after install and after any configuration change.
 
 Service `com.vantiq.accel.itsm.MockItsm` (the mock target, the reference adapter and the testMode emulator; it writes only `MockTicket` and `MockRequest`):
 - `create(ticket: Object): Object`, `findByKey(key: String): Object`, `get(ticketId: String): Object` and `addNote(ticketId: String, text: String, internal?: Boolean): Object`: the adapter contract, which `Tickets` calls for you. Failures come back as `{error: {message, retryable}}`; a title containing `[mock:itsm-fail-transient]` or `[mock:itsm-fail-permanent]` makes `create` fail. Read them as the model for a custom adapter; calling them skips the approval gate.
@@ -35,7 +35,7 @@ Events (subscribe to `/services/com.vantiq.accel.itsm.Tickets/TicketRaised` and 
 - `TicketChanged`: a ticket's status moved. Payload `{key, target, ticketId, number, status, previousStatus, closed, context}`; `status` is `open`, `resolved` or `closed`, and `closed` is true once the ticket is closed or cancelled and its key free.
 - Neither is reliable. A subscriber that was down misses them: reconcile with `listTickets` or `getTicket(key, true)` when it comes back. `context` is the caller's own, from the raise.
 
-Types: `com.vantiq.accel.itsm.Ticket`: one row per ticket (key, target, ids, URL, status, `targetStatus`, context, approval, history, `syncError`, `retiredAt`), written only by the asset, read-only for `user`, kept 365 days; read it through `getTicket` and `listTickets`. `com.vantiq.accel.itsm.MockTicket` (30 days) holds mock and emulated tickets, and `com.vantiq.accel.itsm.MockRequest` (1 day) every request the emulator answered: read it to see what testMode would have sent. Other visible resources: the README document, and this file as the document `com/vantiq/accel/itsm/TicketActions/AGENTS.md`.
+Types: `com.vantiq.accel.itsm.Ticket`: one row per ticket (key, target, ids, URL, status, `targetStatus`, context, approval, history, `syncError`, `retiredAt`), written only by the asset, read-only for `user`, kept 365 days; read it through `getTicket` and `listTickets`. `com.vantiq.accel.itsm.MockTicket` (30 days) holds mock and emulated tickets, and `com.vantiq.accel.itsm.MockRequest` (1 day) every request the emulator answered: read it to see what testMode would have sent. The hidden one-row type `com.vantiq.accel.itsm.SyncRun` holds when the scheduled sync last ran; don't write to it. Other visible resources: the README document, and this file as the document `com/vantiq/accel/itsm/TicketActions/AGENTS.md`.
 
 ## Configuration
 
@@ -91,6 +91,7 @@ Numbers outside their range are clamped, not refused. The generator `com.vantiq.
 - Jira's search lags its writes: a retry seconds after a timed-out create can open a second issue, so retry after a minute. The ServiceNow and Jira mappings were checked against the emulator only, never a live instance.
 - `user`-profile callers can read but not raise, note or refresh; the write fails with the platform's access error (N17). Call from a procedure that runs with a developer profile.
 - In adapter or approval code: a `SELECT` assigned to a variable also sets a variable named after the type's last part (TA4); `create` and `before` are illegal variable names (TA6); a global-state `Value` property takes `getValue()` and `setValue()`, and `get()` and `set()` fail on every scheduled tick (TA8).
+- Don't keep anything a scheduled procedure needs in service state. In a namespace that has just installed an assembly the state is null, and every read of it fails (D10). Keep it in a type, as the scheduled sync does with `SyncRun`. The same tick can also fire on two server nodes, so claim the turn with a unique index or `ars_version`.
 
 ## Don't
 

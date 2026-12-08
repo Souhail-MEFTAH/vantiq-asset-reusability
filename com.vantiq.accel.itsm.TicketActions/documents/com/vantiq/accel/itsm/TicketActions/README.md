@@ -1,4 +1,4 @@
-# Governed ITSM ticket actions (com.vantiq.accel.itsm.TicketActions) v0.1.1
+# Governed ITSM ticket actions (com.vantiq.accel.itsm.TicketActions) v0.1.2
 
 Opens and tracks tickets in ServiceNow, Jira Service Management, a mock or your own ITSM adapter from Vantiq alerts. The write path is plain VAIL with no LLM in it, and it writes only after a human approval that the server has verified and that is bound to that exact ticket. A repeated or re-delivered alert never opens a second ticket. The ticket id and URL come back to the caller, and status changes come back as events, so the alert can close with its ticket.
 
@@ -38,7 +38,8 @@ The audit found five things missing, and this asset adds only those:
 Hidden implementation:
 - the REMOTE sources `ServiceNow`, `ServiceNowOAuth` and `Jira`, all installed **inactive**;
 - the type `ApprovalUse`, which makes each approval usable once;
-- the global state type `TicketsState`, for the scheduled sync;
+- the type `SyncRun`, whose one row holds when the scheduled sync last ran;
+- the global state type `TicketsState`, which nothing reads: it is there because a scheduled procedure must belong to a stateful service;
 - the install-time configuration generator `TicketsAssembly`.
 
 ## How a raise works
@@ -132,6 +133,7 @@ What this asset needs, what it stores and where data goes. Checked on Vantiq 1.4
 | Inbound endpoints | None. Status changes are read by polling (`syncIntervalSeconds`), not received. |
 | Types it writes | `Ticket`: key, target, ticket id, number and URL, status and history, title, severity, category, your `context`, the `approvalId` and who approved (`approvedBy`), the calling user, timestamps. Not the description, the fields or any note. Read-only for `user`; rows expire after 365 days. |
 | | `ApprovalUse`: approval id, key, ticket row, user, time. Rows expire after 30 days. |
+| | `SyncRun`: one row, the time of the last scheduled sync. It doesn't expire. |
 | | `MockTicket`: mock and emulated tickets, with the whole request as sent and the notes. Rows expire after 30 days. |
 | | `MockRequest`: each emulated request (method, path, query, body). Rows expire after 1 day. |
 | Audit records and logs | With `auditRecords` `tagged` (the default) or `all`, one native `audits` record per `raise` and `addNote` decision: `op` `itsm.raise` or `itsm.addNote`; the decision (created, existing, denied, failed or duplicate; added or failed); `contextId` and `taskId` from your context; the user; the key, target, testMode, ticket id and number, the approval's own id (a caller's id only when it is well formed) and approver, severity, the names of extra fields, the error code and retryable flag; for notes, internal or not and the length. **Never the title, description, category, field values or note text.** A note's record carries the context of the raise that opened the ticket. Audits are permanent. Logs: a warning when an audit record can't be written, and debug lines for concurrent updates. |
@@ -139,7 +141,7 @@ What this asset needs, what it stores and where data goes. Checked on Vantiq 1.4
 | Data leaving the namespace | To the configured ITSM system only: the title, description, severity (as urgency and impact, or priority), category, assignment group, allow-listed fields, the key and the notes you add. Nothing in `testMode`, or with the mock target. |
 | Runs as | The caller's identity. The scheduled sync runs as the service's own scheduled procedure. Nothing uses `asOrgAdmin`. |
 
-Data retention: `Ticket` rows 365 days, `ApprovalUse` 30 days, `MockTicket` 30 days, `MockRequest` 1 day; audit records are permanent. The tickets themselves live in your ITSM system under its own retention.
+Data retention: `Ticket` rows 365 days, `ApprovalUse` 30 days, `MockTicket` 30 days, `MockRequest` 1 day; the one `SyncRun` row and the audit records are permanent. The tickets themselves live in your ITSM system under its own retention.
 
 ## Raising a ticket
 
@@ -278,6 +280,8 @@ Status changes are read from the target, not pushed by it:
 
 Only tickets of the configured target and testMode are read. A failed read keeps the ticket as it was, with the reason in `syncError`, and three retryable failures in a row (the target is down) end the run early. The sync also finishes raises that stopped half-way: a claim left in `creating` for longer than `claimTimeoutSeconds` gets its ticket recorded if the target has one, and is released if not. An adapter's `get` that returns null counts as closed; ServiceNow and Jira never report null.
 
+The scheduled sync is a procedure that runs every minute and syncs when `syncIntervalSeconds` have passed since its last run, so an interval is rounded up to whole minutes. Its first run comes within a minute of the install. `healthCheck` shows the last run in `scheduledSync.lastRunAt`, and warns when no run is on record or when two intervals have gone by without one.
+
 ## Test mode
 
 - **The mock target** (the default) runs everything inside the namespace: raise, notes, sync, events and failures. It is meant for demos and the release suite.
@@ -303,16 +307,17 @@ Only tickets of the configured target and testMode are read. A failed read keeps
    - `healthy: true` means the target is supported and complete, the approval procedure exists, and the store can be read. For ServiceNow and Jira it also means one read request succeeded.
    - `adapter` shows the target, the source, its URL, user and Secrets, and the check request's result.
    - `tickets` counts tickets by status, raises stopped half-way, and sync errors.
+   - `scheduledSync` shows when the scheduled sync last ran and whether it is overdue. Run the check again a minute after the install: the warning that the sync hasn't run yet should be gone.
 2. With the mock target, raise a ticket as in [Raising a ticket](#raising-a-ticket), resolve it with `MockItsm.setStatus`, and watch `TicketChanged`.
 3. Reinstall with your target and `testMode: true`, raise once, and read `MockRequest` to see the requests.
 4. Reinstall with `testMode: false`, check `healthCheck` again, and raise one real ticket.
 
-**Release suite.** The asset folder's `tests/` directory holds the native Vantiq Tests suite (`com.vantiq.accel.itsm.tests.ReleaseSuite`, 21 tests) and its runner, `tests/run_release.py`. It loads the test-only service `com.vantiq.accel.itsm.tests.ReleaseTests` (not part of the assembly), sets the configuration, runs the suite, then runs `ReleaseTests.throwChecks` for the exceptions the throwing procedures raise (a native test fails whenever a public procedure throws), and removes the tickets and fixture approvals it created. Fixture approvals are bound to `RT-` keys, which `ticketKey` can never produce, and expire within minutes. It covers:
+**Release suite.** The asset folder's `tests/` directory holds the native Vantiq Tests suite (`com.vantiq.accel.itsm.tests.ReleaseSuite`, 22 tests) and its runner, `tests/run_release.py`. It loads the test-only service `com.vantiq.accel.itsm.tests.ReleaseTests` (not part of the assembly), sets the configuration, runs the suite, then runs `ReleaseTests.throwChecks` for the exceptions the throwing procedures raise (a native test fails whenever a public procedure throws), and removes the tickets and fixture approvals it created. Fixture approvals are bound to `RT-` keys, which `ticketKey` can never produce, and expire within minutes. It covers:
 - key determinism, and that no derived key can carry the fixtures' `RT-` prefix;
 - each approval refusal: missing, not approved, expired, past its `expiresAt`, too old, wrong key, reused, and reused through its code, `APR-` form, alias or an echoed id;
 - idempotent repeats; ten concurrent raises for one key, with one ticket, one target ticket and one used approval as the result; the claim takeover, and its release keeping the stopped raise's approval;
 - tickets raised under another target, instance or testMode letting go of their keys and staying out of the sync, and a ticket already in the target being recorded;
-- state changes producing `TicketChanged`, the sync, and the sync's recovery of stopped raises;
+- state changes producing `TicketChanged`, the sync, the sync's recovery of stopped raises, and the scheduled sync picking up a change by itself within two minutes;
 - each adapter's request mapping, target errors (with the approval reserved after an unknown outcome), invalid requests, audit records and `healthCheck`.
 
 Run it once per target configuration: mock, ServiceNow in testMode, Jira in testMode, and custom with a stub approval source.
@@ -336,5 +341,6 @@ Run it once per target configuration: mock, ServiceNow in testMode, Jira in test
 
 ## Changelog
 
+- **0.1.2** (2026-12-08): fixes the scheduled sync in a namespace that has just installed the asset. On release 1.45.0 the service's state is null there, so in 0.1.1 the sync failed on every one-minute tick, status changes were never read back, and the namespace collected an error record a minute. The time of the last run is now kept in the one-row type `SyncRun`, and two server nodes that fire the same tick no longer both sync. `healthCheck` reports the last scheduled run and warns when the sync has stopped. Tickets, approvals and settings are unchanged; a plain reinstall is enough.
 - **0.1.1** (2026-11-15): documentation only. Adds the `AGENTS.md` document for AI coding assistants, and lists `new` among the statuses `MockItsm.setStatus` takes. No change in behaviour.
 - **0.1.0** (2026-10-30): first release. ServiceNow, Jira Service Management, mock and custom targets; approvals verified on the server and used once; idempotent and concurrency-safe raises; `TicketRaised` and `TicketChanged`; scheduled sync; testMode emulator; native audit records; `tryRaise` for VEHs and GenAI tools.

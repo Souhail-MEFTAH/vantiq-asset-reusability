@@ -68,7 +68,7 @@ for (listName in lists.keySet()) {
     lists[listName] = items
 }
 var s = {
-    version: "0.1.1",
+    version: "0.1.2",
     claimTimeoutSeconds: claimTimeout,
     staleBefore: now().minusMillis(claimTimeout * 1000),
     target: target.toLowerCase(),

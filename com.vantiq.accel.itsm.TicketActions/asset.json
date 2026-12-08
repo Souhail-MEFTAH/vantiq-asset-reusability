@@ -3,7 +3,7 @@
   "name": "com.vantiq.accel.itsm.TicketActions",
   "title": "Governed ITSM ticket actions",
   "formerTitle": null,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "class": "Building block",
   "stage": "Validation",
   "wave": "1 Differentiate",
@@ -25,6 +25,44 @@
   "notes": "NOTES.md",
   "assistantContext": "AGENTS.md",
   "verifications": [
+    {
+      "version": "0.1.2",
+      "build": "1.45.0 82eef0d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-12-08",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.2 notes, Release: plain install from the catalog (version 4) over 0.1.1, configuration {} kept and every other asset's unchanged; first scheduled run within a minute; healthCheck healthy, as are Alert-to-Action's and the hub's; release suite 22/22 with the mock target and throw checks 9/9."
+    },
+    {
+      "version": "0.1.2",
+      "build": "1.45.0 82eef0d",
+      "namespace": "VantiqAccelerators_Verify",
+      "date": "2026-12-08",
+      "checks": [
+        "install",
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.2 notes, dev.vantiq.com: installed from VantiqAccelerators_Catalog (catalog version 2) over 0.1.1 with {}; first scheduled run recorded within a minute and no error since; release suite 22/22 with the mock target and throw checks 9/9 (0.1.1 was 19/21 there); configuration restored to {}. In VantiqAccelerators_Demo, the reproduction of FINDINGS D10, the once-a-minute error stopped at the install."
+    },
+    {
+      "version": "0.1.2",
+      "build": "1.45.0 82eef0d",
+      "namespace": "AssetReusability_Test",
+      "date": "2026-12-08",
+      "checks": [
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.2 notes, Test runs: release suite 22/22 and throw checks 9/9 in each of four configurations (mock, ServiceNow testMode, Jira testMode, custom with a stub approval source), the new scheduledSync test included; healthCheck healthy with a scheduled run on record."
+    },
     {
       "version": "0.1.1",
       "build": "1.45.0 82eef0d",

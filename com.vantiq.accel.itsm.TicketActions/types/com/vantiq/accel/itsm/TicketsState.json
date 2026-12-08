@@ -4,7 +4,7 @@
   "properties": {
     "lastSyncAt": {
       "type": "Value",
-      "description": "When the scheduled sync last ran. Global state of com.vantiq.accel.itsm.Tickets."
+      "description": "Not read since 0.1.2: the time of the last scheduled sync is in com.vantiq.accel.itsm.SyncRun. The state type stays because a scheduled procedure must belong to a stateful service."
     }
   },
   "ars_relationships": []

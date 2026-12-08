@@ -2,21 +2,73 @@
 
 The newest entry comes first.
 
+# 0.1.2 notes (2026-12-08 UTC)
+
+A bug-fix release, approved by the user on 2026-12-08 ("Yes, release 0.1.2"). It fixes the scheduled sync in a namespace that has just installed the asset (FINDINGS D10; the entry below this one has the defect). Built and released on release 1.45.0, build `82eef0d`, on both servers.
+
+## What changed
+
+- **The scheduled sync reads no service state.** `Tickets.scheduledSync` now asks the new private procedure `Tickets.takeSyncTurn` whether a sync is due, and calls `syncNow` when it gets the turn. It stays `GLOBAL`, because a scheduled procedure must be stateful.
+- **The last run is one row of a new type, `com.vantiq.accel.itsm.SyncRun`** (`name` "scheduled", `lastRunAt`). The rule is the one 0.1.1 had: a turn is due when no run is recorded, or `syncIntervalSeconds` less five seconds have passed since the last one. So the first sync still comes on the first tick after an install.
+- **Only one caller takes a turn.** The first run inserts the row against the unique index on `name`; later runs update it with its `ars_version`. On dev the same tick fires from two server nodes in one namespace (FINDINGS D12), and the in-memory state used to keep the second from syncing again. A failed insert or update is a lost turn only when the row shows that another caller got there first; anything else is rethrown.
+- **`healthCheck` reports the scheduled sync:** `scheduledSync: {lastRunAt, overdue}`. It warns when no run is on record, and when two intervals and two minutes have passed without one. Both are warnings, not issues, because `healthy` says whether `raise` can work. In 0.1.1 the sync could fail every minute while `healthCheck` stayed clean.
+- **`TicketsState` and the service's `globalType` stay,** with nothing reading the state. A scheduled procedure has to belong to a stateful service, and removing a type from an installed assembly isn't worth the risk for a description. The type's description says so.
+- **Counts:** 6 types, 52 procedures (15 public, 37 private).
+- **Documents:** the README (hidden implementation, types written, retention, the status-sync section, Verify, the suite's contents, the changelog) and AGENTS.md (the `healthCheck` shape, `SyncRun`, and a pitfall: keep nothing a scheduled procedure needs in service state).
+
+**Why a row and not the clock.** The plan in the status page was to work out from the clock whether a sync is due and store nothing. Two things on dev changed that. The tick can fire twice in a minute, from two nodes, and a clock test would send both to the target. And a clock test moves the first sync after an install to the next multiple of the interval, up to a day away for the longest setting. The row keeps 0.1.1's behaviour and makes the turn exclusive.
+
+## Tests
+
+- **New test `scheduledSync`** (22 in the suite now). It opens a ticket, resolves it in the target without telling the asset, sets `SyncRun.lastRunAt` a day back, and waits for the `TicketChanged` that only the scheduled run can publish. Its timeout is 120 seconds, because the tick can be a minute away. In every run below it ended within a second of the top of the minute. On 0.1.1 in a new install this is the test that would have failed.
+- **`health`** now also expects a scheduled run on record and not overdue, and reports 0.1.2.
+- `run_release.py`: the new test, its output and a per-test timeout.
+
+| When (UTC) | Namespace | Configuration | Native tests | Throw checks |
+|---|---|---|---|---|
+| 2026-12-08 19:53 | Test | mock | 22/22 | 9/9 |
+| 2026-12-08 19:55 | Test | ServiceNow, testMode | 22/22 | 9/9 |
+| 2026-12-08 19:57 | Test | Jira, testMode | 22/22 | 9/9 |
+| 2026-12-08 19:59 | Test | custom (`MockItsm`, stub approvals) | 22/22 | 9/9 |
+| 2026-12-08 20:06 | dev `VantiqAccelerators_Verify`, installed 0.1.2 | mock | 22/22 | 9/9 |
+| 2026-12-08 20:20 | Test2, installed 0.1.2 | mock | 22/22 | 9/9 |
+
+Each cleanup removed the run's tagged approvals and tickets and nothing else (Test: 115 → 85 approvals, tagged 30 → 0; Verify: 30 → 0, all tagged; Test2: 212 → 182, tagged 30 → 0). The configuration is back to `{}` in Test and Test2.
+
+**Not tested directly:** the two lost-turn branches of `takeSyncTurn`. They run only when two callers reach the same turn within milliseconds. Verify, where two nodes fired the tick under 0.1.1, has logged no error from the sync since the install, and its marker moves once per interval.
+
+## Security review, what 0.1.2 adds
+
+The 0.1.0 review below still describes the asset, and is still unsigned. The delta:
+- one type, `SyncRun`, read-only for `user` like `Ticket`, holding a name and a time and no personal data;
+- one private procedure, which reads and writes that type only;
+- no new public procedure, setting, source, outbound request or audit record.
+
+## Release
+
+- **Test (author):** the type, the four procedures, the service definition (its interface text for `healthCheck`), both documents and the project were uploaded one by one. The first scheduled run was on record at 19:53:00Z, seven seconds after the first `healthCheck`.
+- **Published** to `AssetReusability_Catalog` at 20:01:37Z (catalog version 4), with a change log.
+- **dev author:** loaded with `tools/deploy_project.py`, no compile errors, first scheduled run at 19:59:00Z. **Published** to `VantiqAccelerators_Catalog` at 20:01:48Z (catalog version 2).
+- **dev `VantiqAccelerators_Demo`,** the reproduction left failing on purpose: plain install over 0.1.1 with its configuration `{}`, under the dev lock, 20:02:04Z to 20:02:16Z. The last error from the sync is at 20:02:00Z. The first scheduled run is at 20:03:01Z and the next at 20:08:00Z. The other four configurations in the namespace are unchanged.
+- **dev `VantiqAccelerators_Verify`:** installed with `{}`, which takes the `{syncIntervalSeconds: 0}` workaround off. First scheduled run at 20:05:01Z, no error since 18:04Z (the last one under 0.1.1 before the workaround). Then the suite above, and the configuration back to `{}`.
+- **Test2:** plain install over 0.1.1, keeping `{}`, 20:19:26Z to 20:19:35Z, under the Test2 lock taken at 19:39Z for the day's release windows. Every other asset's configuration is unchanged. First scheduled run at 20:20:00Z, no error from the sync since. `healthCheck` is healthy at 0.1.2 here, and Alert-to-Action's and the hub's are healthy too. Then the suite above, and the configuration back to `{}`.
+- `check_assets.py --catalog` passes for this asset with the owner warning only, and `check_agents_md.py` passes.
+
 # 0.1.1 on the released build (2026-12-08 UTC)
 
 No code changed. These are the first runs of 0.1.1 on release 1.45.0, build `82eef0d`: on dev.vantiq.com, where the asset was installed from `VantiqAccelerators_Catalog` into namespaces that had never held it, and in Test2, which moved to the same build some time after 29 November.
 
 ## Defect: the scheduled sync fails in a new install (FINDINGS D10)
 
-- **What happens.** In `VantiqAccelerators_Verify` and `VantiqAccelerators_Demo`, `Tickets.scheduledSync` has failed on every one-minute tick since the install: `Cannot get property 'lastSyncAt' on null object`. The service's global state is null there. Verify logs two error records a minute and Demo one (`ArsRuleSnapshot`, name `com.vantiq.accel.itsm.Tickets.scheduledSync`).
+- **What happens.** In `VantiqAccelerators_Verify` and `VantiqAccelerators_Demo`, `Tickets.scheduledSync` fails on every one-minute tick on record: `Cannot get property 'lastSyncAt' on null object`. The service's global state is null there. The records (`ArsRuleSnapshot`, name `com.vantiq.accel.itsm.Tickets.scheduledSync`) start at 03:44Z in Verify and 03:45Z in Demo, seven and four minutes after the installs (03:37Z and 03:41Z); whether earlier ticks ran isn't known. Verify logs two a minute from 03:45Z, from two server nodes, and Demo one (FINDINGS D12).
 - **Where it doesn't happen.** The dev author namespace and the fork in `VantiqAccelerators_PartnerTest`, both loaded from source, and Test and Test2. The service definition is the same in all of them: `globalType` `com.vantiq.accel.itsm.TicketsState`, one `Value` property, which the service-state documentation says is initialized for us.
 - **What didn't fix it.** Installing again, and setting the service's `active` to false and back to true.
 - **What it costs.** Nothing reads ticket changes back on a schedule, so a caller that waits for `TicketChanged` (Alert-to-Action) never hears that a ticket closed. Raising, reading and `syncNow` work. `healthCheck` stays healthy because it doesn't touch the state.
 - **Workaround, checked in Verify.** Install with `{syncIntervalSeconds: 0}`: `scheduledSync` returns before it reads the state, and the errors stop. `Tickets.syncNow()` by hand still syncs.
-- **Fix for 0.1.2, not built.** Decide whether a sync is due from the clock (minutes since the epoch, modulo the interval in minutes) and keep nothing in service state. The procedure stays `GLOBAL`, because a scheduled procedure has to be stateful. `healthCheck` should also say when the scheduled sync is failing.
+- **Fix planned when this was written:** decide from the clock whether a sync is due and keep nothing in service state. 0.1.2, released later the same day, keeps the last run in a type instead; its notes above say why.
 - **Not tried:** a first install on test.vantiq.com, and why the state is null. Report D10 to product.
 
-Verify now runs with `{syncIntervalSeconds: 0}`. Demo is still on the default and still failing, so the fix can be checked against it.
+Until 0.1.2 was installed, Verify ran with `{syncIntervalSeconds: 0}` and Demo stayed on the default, still failing, so the fix could be checked against it.
 
 ## Test runs
 
@@ -31,7 +83,7 @@ Verify now runs with `{syncIntervalSeconds: 0}`. Demo is still on the default an
 
 The two Test2 runs with `run_release.py` were under the Test2 lock. Afterwards the configuration was put back to `{}` by name and read back, `healthCheck` is healthy at 0.1.1 with the mock warning only, and the hub has no pending approval.
 
-**Left in dev `VantiqAccelerators_Verify`:** the test service, the 21 native tests and the suite, as in Test2; configuration `{syncIntervalSeconds: 0}`.
+**Left in dev `VantiqAccelerators_Verify`:** the test service, the native tests and the suite, as in Test2.
 
 # 0.1.1 notes (2026-11-15 UTC)
 

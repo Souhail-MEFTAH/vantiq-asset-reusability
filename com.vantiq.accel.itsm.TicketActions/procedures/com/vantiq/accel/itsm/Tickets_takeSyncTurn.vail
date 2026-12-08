@@ -1,0 +1,43 @@
+// Takes the scheduled sync's turn, or reports that none is due. The time of the last scheduled run is
+// the one row of com.vantiq.accel.itsm.SyncRun, not service state: a freshly installed assembly's
+// service state is null (FINDINGS D10). A turn is due when no run is recorded yet, or once
+// intervalSeconds have passed since the last one, less five seconds of slack that keep a whole-minute
+// interval from slipping to the next tick. The row is inserted against the unique index on name, or
+// updated with its ars_version, so when the tick fires on two nodes in the same minute only one of them
+// takes the turn. Returns true to the caller that took it.
+package com.vantiq.accel.itsm
+
+PRIVATE STATELESS PROCEDURE Tickets.takeSyncTurn(
+    intervalSeconds Integer REQUIRED DESCRIPTION "syncIntervalSeconds from the settings, above 0."
+): Boolean
+
+var at = now()
+var took = false
+var marker = SELECT ONE FROM com.vantiq.accel.itsm.SyncRun WHERE name == "scheduled"
+if (marker == null) {
+    try {
+        INSERT com.vantiq.accel.itsm.SyncRun(name: "scheduled", lastRunAt: at)
+        took = true
+    } catch (insertError) {
+        // Lost to another tick when the row is there now. Anything else is a real failure.
+        var inserted = SELECT ONE name FROM com.vantiq.accel.itsm.SyncRun WHERE name == "scheduled"
+        if (inserted == null) {
+            rethrow(insertError)
+        }
+    }
+} else if (marker.lastRunAt.plusMillis(intervalSeconds * 1000 - 5000) <= at) {
+    var turn = {lastRunAt: at, ars_version: marker.ars_version}
+    try {
+        UPDATE com.vantiq.accel.itsm.SyncRun(turn) WHERE name == "scheduled"
+        took = true
+    } catch (updateError) {
+        // The platform reports a version conflict and a missing write right with the same code, so the
+        // row is read again, as Tickets.lostRace does for tickets: only a moved ars_version is a lost turn.
+        var current = SELECT ONE ars_version FROM com.vantiq.accel.itsm.SyncRun WHERE name == "scheduled"
+        var lost = updateError.code == "io.vantiq.update.authorization.or.version.conflict" && (current == null || current.ars_version != marker.ars_version)
+        if (!lost) {
+            rethrow(updateError)
+        }
+    }
+}
+return took

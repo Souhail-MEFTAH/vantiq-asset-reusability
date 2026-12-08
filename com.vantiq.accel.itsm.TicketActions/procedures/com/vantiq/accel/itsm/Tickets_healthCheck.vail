@@ -5,7 +5,8 @@
 // With testMode on, that request goes to the built-in emulator, and missing connection settings are
 // warnings, because nothing is sent. For mock and custom it checks that the adapter service has public
 // create, findByKey, get and addNote procedures. Also reports ticket counts by status, raises stopped
-// half-way, sync errors, tickets raised under another configuration (detached) and the latest sync.
+// half-way, sync errors, tickets raised under another configuration (detached), the latest sync of a
+// ticket, and when the scheduled sync last took its turn, with a warning when it has stopped running.
 package com.vantiq.accel.itsm
 
 STATELESS PROCEDURE Tickets.healthCheck(): Object
@@ -174,8 +175,25 @@ if (tickets.syncErrors > 0) {
 if (tickets.detached > 0) {
     warnings.push(tickets.detached + " open or resolved tickets were raised under another configuration (target, testMode, instance, table or project). They aren't synced, and each lets go of its key at the next raise with that key.")
 }
+var scheduled = {lastRunAt: null, overdue: false}
+try {
+    var marker = SELECT ONE lastRunAt FROM com.vantiq.accel.itsm.SyncRun WHERE name == "scheduled"
+    if (marker != null) {
+        scheduled.lastRunAt = marker.lastRunAt
+    }
+} catch (markerError) {
+    warnings.push("The scheduled sync's record com.vantiq.accel.itsm.SyncRun can't be read: " + markerError.message)
+}
 if (cfg.syncIntervalSeconds == 0) {
     warnings.push("syncIntervalSeconds is 0, so status changes arrive only through getTicket(key, true) and syncNow.")
+} else if (scheduled.lastRunAt == null) {
+    warnings.push("The scheduled sync hasn't run yet. Its first run comes within a minute of the install. If this warning stays, look in the namespace's errors for com.vantiq.accel.itsm.Tickets.scheduledSync, and call syncNow meanwhile.")
+} else {
+    // Two intervals and two minutes without a run: ticks are being missed, not one that is late.
+    scheduled.overdue = scheduled.lastRunAt.plusMillis(cfg.syncIntervalSeconds * 2000 + 120000) < now()
+    if (scheduled.overdue) {
+        warnings.push("The scheduled sync last ran at " + scheduled.lastRunAt + " and is due every " + cfg.syncIntervalSeconds + " seconds. Look in the namespace's errors for com.vantiq.accel.itsm.Tickets.scheduledSync. Until it runs again, status changes arrive only through getTicket(key, true) and syncNow.")
+    }
 }
 if (cfg.target == "mock") {
     warnings.push("target is mock: tickets live in com.vantiq.accel.itsm.MockTicket. Reinstall with target servicenow, jira or custom to open real tickets.")
@@ -197,6 +215,7 @@ var result = {
     allowedFields: cfg.allowedFields,
     adapter: adapter,
     tickets: tickets,
+    scheduledSync: scheduled,
     issues: issues,
     warnings: warnings
 }

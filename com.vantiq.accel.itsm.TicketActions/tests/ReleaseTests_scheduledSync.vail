@@ -1,0 +1,30 @@
+// Release test: the scheduled sync runs by itself, as it must in a namespace that has only just installed
+// the asset. The test opens a ticket, resolves it in the target without telling the asset, and sets the
+// time of the last scheduled run a day back, so the next one-minute tick is due. Nothing in the test
+// syncs: its output waits for the TicketChanged that only the scheduled run can publish, which is why
+// this test's timeout is longer than a tick. The key is fixed so the output can name it. With
+// syncIntervalSeconds 0 the test fails, because there is no scheduled sync to check.
+package com.vantiq.accel.itsm.tests
+
+STATELESS PROCEDURE ReleaseTests.scheduledSync(): Object
+
+var failures = []
+var key = "RT-SCHEDULED-SYNC"
+var interval = ReleaseTests.setting("syncIntervalSeconds", 300)
+ReleaseTests.expect(failures, interval != 0, "syncIntervalSeconds is 0, so the scheduled sync is off and this test can't pass.")
+var leftover = com.vantiq.accel.itsm.Tickets.getTicket(key)
+ReleaseTests.expect(failures, leftover == null, "A ticket with key " + key + " is left from an earlier run; run ReleaseTests.cleanup first.")
+var approvalId = ReleaseTests.approval("approved", 60, key)
+var req = ReleaseTests.request(key, "Release test: scheduled sync")
+var opened = com.vantiq.accel.itsm.Tickets.tryRaise(req, approvalId)
+ReleaseTests.expect(failures, opened.ok && opened.ticket.created == true, "The raise should open the ticket: " + stringify(opened))
+if (opened.ok) {
+    com.vantiq.accel.itsm.MockItsm.setStatus(opened.ticket.number, "resolved", false)
+    var unsynced = com.vantiq.accel.itsm.Tickets.getTicket(key)
+    ReleaseTests.expect(failures, unsynced.status == "open", "Without a sync the ticket should still read open: " + unsynced.status)
+    // No row yet means no scheduled run yet, and the first tick is due anyway.
+    var dayAgo = now().minusMillis(86400000)
+    UPDATE com.vantiq.accel.itsm.SyncRun(lastRunAt: dayAgo) WHERE name == "scheduled"
+}
+var result = {passed: failures.size() == 0, failures: failures}
+return result

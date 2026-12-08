@@ -1162,6 +1162,35 @@ The reset now writes 25 `MonitoredAsset` rows, the 21 listed under *Release-test
 - `user`-profile callers;
 - the two new packs' evaluation.
 
+## 0.3.1 on the released build (Test2, 2026-12-08, build `82eef0d`)
+
+No code changed and nothing was published. test.vantiq.com had moved to release 1.45.0, the build dev.vantiq.com runs (FINDINGS D11), so the coordinator ran the release window again. This is the first run of 0.3.1 on a released build.
+
+**Release window** (`tests/test2_window.py release`), 19:43:27Z to 20:18:58Z, under the Test2 lock: 87 of 87.
+
+| Phase | Result |
+|---|---|
+| Email demo, including r45 and r65 with the real key | 66 of 66 |
+| App demo | 14 of 14 |
+| demoMode false, 60 s escalation | 4 of 4 |
+| Offline checks, email and app demo | 3 of 3 |
+
+The hub's configuration was recorded, switched to `testMode` and restored identical, field by field (`healthCheck` healthy, `testMode` off). It had no pending approvals before.
+
+**A run that doesn't count, 18:03Z to 19:34Z.** Before the window the coordinator started the 29 suites with `tools/reverify.py --suites`, which runs them as they stand, in the final configuration and without the hub in `testMode`. 11 of 87 passed. The 76 failures are the missing set-up, not the build: `demoDecide works only when Alert-to-Action is installed with demoMode: true`, and approval requests to an email channel that isn't active. It left 29 incidents in `failed`, which stay with their audit records. Don't run these suites that way.
+
+**Ticket actions 0.1.2 underneath.** Governed ITSM ticket actions went from 0.1.1 to 0.1.2 in Test2 at 20:19Z (its scheduled sync no longer reads service state, FINDINGS D10). The three suites that lean on tickets and their sync ran again in a second window, 20:22:55Z to 20:26:25Z: `release_happy` 5 of 5, `release_itsm_down` 6 of 6, `release_resolved` 10 of 10. The hub came back identical again.
+
+**End state:**
+- the final configuration, and `healthCheck` healthy at 0.3.1 with the one warning about the hub's email channel;
+- no open incidents and no pending hub approvals;
+- the 25 release-test `MonitoredAsset` rows deleted again, so `listAssets` returns P-101 and T-14;
+- the lock released.
+
+**Model spend:** 31 incidents in the two windows and 29 in the run that doesn't count, each with a triage call and most with a screening call. By the 0.3.1 release's estimate that's about $0.15. Nothing records token use.
+
+**Not covered here:** a first install on the released build. dev.vantiq.com has the asset installed in namespaces with no model key, so nothing of it has run there, and its two services use the platform's partitioned state, which D10 found null for global state in a new install.
+
 ## Status
 
 - **Released:** 0.2.0 in `AssetReusability_Catalog`. Catalog version 13 is the code (candidate 5); version 14 is the same code with the final docs. It's installed in `AssetReusability_Test2` by plain reinstall. 0.1.0 is the release before it.
@@ -1175,5 +1204,5 @@ The reset now writes 25 `MonitoredAsset` rows, the 21 listed under *Release-test
 - **Hub in Test2:** the four channels off, no `testMode`, one configuration, restored field by field after each release window.
 - **Not done:** the security review above still describes 0.1.0 and needs a reviewer who didn't build the asset. h22, h41 and h45 move to the built-in set when triage next changes.
 - **0.3.0:** released on 2026-11-23 as catalog version 15, with a docs-only republish as version 16 and the screen fixes as version 17 on 2026-11-24, and installed in Test2, which is set up to present (see *Release (Test2, 2026-11-23, build `55f6b15`, catalog version 15)*). The pump prompt is proven unchanged; the independent review's 11 findings are fixed; the release window passed 73 of 73. The screen has been used in desktop Chrome (2026-11-24, see *Operator screen in a browser*). Fixes for what that run found are released as catalog version 17 (see *Screen fixes released*). Still unverified, as the docs say: the mobile app and a phone-width browser, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
-- **0.3.1:** released on 2026-11-29 as catalog version 18 and installed in Test2 in its final configuration, not demo mode (see *0.3.1 released*). It fixes the app-demo escalation, which 0.3.0 expires instead of asking the presenter again, and the repeat-alarm notice to an `app` approver. The release window passed 87 of 87. Still untried: the escalation on the screen in a browser, the mobile app, phone width, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
+- **0.3.1:** released on 2026-11-29 as catalog version 18 and installed in Test2 in its final configuration, not demo mode (see *0.3.1 released*). It fixes the app-demo escalation, which 0.3.0 expires instead of asking the presenter again, and the repeat-alarm notice to an `app` approver. The release window passed 87 of 87, and again on 2026-12-08 on release 1.45.0, build `82eef0d` (see *0.3.1 on the released build*). Still untried: a first install with a model key on the released build, the escalation on the screen in a browser, the mobile app, phone width, Reject and the machining pack on the screen, `user`-profile callers, and the two new packs' evaluation.
 - **`AGENTS.md`:** shipped as a visible document, identical to the root file. `python -I tools/check_agents_md.py com.vantiq.accel.ops.AlertToAction` passes. Upload it with `tools/upsert_document.py` before any `sync_project.py`.

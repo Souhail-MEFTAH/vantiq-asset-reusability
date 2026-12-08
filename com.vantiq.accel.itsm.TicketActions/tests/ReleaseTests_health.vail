@@ -1,5 +1,6 @@
 // Release test: healthCheck reports healthy for the configuration the suite runs under, with the
-// configured target.
+// configured target, and a scheduled sync that has run and isn't overdue. It runs after the
+// scheduledSync test, so a run is on record.
 package com.vantiq.accel.itsm.tests
 
 STATELESS PROCEDURE ReleaseTests.health(): Object
@@ -8,6 +9,9 @@ var failures = []
 var health = com.vantiq.accel.itsm.Tickets.healthCheck()
 var target = ReleaseTests.setting("target", "mock")
 ReleaseTests.expect(failures, health.healthy == true && health.issues.size() == 0, "healthCheck isn't healthy: " + stringify(health.issues))
-ReleaseTests.expect(failures, health.target == target && health.version == "0.1.1", "healthCheck reports " + health.target + " " + health.version)
+ReleaseTests.expect(failures, health.target == target && health.version == "0.1.2", "healthCheck reports " + health.target + " " + health.version)
+if (health.syncIntervalSeconds > 0) {
+    ReleaseTests.expect(failures, health.scheduledSync.lastRunAt != null && health.scheduledSync.overdue == false, "healthCheck should report a scheduled sync that ran and isn't overdue: " + stringify(health.scheduledSync))
+}
 var result = {passed: failures.size() == 0, failures: failures}
 return result
