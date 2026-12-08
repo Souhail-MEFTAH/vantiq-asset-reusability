@@ -10,3 +10,6 @@ __pycache__/
 
 # Test-account tokens the user creates locally
 *.token.json
+
+# Built artifacts
+dist/

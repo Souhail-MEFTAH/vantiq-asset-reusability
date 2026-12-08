@@ -2,7 +2,7 @@
 
 A working accelerator, the building blocks behind it, and how-to guides for agentic applications on Vantiq 1.45.
 
-Everything here is pre-release. It runs on a 1.45 pre-release build on test.vantiq.com, it hasn't been used with a customer yet, and nothing is supported. Souhail Meftah owns the program: ask him for access, and tell him what you need that isn't here.
+Nothing here is supported, and none of it has been used with a customer yet. Since 8 December 2026 the assets are hosted on dev.vantiq.com (release 1.45.0), in the catalog `VantiqAccelerators_Catalog`. They were built and tested on a 1.45 pre-release build on test.vantiq.com, and the tests that call a model haven't been repeated on dev yet. Souhail Meftah owns the program: ask Souhail for access, and say what you need that isn't here.
 
 ## Pick your situation
 
@@ -11,9 +11,9 @@ Everything here is pre-release. It runs on a 1.45 pre-release build on test.vant
 Use **Alert-to-Action**. An equipment alarm opens an incident, an AI agent proposes a diagnosis from the equipment manuals, a person approves on an operator screen, and a ticket is raised and followed to closure. In demo mode nothing leaves Vantiq except the model calls, so the only account you need is an OpenAI key.
 
 - Start with the [field kit](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md): setup, a talk track, and what to change for a customer.
-- You need a namespace on test.vantiq.com connected to our catalog. [Connecting one](docs/CONNECT-A-NAMESPACE.md) takes about five minutes with Souhail.
+- You need a namespace on dev.vantiq.com connected to our catalog. [Connecting one](docs/CONNECT-A-NAMESPACE.md) takes about five minutes with Souhail.
 - What to expect today: release 0.3.1 (29 November) runs the demo on an operator screen, where you press Start demo and approve the ticket yourself. It ships three equipment packs: a pump, a distribution transformer and a CNC spindle. Re-skinning for another industry means copying a pack and changing its text.
-- What's checked and what isn't: the screen ran the pump and transformer demos end to end in desktop Chrome on 24 November. It hasn't been tried in the mobile app or at phone width, so rehearse once on the device you'll present from. Only the pump pack has been evaluated. The field kit puts setup at about ten minutes in a connected namespace, and nobody outside the build has timed it.
+- What's checked and what isn't: the screen ran the pump and transformer demos end to end in desktop Chrome on 24 November, on test.vantiq.com. On dev.vantiq.com the demo installs, and it hasn't been run there yet, so run it once well before the day. It hasn't been tried in the mobile app or at phone width either, so rehearse on the device you'll present from. Only the pump pack has been evaluated. The field kit puts setup at about ten minutes in a connected namespace, and nobody outside the build has timed it.
 
 ### I'm starting a proof of concept
 
@@ -46,7 +46,9 @@ A frozen block stays installed and is re-checked on every build, but gets no new
 
 ### I'm a partner
 
-You can use the know-how today: the reference architecture, the recipes and the platform findings. The installable assets aren't licensed for partner use yet. License terms, a source kit you can rename and own, and Japanese material are in the [plan](reports/Reusable%20Assets%20Program%20-%20Review%20and%20Revised%20Plan%202026-11-15.md). Talk to us before you build a customer project on them.
+Start with the [partner kit](partners/README.md). It covers three routes: install from our catalog on dev.vantiq.com, fork an asset under your own package name and publish it to a catalog you host, or use the architecture, recipes and findings on their own. The kit travels as one zip, and joining the catalog takes a one-time token, so ask us for both.
+
+License terms aren't written yet. Until they are, the kit is for evaluation and for work on an opportunity with Vantiq, so talk to us before you build a customer project on it. Japanese material is still in the [plan](reports/Reusable%20Assets%20Program%20-%20Review%20and%20Revised%20Plan%202026-11-15.md).
 
 ## Where things stand
 

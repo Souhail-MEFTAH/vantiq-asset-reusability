@@ -14,7 +14,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from sync_project import Mcp, load_endpoint  # noqa: E402
+from sync_project import Mcp, load_endpoint, target  # noqa: E402
 
 TEXT_TYPES = {".md": "text/markdown", ".txt": "text/plain", ".json": "application/json",
               ".html": "text/html", ".csv": "text/csv", ".yaml": "text/yaml", ".yml": "text/yaml"}
@@ -31,10 +31,12 @@ def document_name(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+")
-    ap.add_argument("--namespace", default="AssetReusability_Test")
+    ap.add_argument("--namespace", default=None, help="default: the target's author namespace")
+    ap.add_argument("--target", default=None, help="a name from tools/targets.json")
     args = ap.parse_args()
 
-    url, auth = load_endpoint()
+    url, auth = load_endpoint(args.target)
+    args.namespace = args.namespace or target(args.target)["author"]
     mcp = Mcp(url, auth)
     for f in args.files:
         path = pathlib.Path(f)

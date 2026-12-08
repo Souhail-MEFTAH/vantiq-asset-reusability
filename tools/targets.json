@@ -1,0 +1,22 @@
+{
+  "default": "test",
+  "targets": {
+    "test": {
+      "server": "https://test.vantiq.com",
+      "mcpServer": "vantiq",
+      "author": "AssetReusability_Test",
+      "consumer": "AssetReusability_Test2",
+      "catalog": "AssetReusability_Catalog",
+      "lock": "test2-install"
+    },
+    "dev": {
+      "server": "https://dev.vantiq.com",
+      "mcpServer": "vantiq-dev",
+      "author": "VantiqAccelerators_Author",
+      "consumer": "VantiqAccelerators_Verify",
+      "demo": "VantiqAccelerators_Demo",
+      "catalog": "VantiqAccelerators_Catalog",
+      "lock": "dev-verify-install"
+    }
+  }
+}

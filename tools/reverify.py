@@ -53,13 +53,15 @@ import time
 sys.dont_write_bytecode = True  # keep tools/ free of __pycache__
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_assets  # noqa: E402  (a sibling script, not an installed package)
-from sync_project import Mcp, load_endpoint  # noqa: E402
+from sync_project import Mcp, load_endpoint, target  # noqa: E402
 
 WORKSPACE = check_assets.WORKSPACE
-NAMESPACE = "AssetReusability_Test2"
+# The consumer namespace of the current target: tools/targets.json, chosen with ACCEL_TARGET (test unless set).
+TARGET = target()
+NAMESPACE = TARGET["consumer"]
 RESULTS = WORKSPACE / "verification"
 # Native test runs in these namespaces wait for the lock that parallel sessions take for installs.
-LOCKS = {"AssetReusability_Test2": WORKSPACE / ".locks" / "test2-install"}
+LOCKS = {NAMESPACE: WORKSPACE / ".locks" / TARGET["lock"]}
 EVALUATORS = "com.vantiq.accel.eval.Evaluators"
 # Modules whose GenAI flows fail at run time on test.vantiq.com, with the finding that says so. Remove an
 # entry once its finding is fixed.

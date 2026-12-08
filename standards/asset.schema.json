@@ -32,8 +32,8 @@
     },
     "name": {
       "type": "string",
-      "pattern": "^com\\.vantiq\\.accel\\.[a-z]+\\.[A-Z][A-Za-z0-9]*$",
-      "description": "The assembly name, which is also the folder name."
+      "pattern": "^com\\.[a-z][a-z0-9]*\\.accel\\.[a-z]+\\.[A-Z][A-Za-z0-9]*$",
+      "description": "The assembly name, which is also the folder name. Vantiq assets are under com.vantiq.accel; a partner asset is under com.<partner>.accel (standards section 17)."
     },
     "title": {
       "type": "string",
@@ -117,6 +117,23 @@
         "null"
       ],
       "description": "The backup owner, on a different team from the owner."
+    },
+    "forkedFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "description": "For a copy made under another package root: the assembly and version it was copied from. tools/rename_package.py writes it."
     },
     "partner": {
       "type": [

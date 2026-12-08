@@ -1,4 +1,4 @@
-# com.vantiq.accel Asset Standards (v1.0.3)
+# com.vantiq.accel Asset Standards (v1.0.4)
 
 These rules apply to every reusable asset the enablement team ships, and to partner contributions (section 17). An asset is a Vantiq **assembly**: a project with `isAssembly: true`, published to a catalog, that consumers install and configure in their own namespace.
 
@@ -20,6 +20,8 @@ Sections 1 to 10 are the v0.4 technical rules, with the corrections since.
 
 **v1.0.3 (2026-11-15):** `tools/reverify.py` re-verifies installed assets, and its recorded entries keep the Verified on GA badge current. `check_assets.py` takes the badge away when the newest GA entry for the current version fails, or when a new GA release goes 30 days without a passing entry (§12.3).
 
+**v1.0.4 (2026-12-08):** a correction for the partner path, with no new rule. The metadata schema accepted only `com.vantiq.accel` names, so no partner asset could pass the check §17 asks for. It now accepts `com.<partner>.accel.<domain>.<Name>` and an optional `forkedFrom` record (§11), and `check_assets.py` takes asset folders as arguments, so a partner can run it on a folder outside this repository (§17). §1 also names the namespaces on dev.vantiq.com.
+
 ## 1. Namespaces and catalog
 
 | Role | Namespace | Used for |
@@ -27,6 +29,8 @@ Sections 1 to 10 are the v0.4 technical rules, with the corrections since.
 | Author | `AssetReusability_Test` | Building assets, testing configuration with `system.assemblyconfigs`, publishing |
 | Consumer | `AssetReusability_Test2` | Installing from the catalog, smoke tests, MCP endpoint tests |
 | Catalog host | `AssetReusability_Catalog` | Hosts the `AssetReusability_Catalog` catalog. It holds bookkeeping only; never build in it. |
+
+The table is the build server, test.vantiq.com. On dev.vantiq.com, where the assets are hosted for the field and partners from 2026-12-08, the same roles are `VantiqAccelerators_Author`, `VantiqAccelerators_Verify` and `VantiqAccelerators_Catalog`. `tools/targets.json` holds both sets, and the tools take `--target`.
 
 Connecting a new member namespace **(verified)**:
 
@@ -217,6 +221,7 @@ It lives in the repository, not in the assembly, for two reasons:
 | Field | What it holds | Who sets it |
 |---|---|---|
 | `name`, `title`, `formerTitle` | The assembly name, which is also the folder name; the field name, which names the gap the asset fills; the old name after a rename | Builder |
+| `forkedFrom` | Only on a copy made under another package root: the assembly and version it was copied from | `tools/rename_package.py` |
 | `version` | Semver. Equals `ars_properties.accelVersion` and the "Version x.y.z." that ends the description | Builder, each release |
 | `class` | Building block, Solution accelerator or Playbook | Council |
 | `stage`, `wave` | The roadmap stage (§12.1) and wave | Council |
@@ -409,7 +414,7 @@ Model bindings with no prompt of their own, such as AI Foundation, are exempt: s
 2. The partner builds to these standards in its own namespace, under its own package root (`com.<partner>.accel.<domain>`), never `com.vantiq.accel`.
 3. It publishes to a partner-contribution catalog, separate from Vantiq's catalog.
 4. Vantiq runs the same gate as for its own assets:
-   - `check_assets.py`;
+   - `check_assets.py <the asset's folder>`;
    - install into a clean namespace;
    - `healthCheck` and the release suite;
    - the security gate (§14);

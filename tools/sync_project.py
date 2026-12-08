@@ -13,6 +13,7 @@ The token is read from .mcp.json next to this folder and is never printed.
 import argparse
 import base64
 import json
+import os
 import pathlib
 import re
 import sys
@@ -20,10 +21,38 @@ import urllib.request
 
 WORKSPACE = pathlib.Path(__file__).resolve().parent.parent
 MCP_CONFIG = WORKSPACE / ".mcp.json"
+TARGETS = pathlib.Path(__file__).resolve().parent / "targets.json"
 
 
-def load_endpoint():
-    cfg = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]["vantiq"]
+def target(name=None):
+    """One entry of tools/targets.json: a server and the namespaces the program uses on it.
+
+    The name comes from the argument, then the ACCEL_TARGET environment variable, then the file's default.
+    """
+    data = json.loads(TARGETS.read_text(encoding="utf-8"))
+    name = name or os.environ.get("ACCEL_TARGET") or data["default"]
+    if name not in data["targets"]:
+        sys.exit(f"unknown target {name!r}; tools/targets.json has {sorted(data['targets'])}")
+    return dict(data["targets"][name], name=name)
+
+
+def load_endpoint(name=None):
+    """The MCP URL and Authorization header for a target. The header is returned, never printed.
+
+    The connection is the entry of this folder's .mcp.json that the target names in `mcpServer`. Until that
+    entry exists, ACCEL_MCP_CONFIG can point at another MCP configuration file that has a connection to the
+    same server; its `vantiq` entry is used, after a check that it really is that server.
+    """
+    tgt = target(name)
+    servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8")).get("mcpServers", {}) if MCP_CONFIG.is_file() else {}
+    cfg = servers.get(tgt["mcpServer"])
+    if cfg is None and os.environ.get("ACCEL_MCP_CONFIG"):
+        other = json.loads(pathlib.Path(os.environ["ACCEL_MCP_CONFIG"]).read_text(encoding="utf-8"))
+        cfg = other.get("mcpServers", {}).get("vantiq")
+    if cfg is None:
+        sys.exit(f"no MCP connection for target {tgt['name']}: add a server named {tgt['mcpServer']!r} to .mcp.json")
+    if not cfg["url"].startswith(tgt["server"] + "/"):
+        sys.exit(f"the MCP connection for target {tgt['name']} points at another server than {tgt['server']}")
     return cfg["url"], cfg["headers"]["Authorization"]
 
 
@@ -74,8 +103,10 @@ def parse_ref(ref):
     m = re.match(r"^/([^/]+)/(.+)$", ref)
     if not m:
         raise ValueError(f"bad resourceReference {ref}")
-    # Projects list Event Generators without the system. prefix that select needs.
-    resource = "system.eventgenerators" if m.group(1) == "eventgenerators" else m.group(1)
+    # Projects list a few resources without the system. prefix that select needs.
+    resource = m.group(1)
+    if resource in ("eventgenerators", "semanticindexes"):
+        resource = "system." + resource
     return resource, m.group(2)
 
 
@@ -107,14 +138,15 @@ def write_envelopes(mcp, ns, root, resource, envelopes, written):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
-    ap.add_argument("--namespace", default="AssetReusability_Test")
+    ap.add_argument("--namespace", default=None, help="default: the target's author namespace")
+    ap.add_argument("--target", default=None, help="a name from tools/targets.json")
     ap.add_argument("--extra", action="append", default=[],
                     help="extra non-member resource to write into the project dir, as resource=name")
     args = ap.parse_args()
 
-    url, auth = load_endpoint()
+    url, auth = load_endpoint(args.target)
     mcp = Mcp(url, auth)
-    ns = args.namespace
+    ns = args.namespace or target(args.target)["author"]
     root = WORKSPACE / args.project
     root.mkdir(exist_ok=True)
     (root / ".vqformat").write_text('{ "formatVersion": 1 }\n', encoding="utf-8")

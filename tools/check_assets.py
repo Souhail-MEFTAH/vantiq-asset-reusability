@@ -1,6 +1,7 @@
 """Check every asset's asset.json against the metadata schema and the standards' lifecycle rules.
 
-Each asset folder (`com.vantiq.accel.<domain>.<Name>/`) carries an `asset.json` that follows
+Each asset folder (`com.vantiq.accel.<domain>.<Name>/`, or `com.<partner>.accel.<domain>.<Name>/` for a
+partner's asset) carries an `asset.json` that follows
 `standards/asset.schema.json` (standards section 11). This script validates those files without any
 third-party package, cross-checks them against the project file and the README, and applies the
 lifecycle rules of standards section 12 (labels per stage, badges backed by verifications, Verified on GA kept
@@ -8,7 +9,10 @@ current by re-verification, owners from Preview on). With --catalog it also comp
 Vantiq MCP endpoint. With --index it prints a Markdown table of the assets for a README or landing page.
 
 Usage:
-    python tools/check_assets.py [--catalog] [--index]
+    python tools/check_assets.py [--catalog] [--index] [folder ...]
+
+With no folder it checks every asset folder in this repository. Give one or more asset folders, anywhere on
+disk, to check only those: that is how a fork or a partner's own asset is checked.
 
 Exit code 1 when any error is found. Warnings don't fail the run. The token is read from .mcp.json and is
 never printed.
@@ -23,12 +27,14 @@ import sys
 sys.dont_write_bytecode = True  # keep tools/ free of __pycache__
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_agents_md  # noqa: E402  (a sibling script, not an installed package)
+import sync_project  # noqa: E402
 
 WORKSPACE = pathlib.Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((WORKSPACE / "standards" / "asset.schema.json").read_text(encoding="utf-8"))
 VIA_URIS = set(check_agents_md.VIA_LIST.read_text(encoding="utf-8").split())
 SHARED_DOCS = "\n".join((WORKSPACE / p).read_text(encoding="utf-8") for p in check_agents_md.SHARED_DOCS)
-CATALOG = "AssetReusability_Catalog"
+# The catalog of the current target: tools/targets.json, chosen with ACCEL_TARGET (test unless set).
+CATALOG = sync_project.target()["catalog"]
 FIXTURES = {"com.vantiq.accel.mcptest.McpServerTest"}  # test fixtures, not accelerators
 # Assets whose datasets the AI evaluators asset ships itself (its first evaluator set).
 EVAL_HOSTED = {"com.vantiq.accel.guardrails.Guardrails"}
@@ -131,7 +137,7 @@ def check_rules(folder, meta, errors, warnings):
         if not desc.endswith(f"Version {version}."):
             errors.append(f"the project description doesn't end with 'Version {version}.'")
     else:
-        errors.append(f"no project file at {project.relative_to(WORKSPACE)}")
+        errors.append(f"no project file at projects/{name}.json")
     for key in ("readme", "notes"):
         if not (folder / meta[key]).exists():
             errors.append(f"{key} {meta[key]} doesn't exist")
@@ -184,8 +190,9 @@ def check_rules(folder, meta, errors, warnings):
         errors.append("verifications must be newest first")
     if meta["verifications"] and meta["verifications"][0]["version"] != version:
         warnings.append(f"the newest verification is for {meta['verifications'][0]['version']}, not {version}")
-    readme = (folder / meta["readme"]).read_text(encoding="utf-8")
-    notes = (folder / meta["notes"]).read_text(encoding="utf-8")
+    # A missing file is already an error above; read what is there so the remaining checks still run.
+    readme, notes = ((folder / meta[key]).read_text(encoding="utf-8") if (folder / meta[key]).exists() else ""
+                     for key in ("readme", "notes"))
     if at_or_after("Validation"):
         # Gate evidence (standards sections 12.4, 14 and 15). Warnings until the asset tries to leave Validation.
         if meta["agentic"] and "## Responsible AI" not in readme:
@@ -241,11 +248,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--catalog", action="store_true", help="also compare the catalog entries")
     parser.add_argument("--index", action="store_true", help="print a Markdown index of the assets")
+    parser.add_argument("folders", nargs="*", type=pathlib.Path,
+                        help="asset folders to check; default: every asset folder in this repository")
     args = parser.parse_args()
 
     metas, results = [], {}
-    for folder in sorted(WORKSPACE.glob("com.vantiq.accel.*")):
-        if not folder.is_dir() or folder.name in FIXTURES:
+    folders = [f.resolve() for f in args.folders] or sorted(WORKSPACE.glob("com.vantiq.accel.*"))
+    for folder in folders:
+        if not folder.is_dir():
+            if args.folders:
+                sys.exit(f"not a folder: {folder}")
+            continue
+        if folder.name in FIXTURES:
             continue
         errors, warnings = [], []
         results[folder.name] = (errors, warnings)
