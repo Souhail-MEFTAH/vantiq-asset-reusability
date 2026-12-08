@@ -39,8 +39,11 @@ Checked on dev.vantiq.com, release 1.45.0 (build `82eef0d`), on 8 December 2026:
 
 - All nine assets install from the catalog into an empty namespace. Installing Alert-to-Action brings in the three blocks it depends on.
 - Reliable outbound delivery, ITSM ticket actions, the MCP shim and the MCP tool policy report healthy after install.
+- The release tests of two blocks ran there with nothing sent outside Vantiq: Reliable outbound delivery's in-app approval checks (43 of 43) and ITSM ticket actions against its built-in mock (19 of 21 tests and 9 of 9 error-path checks). The two ticket tests that failed were hit by the defect below.
 - A namespace that had never seen the assets joined the catalog with a one-time token, installed, and was refused when it tried to publish into our catalog. A fork of the ITSM asset under another package name loaded, compiled and reported healthy there.
 - The source of all nine compiles on 1.45.0 with no errors.
+
+Known defect in a new install, found on 8 December: **the scheduled ticket sync doesn't run.** In ITSM ticket actions 0.1.1 the once-a-minute sync job fails on every run in a namespace that has just installed the asset, including when Alert-to-Action brings it in. Tickets are still opened and read correctly. What's lost is the automatic pick-up of status changes made in ServiceNow or Jira, so Alert-to-Action isn't told when a ticket closes, and the namespace collects an error record every minute. [INSTALL.md](INSTALL.md) has the workaround. A fixed release is the next thing we ship.
 
 Not checked on dev.vantiq.com yet:
 

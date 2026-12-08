@@ -72,6 +72,7 @@ VERSION_AT_END = re.compile(r"Version (\d+\.\d+\.\d+)\.\s*$")
 IMPORT_LINE = re.compile(r"\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+))")
 VERIFICATION_SCHEMA = check_assets.SCHEMA["properties"]["verifications"]["items"]
 SUITE_TIMEOUT, POLL_SECONDS, PAGE_SIZE, HARNESS_TIMEOUT = 20 * 60, 10, 500, 300
+LOCK_REMOVE_TRIES, LOCK_REMOVE_PAUSE = 5, 2
 COLUMNS = ("Asset", "Version", "healthCheck", "Compile", "GenAI flows", "Suites", "Last recorded", "Result")
 CELLS = ("version", "healthCheck", "compile", "flows", "suites")  # the checks behind the columns, in order
 
@@ -559,13 +560,22 @@ def lock_is_ours(lock, owner):
     return lock.is_dir() and holder.exists() and holder.read_text(encoding="utf-8") == owner
 
 
-def release_lock(lock, owner):
-    """Deletes the lock, only if it is still ours. Returns whether it did."""
+def release_lock(lock, owner, sleep=time.sleep):
+    """Deletes the lock, only if it is still ours. Returns whether it did.
+
+    A folder that a sync client watches can refuse removal for a moment after its last file goes (WinError 5
+    under OneDrive), so the removal is tried a few times. The last try's OSError is raised."""
     if not lock_is_ours(lock, owner):
         return False
     (lock / "owner.txt").unlink()
-    lock.rmdir()
-    return True
+    for tries_left in range(LOCK_REMOVE_TRIES - 1, -1, -1):
+        try:
+            lock.rmdir()
+            return True
+        except OSError:
+            if not tries_left:
+                raise
+            sleep(LOCK_REMOVE_PAUSE)
 
 
 def run_planned(server, plan, calls_models, lock, owner, sleep=time.sleep, clock=time.monotonic):
@@ -586,7 +596,12 @@ def run_planned(server, plan, calls_models, lock, owner, sleep=time.sleep, clock
             checks[name] = run_asset_suites(server, suites, calls_models[name], sleep, clock)
     finally:
         if lock is not None:
-            print("released the lock" if release_lock(lock, owner) else f"warning: left {lock}: it isn't ours")
+            try:
+                released = release_lock(lock, owner, sleep)
+                print("released the lock" if released else f"warning: left {lock}: it isn't ours")
+            except OSError as e:  # the suites have run: their results must still be reported
+                print(f"warning: the lock folder {lock} is empty but couldn't be removed ({e}). "
+                      "Remove it by hand: it blocks the next run.")
     return checks
 
 

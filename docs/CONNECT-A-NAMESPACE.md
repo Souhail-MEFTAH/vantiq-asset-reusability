@@ -17,6 +17,7 @@ For a field engineer who wants to install the assets. It takes about five minute
 ## Good to know
 
 - dev.vantiq.com runs release 1.45.0. The assets were built on a pre-release server, and on dev we've checked that all nine install and that the four with no model calls report healthy. We keep no key of our own on dev, so nothing that calls a model has been run there by us: yours may be the first. If something fails, tell us before you debug it.
+- Known defect in a new install: the scheduled ticket sync in ITSM ticket actions 0.1.1 fails every minute. After the field kit's setup, install `com.vantiq.accel.itsm.TicketActions` again with `{syncIntervalSeconds: 0}` and call `com.vantiq.accel.itsm.Tickets.syncNow()` when you want ticket changes read back. The [partner install guide](../partners/INSTALL.md) has the details.
 - You can publish nothing into this catalog: members install and subscribe only.
 - The Alert-to-Action install can come back with a 504 while it carries on and finishes on the server. Wait a minute and run its `healthCheck()` before trying again.
 - You'd be among the first to install into a namespace that has never had the assets. Apart from one scratch namespace, we've only installed into our own, so tell us what happens.

@@ -87,11 +87,13 @@ def ask(approver, question="Approve test change?", **extra):
     return ex("requestApproval", **params)
 
 
-def wait_row(decision_id, seconds=15):
+def wait_row(decision_id, seconds=15, forged_at=None):
+    """The decision row once the hub has processed it. forged_at is a processedAt the caller wrote into
+    the row itself: the hub hasn't processed the row until that value is gone."""
     end = time.time() + seconds
     while time.time() < end:
         rows = sel(DECISION, {"decisionId": decision_id}, ["decisionId", "outcome", "processedAt", "ars_createdBy"])
-        if rows and rows[0].get("processedAt"):
+        if rows and rows[0].get("processedAt") and rows[0]["processedAt"] != forged_at:
             return rows[0]
         time.sleep(0.5)
     rows = sel(DECISION, {"decisionId": decision_id}, ["decisionId", "outcome", "processedAt", "ars_createdBy"])
@@ -187,7 +189,7 @@ try:
     m.call("insert", {"resource": DECISION, "namespace": NS, "instance": {
         "decisionId": forged_id, "approvalId": a5["approvalId"], "decision": "approve",
         "ars_createdBy": OTHER, "outcome": "recorded", "processedAt": "2020-01-01T00:00:00.000Z"}})
-    row6 = wait_row(forged_id)
+    row6 = wait_row(forged_id, forged_at="2020-01-01T00:00:00.000Z")
     g6 = ex("getApproval", approvalId=a5["approvalId"])
     check(6, "author is the real inserter", row6 is not None and row6["ars_createdBy"] == me)
     check(6, "forged outcome overwritten", row6 is not None and row6["outcome"] == "notApprover", row6 and row6.get("outcome"))

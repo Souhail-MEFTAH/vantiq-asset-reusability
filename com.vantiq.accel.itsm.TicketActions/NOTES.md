@@ -2,6 +2,37 @@
 
 The newest entry comes first.
 
+# 0.1.1 on the released build (2026-12-08 UTC)
+
+No code changed. These are the first runs of 0.1.1 on release 1.45.0, build `82eef0d`: on dev.vantiq.com, where the asset was installed from `VantiqAccelerators_Catalog` into namespaces that had never held it, and in Test2, which moved to the same build some time after 29 November.
+
+## Defect: the scheduled sync fails in a new install (FINDINGS D10)
+
+- **What happens.** In `VantiqAccelerators_Verify` and `VantiqAccelerators_Demo`, `Tickets.scheduledSync` has failed on every one-minute tick since the install: `Cannot get property 'lastSyncAt' on null object`. The service's global state is null there. Verify logs two error records a minute and Demo one (`ArsRuleSnapshot`, name `com.vantiq.accel.itsm.Tickets.scheduledSync`).
+- **Where it doesn't happen.** The dev author namespace and the fork in `VantiqAccelerators_PartnerTest`, both loaded from source, and Test and Test2. The service definition is the same in all of them: `globalType` `com.vantiq.accel.itsm.TicketsState`, one `Value` property, which the service-state documentation says is initialized for us.
+- **What didn't fix it.** Installing again, and setting the service's `active` to false and back to true.
+- **What it costs.** Nothing reads ticket changes back on a schedule, so a caller that waits for `TicketChanged` (Alert-to-Action) never hears that a ticket closed. Raising, reading and `syncNow` work. `healthCheck` stays healthy because it doesn't touch the state.
+- **Workaround, checked in Verify.** Install with `{syncIntervalSeconds: 0}`: `scheduledSync` returns before it reads the state, and the errors stop. `Tickets.syncNow()` by hand still syncs.
+- **Fix for 0.1.2, not built.** Decide whether a sync is due from the clock (minutes since the epoch, modulo the interval in minutes) and keep nothing in service state. The procedure stays `GLOBAL`, because a scheduled procedure has to be stateful. `healthCheck` should also say when the scheduled sync is failing.
+- **Not tried:** a first install on test.vantiq.com, and why the state is null. Report D10 to product.
+
+Verify now runs with `{syncIntervalSeconds: 0}`. Demo is still on the default and still failing, so the fix can be checked against it.
+
+## Test runs
+
+| When (UTC) | Namespace | Configuration | Native tests | Throw checks | Note |
+|---|---|---|---|---|---|
+| 2026-12-08 | dev `VantiqAccelerators_Verify` | mock | 19/21 | 9/9 | `concurrentRaise` and `syncReadsChanges` failed on the scheduled sync's error (D10), raised during their run |
+| 2026-12-08 19:34 | Test2 | `{}`, started by `tools/reverify.py --suites` | 20/21 | not run | A mistake, see below: `adapterMapping` needs `allowedFields`, which only `run_release.py` sets |
+| 2026-12-08 19:39 | Test2 | mock | 19/21 | 9/9 | `concurrentRaise` and `stateChange` found tickets left by the 19:34 run; cleanup then removed them (approvals 208 → 151, tagged 57 → 0) |
+| 2026-12-08 19:41 | Test2 | mock | 21/21 | 9/9 | Approvals 180 → 151 (tagged 29 → 0) |
+
+**The 19:34 run was mine and was wrong.** I started the suite with `tools/reverify.py --suites`, which runs a suite as it stands. Its own documentation says this asset's suite needs the configuration and cleanup that `tests/run_release.py` does, and I ran it anyway. It left fixtures behind, which is why the next run failed two tests. The 19:41 run is the one that counts.
+
+The two Test2 runs with `run_release.py` were under the Test2 lock. Afterwards the configuration was put back to `{}` by name and read back, `healthCheck` is healthy at 0.1.1 with the mock warning only, and the hub has no pending approval.
+
+**Left in dev `VantiqAccelerators_Verify`:** the test service, the 21 native tests and the suite, as in Test2; configuration `{syncIntervalSeconds: 0}`.
+
 # 0.1.1 notes (2026-11-15 UTC)
 
 A documentation-only patch, approved by the user on 2026-11-15 ("Yes, ship them"). The server runs build `11bf5b9`, as FINDINGS records since 10 November; I didn't recheck it.

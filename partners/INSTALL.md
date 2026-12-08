@@ -51,7 +51,7 @@ Then install what you came for:
 | The Alert-to-Action demo | `com.vantiq.accel.ops.AlertToAction` | `{demoMode: true}` |
 | PII Redaction and Safety Screen | `com.vantiq.accel.guardrails.Guardrails` | `{}` |
 | Reliable outbound delivery | `com.vantiq.accel.notify.Hub` | `{}` |
-| Governed ITSM ticket actions | `com.vantiq.accel.itsm.TicketActions` | `{}` |
+| Governed ITSM ticket actions | `com.vantiq.accel.itsm.TicketActions` | `{syncIntervalSeconds: 0}` while 0.1.1 is the published version; see the first item under "Things that will trip you up" |
 | AI evaluators for Vantiq Tests | `com.vantiq.accel.eval.Evaluators` | `{}` |
 | Extraction Review Queue | `com.vantiq.accel.intake.DocumentIntake` | `{}` |
 | MCP short-name shim | `com.vantiq.accel.mcp.ServerKit` | `{}` |
@@ -75,6 +75,7 @@ Press Start demo yourself, signed in as a developer of the namespace. Only the p
 
 ## Things that will trip you up
 
+- **The ticket sync fails every minute in a new install (ticket actions 0.1.1).** You'll see `Cannot get property 'lastSyncAt' on null object` from `com.vantiq.accel.itsm.Tickets.scheduledSync` in the namespace's errors, once a minute. Until the fixed version is in the catalog, install `com.vantiq.accel.itsm.TicketActions` with `{syncIntervalSeconds: 0}`, also after Alert-to-Action has installed it for you: installing it again with that setting is safe and stops the errors. Then call `com.vantiq.accel.itsm.Tickets.syncNow()` whenever you want ticket changes read back. We checked both on 8 December.
 - **Installing a dependent asset before the LLM bindings.** The install fails with `io.vantiq.assembly.dependents.install.failed`, and it leaves an empty project of that name behind. Install `com.vantiq.accel.ai.Foundation` with its Secret, then run the same install again. We checked that recovery on 8 December.
 - **A 504 from the Alert-to-Action install.** That install takes longer than the server's gateway waits. The install carries on and finishes. Wait a minute and run `healthCheck()` before you try again.
 - **A health check that can't find the Secret.** With no key in the namespace, the checks of the five model-calling assets return `healthy: false` and an error saying the `secrets` resource `OpenAIKey` could not be found. Create the Secret, then install `com.vantiq.accel.ai.Foundation` again, in case the model definitions read the Secret before it existed.

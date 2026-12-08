@@ -15,6 +15,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True  # keep tools/ free of __pycache__
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -429,6 +430,36 @@ class LockTest(unittest.TestCase):
         self.assertEqual(reverify.take_lock(self.lock, "me\n"), "the lock is held: another session")
         self.assertFalse(reverify.release_lock(self.lock, "me\n"))
         self.assertTrue((self.lock / "owner.txt").exists())
+
+    def test_release_tries_again_when_the_folder_is_briefly_held(self):
+        self.assertIsNone(reverify.take_lock(self.lock, "me\n"))
+        refusals, pauses, rmdir = [PermissionError(5, "Access is denied")] * 2, [], pathlib.Path.rmdir
+
+        def held_at_first(path):
+            if refusals:
+                raise refusals.pop()
+            rmdir(path)
+
+        with mock.patch.object(pathlib.Path, "rmdir", held_at_first):
+            self.assertTrue(reverify.release_lock(self.lock, "me\n", pauses.append))
+        self.assertEqual(pauses, [reverify.LOCK_REMOVE_PAUSE] * 2)
+        self.assertFalse(self.lock.exists())
+
+    def test_results_survive_a_lock_folder_that_cannot_be_removed(self):
+        def reports(qual):
+            return [] if "endTime" in qual else [{"name": "t1", "status": "cleaned", "endTime": "e", "failures": []}]
+
+        server = reverify.Server(FakeClient({}, {}, reports), "NS", allow_test_runs=True)
+        plan = {"a.b.c.D": ([release_suite("a.b.c.tests.S", ["t1"])], None)}
+
+        def refuse(path):
+            raise PermissionError(5, "Access is denied")
+
+        with mock.patch.object(pathlib.Path, "rmdir", refuse):
+            checks, printed = quietly(reverify.run_planned, server, plan, {"a.b.c.D": False}, self.lock, "me\n",
+                                      lambda s: None)
+        self.assertEqual(checks["a.b.c.D"]["summary"], "1/1")
+        self.assertIn("couldn't be removed", printed)
 
     def test_suites_run_under_the_lock_and_release_it(self):
         seen = []

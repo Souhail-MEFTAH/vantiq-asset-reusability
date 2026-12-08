@@ -27,6 +27,18 @@
   "verifications": [
     {
       "version": "0.1.1",
+      "build": "1.45.0 82eef0d",
+      "namespace": "AssetReusability_Test2",
+      "date": "2026-12-08",
+      "checks": [
+        "healthCheck",
+        "release suite"
+      ],
+      "result": "pass",
+      "evidence": "NOTES.md, 0.1.1 on the released build: first run on release 1.45.0; tests/run_release.py with the mock target, 21/21 and throw checks 9/9; configuration restored to {} and read back; healthCheck healthy. Not covered: a first install, where the scheduled sync fails on dev.vantiq.com (FINDINGS D10)."
+    },
+    {
+      "version": "0.1.1",
       "build": "1.45.0-SNAPSHOT 55f6b15",
       "namespace": "AssetReusability_Test2",
       "date": "2026-11-23",
