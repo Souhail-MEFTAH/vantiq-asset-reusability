@@ -1,14 +1,12 @@
 # Vantiq accelerators: partner kit
 
-Nine installable assets for agentic applications on Vantiq 1.45, the source behind them, and the guides we wrote while building them. This page says what you get, how to get it running, and what we have and haven't checked.
+Nine installable building blocks for agentic applications on Vantiq 1.45, the source behind them, and the guides we wrote while building them. This page says what you get, how to get it running, and what we have and haven't checked.
 
 Souhail Meftah owns the program at Vantiq. Ask Souhail, or your Vantiq contact, for catalog access and for anything that's missing here.
 
 ## What's in the kit
 
-**One working accelerator.** Alert-to-Action takes an equipment alarm, opens an incident, has an AI agent propose a diagnosis from the equipment manuals, waits for a person to approve on an operator screen, then raises a ticket and follows it to closure. It ships with three equipment packs (a pump, a distribution transformer, a CNC spindle) and a field kit with a talk track.
-
-**Eight building blocks**, four of which Alert-to-Action is made of:
+**Nine building blocks.** Each installs on its own:
 
 | Building block | What it adds to native Vantiq |
 |---|---|
@@ -20,6 +18,9 @@ Souhail Meftah owns the program at Vantiq. Ask Souhail, or your Vantiq contact, 
 | Extraction Review Queue | Structured data from documents, with doubtful results sent to a person |
 | MCP short-name shim | Publishes a Vantiq service as an MCP server for AI assistants |
 | MCP tool policy | Controls which outside tools an AI may call |
+| Alert-to-Action | The whole loop from an equipment alarm to a closed ticket |
+
+Alert-to-Action is the block to start with. It is built from the first four and runs as a complete application: it takes an equipment alarm, opens an incident, has an AI agent propose a diagnosis from the equipment manuals, waits for a person to approve on an operator screen, then raises a ticket and follows it to closure. It ships with three equipment packs (a pump, a distribution transformer, a CNC spindle) and a field kit with a talk track.
 
 **Know-how.** A reference architecture for the event-to-agent loop, nine how-to recipes for jobs Vantiq already does once configured, the platform findings from the build, and the authoring standards. Every asset folder has an `AGENTS.md` written for AI coding assistants: point yours at it before you ask it to adapt an asset.
 

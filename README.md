@@ -1,20 +1,14 @@
 # Vantiq Accelerators
 
-Reusable assets for agentic, event-driven applications on [Vantiq](https://vantiq.com) 1.45: one working solution accelerator, the eight building blocks behind it, and the guides written while building them.
+Reusable assets for agentic, event-driven applications on [Vantiq](https://vantiq.com) 1.45: nine building blocks, and the guides written while building them.
 
 > **Status: early and unsupported.** Every asset is at the validation stage. One team built and tested them, no customer project has used them yet, and none of this is a supported Vantiq product. [What has been verified](#what-has-been-verified) lists what was checked and what wasn't.
 
 ## What's included
 
-### Alert-to-Action
-
-[Alert-to-Action](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/README.md) (0.3.1) is a complete application you can install and run. An equipment alarm opens an incident. An AI agent reads the equipment manual and proposes a diagnosis. A person approves or rejects it on an operator screen, in Teams, Slack or email. An approved incident raises a ticket in ServiceNow, Jira or a built-in mock, and the incident closes when the ticket does.
-
-It ships with three equipment packs (a pump, a distribution transformer and a CNC spindle) and a demo mode in which nothing leaves Vantiq except the model calls. The [field kit](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md) has the setup steps, a demo script and the points to change for another industry.
-
 ### Building blocks
 
-Each block is a Vantiq assembly that installs on its own. Alert-to-Action is built from the first four.
+Each block is a Vantiq assembly that installs on its own.
 
 | Building block | What it adds to native Vantiq | Version |
 |---|---|---|
@@ -26,8 +20,13 @@ Each block is a Vantiq assembly that installs on its own. Alert-to-Action is bui
 | [Extraction Review Queue](com.vantiq.accel.intake.DocumentIntake/documents/com/vantiq/accel/intake/DocumentIntake/README.md) | Structured data from documents, with doubtful results sent to a person | 0.2.3 |
 | [MCP short-name shim](com.vantiq.accel.mcp.ServerKit/documents/com/vantiq/accel/mcp/ServerKit/README.md) | Publishes a Vantiq service as an MCP server for AI assistants | 0.1.4 |
 | [MCP tool policy](com.vantiq.accel.mcpclient.ClientKit/documents/com/vantiq/accel/mcpclient/ClientKit/README.md) | Controls which outside tools an AI may call | 0.3.1 |
+| [Alert-to-Action](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/README.md) | The whole loop from an equipment alarm to a closed ticket, with an AI diagnosis and a person's approval in between | 0.3.1 |
 
-The last three are frozen: they stay installed and are re-checked on each build, but get no new work until someone asks for it.
+The Extraction Review Queue and the two MCP blocks are frozen: they stay installed and are re-checked on each build, but get no new work until someone asks for it.
+
+**Alert-to-Action is the block to start with.** It is built from the first four and runs as a complete application. An equipment alarm opens an incident. An AI agent reads the equipment manual and proposes a diagnosis. A person approves or rejects it on an operator screen, in Teams, Slack or email. An approved incident raises a ticket in ServiceNow, Jira or a built-in mock, and the incident closes when the ticket does.
+
+It ships with three equipment packs (a pump, a distribution transformer and a CNC spindle) and a demo mode in which nothing leaves Vantiq except the model calls. The [field kit](com.vantiq.accel.ops.AlertToAction/documents/com/vantiq/accel/ops/AlertToAction/FIELD-KIT.md) has the setup steps, a demo script and the points to change for another industry.
 
 ### Guides
 
@@ -46,7 +45,7 @@ The last three are frozen: they stay installed and are re-checked on each build,
 
 ### Option 1: install from the catalog
 
-The nine assets are published in the catalog `VantiqAccelerators_Catalog` on dev.vantiq.com (release 1.45.0). You need an account on that server and a one-time join token, which you get by [asking](#feedback-and-contributions).
+The nine blocks are published in the catalog `VantiqAccelerators_Catalog` on dev.vantiq.com (release 1.45.0). You need an account on that server and a one-time join token, which you get by [asking](#feedback-and-contributions).
 
 ```
 Broker.connect("<join token>", "https://dev.vantiq.com", false)
@@ -54,7 +53,7 @@ Subscriber.installAssembly("com.vantiq.accel.ai.Foundation", "VantiqAccelerators
 Subscriber.installAssembly("com.vantiq.accel.ops.AlertToAction", "VantiqAccelerators_Catalog", {demoMode: true})
 ```
 
-Run each line as a procedure call in your namespace, after you have stored your key in a Secret named `OpenAIKey`. Installing Alert-to-Action brings in the three other blocks it depends on. The [install guide](partners/INSTALL.md) has every step, the checks to run afterwards and the pitfalls.
+Run each line as a procedure call in your namespace, after you have stored your key in a Secret named `OpenAIKey`. Installing Alert-to-Action brings in the three blocks it depends on besides the LLM bindings. The [install guide](partners/INSTALL.md) has every step, the checks to run afterwards and the pitfalls.
 
 ### Option 2: load the source on your own server
 
@@ -77,7 +76,7 @@ As of 8 December 2026, on Vantiq release 1.45.0.
 
 **Checked**
 
-- All nine assets install from the catalog into an empty namespace, and their source compiles with no errors.
+- All nine blocks install from the catalog into an empty namespace, and their source compiles with no errors.
 - Alert-to-Action passes its release tests with real model calls (87 of 87), in a namespace that has held the assets since the pre-release builds.
 - On dev.vantiq.com, in a namespace installed from the catalog, Governed ITSM ticket actions passes its release tests (22 of 22) and Reliable outbound delivery passes its in-app approval tests (43 of 43).
 - The operator screen ran the pump and transformer demos end to end in desktop Chrome, on a 1.45 pre-release build.
